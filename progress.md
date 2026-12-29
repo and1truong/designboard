@@ -42,7 +42,7 @@ Mục tiêu theo roadmap: layers/grouping, snapping, crop, effects. Snapping đ�
 4. Regression/e2e/unit coverage cho grouping, crop, shadow và agent commands.
 5. Deploy production v0.2 và cập nhật README/progress.
 
-## v0.3 — đang làm
+## v0.3 — đã hoàn thành
 
 Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template cơ bản đã có từ v0.1; v0.3 nâng lên template engine tối thiểu với variable substitution qua Agent command.
 
@@ -100,3 +100,19 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 
 - 2026-12-30: implement multi-page schema/backward migration, page commands trong EditorCore, active-page filtering cho Fabric/SVG/export/layers/copy-paste, page controls trong status bar, asset manager cơ bản trong Document properties, template token substitution + `template.apply`. Targeted checks: lint/build pass; unit multi-page/template pass; MCP page/query test pass; e2e page+asset reuse pass sau khi sửa Zustand selector trả array mới gây infinite render.
 - 2026-12-30: deploy v0.3 production version 6 trên port `4178`, commit `e0c40df`. Full validation pass: lint/build/**23/23 tests**. CLI smoke render PNG pass; CLI multi-page render pixel-verified active page là đỏ `#FF0000`. Production UI recording pass cho add/switch/duplicate page, layer isolation, import asset, Assets Insert, template menu; console sạch. Bổ sung e2e persistence sau reload cho multi-page/assets và unit page.rename. Known product limitations: template apply replace whole document; text template chưa auto-fit nên variable quá dài có thể overlap.
+
+## v0.4 — đang làm
+
+Mục tiêu theo roadmap: authentication, backend, cloud storage. Scope MVP chọn cho đợt này:
+
+1. Backend Node tích hợp production server, `node:sqlite`, không thêm native dependency.
+2. Email/password auth bằng scrypt + HttpOnly session cookie.
+3. Cloud documents per-user: list/save/load/delete; autosave local vẫn là fallback và cloud sync khi đã login.
+4. UI cloud trong Document properties: signup/login, cloud save/load/delete.
+5. Regression/API/e2e coverage rồi deploy production.
+
+Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team permissions/realtime collaboration; backend là single-node SQLite, chưa phải managed cloud infrastructure.
+
+## Log v0.4
+
+- 2026-12-30: bắt đầu v0.4; chọn backend Node built-in HTTP + `node:sqlite` để tránh native dependency, auth scrypt + HttpOnly cookie, local-first fallback vẫn giữ.
