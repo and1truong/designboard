@@ -232,6 +232,87 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('groups objects, selects the whole group from one member, drags together, and ungroups', async () => {
+    const page = await createEditorPage();
+    const rectId = await addShape(page, 'Rectangle', 880, 880);
+    const ellipseId = await addShape(page, 'Ellipse', 240, 880);
+    const before = await documentState(page);
+    const rectBefore = elementById(before, rectId);
+    const ellipseBefore = elementById(before, ellipseId);
+
+    const rectRow = page.locator('.layer-row').filter({ hasText: 'Rectangle' }).first();
+    const box = await rectRow.boundingBox();
+    if (!box) throw new Error('Rectangle layer row not visible');
+    await page.keyboard.down('Control');
+    await page.mouse.click(box.x + 42, box.y + box.height / 2);
+    await page.keyboard.up('Control');
+    await page.waitForFunction(() => document.querySelector('.statusbar')?.textContent?.includes('2 selected'));
+
+    await page.keyboard.press('Control+g');
+    await page.waitForFunction(({ rectId, ellipseId }) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const rect = doc.elements.find((item: any) => item.id === rectId);
+      const ellipse = doc.elements.find((item: any) => item.id === ellipseId);
+      return rect?.groupId && rect.groupId === ellipse?.groupId;
+    }, { rectId, ellipseId });
+
+    await clickScene(page, rectBefore.x + rectBefore.width / 2, rectBefore.y + rectBefore.height / 2);
+    await page.waitForFunction(() => document.querySelector('.statusbar')?.textContent?.includes('2 selected'));
+
+    await dragScene(page, { x: ellipseBefore.x + ellipseBefore.width / 2, y: ellipseBefore.y + ellipseBefore.height / 2 }, { x: 40, y: 25 });
+    await page.waitForFunction(({ rectId, ellipseId, rx, ex }) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const rect = doc.elements.find((item: any) => item.id === rectId);
+      const ellipse = doc.elements.find((item: any) => item.id === ellipseId);
+      return rect && ellipse && Math.round(rect.x) !== Math.round(rx) && Math.round(ellipse.x) !== Math.round(ex);
+    }, { rectId, ellipseId, rx: rectBefore.x, ex: ellipseBefore.x });
+
+    const after = await documentState(page);
+    expect(Math.round(elementById(after, rectId).x - rectBefore.x)).toBeGreaterThanOrEqual(39);
+    expect(Math.round(elementById(after, ellipseId).x - ellipseBefore.x)).toBeGreaterThanOrEqual(39);
+
+    await page.keyboard.press('Control+Shift+g');
+    await page.waitForFunction(({ rectId, ellipseId }) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return !doc.elements.find((item: any) => item.id === rectId)?.groupId && !doc.elements.find((item: any) => item.id === ellipseId)?.groupId;
+    }, { rectId, ellipseId });
+    await page.close();
+  }, 30000);
+
+  it('edits image crop and shadow effects through the properties panel', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 100;
+      canvas.height = 80;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#ff0000';
+      context.fillRect(0, 0, 50, 80);
+      context.fillStyle = '#00ff00';
+      context.fillRect(50, 0, 50, 80);
+      const dataUrl = canvas.toDataURL('image/png');
+      (window as any).wrivenStudio.transaction('Image fixture', [
+        { type: 'asset.import', payload: { asset: { id: 'crop_asset', name: 'crop.png', mimeType: 'image/png', dataUrl, width: 100, height: 80 } } },
+        { type: 'element.create', payload: { id: 'crop_image', type: 'image', assetId: 'crop_asset', x: 400, y: 300, width: 200, height: 160, name: 'Crop test image' } },
+      ]);
+    });
+    await page.waitForTimeout(500);
+    const row = page.locator('.layer-row').filter({ hasText: 'Crop test image' }).first();
+    const rowBox = await row.boundingBox();
+    if (!rowBox) throw new Error('Crop image layer row not visible');
+    await page.mouse.click(rowBox.x + 20, rowBox.y + rowBox.height / 2);
+    await page.getByLabel('Crop X').fill('20');
+    await page.getByLabel('Crop X').blur();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'crop_image')?.cropX === 20);
+
+    const rectId = await addShape(page, 'Rectangle', 850, 850);
+    await page.locator('.check-field input').check();
+    await page.waitForFunction((id) => Boolean((window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.shadow), rectId);
+    const doc = await documentState(page);
+    expect(elementById(doc, rectId).shadow).toMatchObject({ blur: 12, offsetY: 6 });
+    await page.close();
+  }, 30000);
+
   it('multi-selects two layers and drags them together', async () => {
     const page = await createEditorPage();
     const rectId = await addShape(page, 'Rectangle', 880, 880);

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Circle, Copy, ImagePlus, Layers, Minus, MousePointer2, Square, Trash2, Type } from 'lucide-react';
+import { Circle, Copy, Group, ImagePlus, Layers, Minus, MousePointer2, Square, Trash2, Type, Ungroup } from 'lucide-react';
 import { useEditorStore, type EditorTool } from '../stores/editorStore';
 import { LayersPanel } from './LayersPanel';
 
@@ -18,6 +18,8 @@ export function Sidebar() {
   const copySelected = useEditorStore((state) => state.copySelected);
   const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
   const deleteSelected = useEditorStore((state) => state.deleteSelected);
+  const groupSelected = useEditorStore((state) => state.groupSelected);
+  const ungroupSelected = useEditorStore((state) => state.ungroupSelected);
   const clipboard = useEditorStore((state) => state.clipboard);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const uploadInput = useRef<HTMLInputElement>(null);
@@ -48,6 +50,8 @@ export function Sidebar() {
       <div className="sidebar-section compact-actions">
         <button className="mini-button" onClick={copySelected} disabled={!selectedIds.length}><Copy size={14} /> Copy</button>
         <button className="mini-button" onClick={pasteClipboard} disabled={!clipboard.length}>Paste</button>
+        <button className="mini-button" onClick={groupSelected} disabled={selectedIds.length < 2} title="Group selection (Ctrl+G)"><Group size={14} /> Group</button>
+        <button className="mini-button" onClick={ungroupSelected} disabled={!selectedIds.length} title="Ungroup selection (Ctrl+Shift+G)"><Ungroup size={14} /> Ungroup</button>
         <button className="mini-button danger" onClick={deleteSelected} disabled={!selectedIds.length}><Trash2 size={14} /> Delete</button>
       </div>
 

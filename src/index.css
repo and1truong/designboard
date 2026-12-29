@@ -371,6 +371,17 @@ button:disabled {
   font-weight: 600;
 }
 
+.group-badge {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 1px 5px;
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
+  font-size: 9px;
+  font-weight: 800;
+}
+
 .layer-actions {
   display: none;
   align-items: center;
@@ -514,6 +525,19 @@ button:disabled {
   gap: 6px;
   flex-wrap: wrap;
   margin-bottom: 10px;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+
+.check-field input {
+  accent-color: var(--accent);
 }
 
 .field-grid {

@@ -39,6 +39,7 @@ export function LayersPanel() {
             <div className="layer-label">
               <span className={`layer-type type-${element.type}`}>{element.type.slice(0, 1).toUpperCase()}</span>
               <span className="layer-name" title={labelFor(element)}>{labelFor(element)}</span>
+              {element.groupId && <span className="group-badge" title={`Group ${element.groupId}`}>G</span>}
             </div>
             <div className="layer-actions" onClick={(event) => event.stopPropagation()}>
               <button

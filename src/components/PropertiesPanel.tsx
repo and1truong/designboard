@@ -106,15 +106,68 @@ function ShapeProperties({ element, update }: { element: ShapeElement; update: (
   );
 }
 
-function ImageProperties({ element }: { element: ImageElement }) {
+function ImageProperties({ element, update }: { element: ImageElement; update: (patch: Record<string, unknown>) => void }) {
   const assets = useEditorStore((state) => state.document.assets);
   const asset = assets.find((item) => item.id === element.assetId);
+  const sourceWidth = asset?.width ?? element.width;
+  const sourceHeight = asset?.height ?? element.height;
+  const cropWidth = element.cropWidth ?? sourceWidth;
+  const cropHeight = element.cropHeight ?? sourceHeight;
+  const cropX = element.cropX ?? 0;
+  const cropY = element.cropY ?? 0;
   return (
-    <div className="asset-card">
-      <span>Asset</span>
-      <strong>{asset?.name ?? 'Missing asset'}</strong>
-      {asset?.width && asset.height && <small>{asset.width} × {asset.height}px source</small>}
-    </div>
+    <>
+      <div className="asset-card">
+        <span>Asset</span>
+        <strong>{asset?.name ?? 'Missing asset'}</strong>
+        {asset?.width && asset.height && <small>{asset.width} × {asset.height}px source</small>}
+      </div>
+      <div className="field-grid">
+        <NumberField label="Crop X" value={cropX} min={0} onCommit={(value) => {
+          const nextX = Math.min(value, Math.max(0, sourceWidth - 1));
+          update({ cropX: nextX, cropWidth: Math.min(cropWidth, sourceWidth - nextX) });
+        }} />
+        <NumberField label="Crop Y" value={cropY} min={0} onCommit={(value) => {
+          const nextY = Math.min(value, Math.max(0, sourceHeight - 1));
+          update({ cropY: nextY, cropHeight: Math.min(cropHeight, sourceHeight - nextY) });
+        }} />
+      </div>
+      <div className="field-grid">
+        <NumberField label="Crop W" value={cropWidth} min={1} onCommit={(value) => update({ cropWidth: Math.min(value, Math.max(1, sourceWidth - cropX)) })} />
+        <NumberField label="Crop H" value={cropHeight} min={1} onCommit={(value) => update({ cropHeight: Math.min(value, Math.max(1, sourceHeight - cropY)) })} />
+      </div>
+    </>
+  );
+}
+
+function ShadowProperties({ element, update }: { element: DesignElement; update: (patch: Record<string, unknown>) => void }) {
+  const shadow = element.shadow;
+  const current = shadow ?? { color: '#000000', blur: 12, offsetX: 0, offsetY: 6 };
+  const updateShadow = (patch: Record<string, unknown>) => update({ shadow: { ...current, ...patch } });
+  return (
+    <section>
+      <h3>Effects</h3>
+      <label className="check-field">
+        <input
+          type="checkbox"
+          checked={Boolean(shadow)}
+          onChange={(event) => update({ shadow: event.target.checked ? current : undefined })}
+        />
+        <span>Shadow</span>
+      </label>
+      {shadow && (
+        <>
+          <ColorField label="Shadow" value={current.color} onCommit={(color) => updateShadow({ color })} />
+          <div className="field-grid">
+            <NumberField label="Blur" value={current.blur} min={0} onCommit={(blur) => updateShadow({ blur })} />
+            <NumberField label="Offset X" value={current.offsetX} onCommit={(offsetX) => updateShadow({ offsetX })} />
+          </div>
+          <div className="field-grid">
+            <NumberField label="Offset Y" value={current.offsetY} onCommit={(offsetY) => updateShadow({ offsetY })} />
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -239,9 +292,10 @@ export function PropertiesPanel() {
           <h3>Style</h3>
           {selected.type === 'text' && <TextProperties element={selected} update={update} />}
           {selected.type !== 'text' && selected.type !== 'image' && <ShapeProperties element={selected} update={update} />}
-          {selected.type === 'image' && <ImageProperties element={selected} />}
+          {selected.type === 'image' && <ImageProperties element={selected} update={update} />}
         </section>
 
+        <ShadowProperties element={selected} update={update} />
         <SemanticProperties element={selected} update={update} />
       </div>
     </aside>

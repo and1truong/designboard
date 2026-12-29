@@ -54,6 +54,7 @@ export class FabricRenderer {
   private horizontalSnapTargets: Array<{ position: number; elementId?: string }> = [];
   private verticalGuide: FabricObject | undefined;
   private horizontalGuide: FabricObject | undefined;
+  private expandingSelection = false;
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = true;
   };
@@ -179,10 +180,10 @@ export class FabricRenderer {
 
   private attachEvents(): void {
     this.canvas.on('selection:created', (event) => {
-      if (!this.isSyncing) this.emitSelection(event.selected ?? []);
+      if (!this.isSyncing) this.handleSelection(event.selected ?? []);
     });
     this.canvas.on('selection:updated', (event) => {
-      if (!this.isSyncing) this.emitSelection(event.selected ?? []);
+      if (!this.isSyncing) this.handleSelection(event.selected ?? []);
     });
     this.canvas.on('selection:cleared', () => {
       if (!this.isSyncing) this.callbacks.onSelectionChange([]);
@@ -342,6 +343,36 @@ export class FabricRenderer {
     this.verticalGuide = undefined;
     this.horizontalGuide = undefined;
     if (render) this.canvas.requestRenderAll();
+  }
+
+  private handleSelection(objects: FabricObject[]): void {
+    if (this.expandingSelection) return;
+    const expanded = this.expandGroupedSelection(objects);
+    this.emitSelection(expanded);
+  }
+
+  private expandGroupedSelection(objects: FabricObject[]): FabricObject[] {
+    const document = this.document;
+    if (!document || !objects.length) return objects;
+    const selectedIds = new Set(objects.map((object) => elementIdOf(object)).filter((id): id is string => Boolean(id)));
+    const groupIds = new Set(document.elements.filter((element) => selectedIds.has(element.id) && element.groupId).map((element) => element.groupId as string));
+    if (!groupIds.size) return objects;
+    const wantedIds = new Set(selectedIds);
+    for (const element of document.elements) {
+      if (element.groupId && groupIds.has(element.groupId)) wantedIds.add(element.id);
+    }
+    if (wantedIds.size === selectedIds.size) return objects;
+    const expanded = this.canvas.getObjects().filter((object) => wantedIds.has(elementIdOf(object) ?? ''));
+    if (!expanded.length) return objects;
+    this.expandingSelection = true;
+    if (expanded.length === 1) {
+      this.canvas.setActiveObject(expanded[0]);
+    } else {
+      this.canvas.setActiveObject(new ActiveSelection(expanded, { canvas: this.canvas }));
+    }
+    this.canvas.requestRenderAll();
+    this.expandingSelection = false;
+    return expanded;
   }
 
   private emitSelection(objects: FabricObject[]): void {

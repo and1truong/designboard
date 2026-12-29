@@ -3,6 +3,7 @@ import {
   FabricImage,
   Line,
   Rect,
+  Shadow,
   Textbox,
   type FabricObject,
 } from 'fabric';
@@ -24,6 +25,12 @@ function commonOptions(element: DesignElement) {
     flipX: element.flipX,
     flipY: element.flipY,
     opacity: element.opacity,
+    shadow: element.shadow ? new Shadow({
+      color: element.shadow.color,
+      blur: element.shadow.blur,
+      offsetX: element.shadow.offsetX,
+      offsetY: element.shadow.offsetY,
+    }) : null,
     visible: element.visible,
     selectable: !element.locked,
     evented: !element.locked,
@@ -75,12 +82,20 @@ export async function createFabricObject(element: DesignElement, document: Desig
       return mark(missing, element);
     }
     const image = await FabricImage.fromURL(asset.dataUrl);
-    const sourceWidth = image.width || element.width || 1;
-    const sourceHeight = image.height || element.height || 1;
+    const sourceWidth = asset.width || image.width || element.width || 1;
+    const sourceHeight = asset.height || image.height || element.height || 1;
+    const cropX = Math.min(element.cropX ?? 0, Math.max(0, sourceWidth - 1));
+    const cropY = Math.min(element.cropY ?? 0, Math.max(0, sourceHeight - 1));
+    const cropWidth = Math.max(1, Math.min(element.cropWidth ?? sourceWidth, sourceWidth - cropX));
+    const cropHeight = Math.max(1, Math.min(element.cropHeight ?? sourceHeight, sourceHeight - cropY));
     image.set({
       ...commonOptions(element),
-      scaleX: element.width / sourceWidth,
-      scaleY: element.height / sourceHeight,
+      cropX,
+      cropY,
+      width: cropWidth,
+      height: cropHeight,
+      scaleX: element.width / cropWidth,
+      scaleY: element.height / cropHeight,
     });
     return mark(image, element);
   }

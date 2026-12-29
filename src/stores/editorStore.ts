@@ -46,6 +46,8 @@ interface EditorState {
   updateSelected: (patch: Record<string, unknown>) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
+  groupSelected: () => void;
+  ungroupSelected: () => void;
   copySelected: () => void;
   pasteClipboard: () => void;
   reorderSelected: (direction: 'forward' | 'backward') => void;
@@ -110,6 +112,40 @@ function imageDimensions(dataUrl: string): Promise<{ width: number; height: numb
   });
 }
 
+function expandIdsToGroups(document: DesignDocument, ids: string[]): string[] {
+  const selected = new Set(ids);
+  const groupIds = new Set(document.elements.filter((element) => selected.has(element.id) && element.groupId).map((element) => element.groupId as string));
+  if (!groupIds.size) return ids;
+  const expanded = new Set(ids);
+  for (const element of document.elements) {
+    if (element.groupId && groupIds.has(element.groupId)) expanded.add(element.id);
+  }
+  return document.elements.filter((element) => expanded.has(element.id)).map((element) => element.id);
+}
+
+function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, offsetY: number): Array<{ copy: DesignElement; sourceId: string }> {
+  const groupCounts = new Map<string, number>();
+  for (const element of elements) {
+    if (element.groupId) groupCounts.set(element.groupId, (groupCounts.get(element.groupId) ?? 0) + 1);
+  }
+  const groupMap = new Map<string, string>();
+  return elements.map((element) => {
+    const copy = structuredClone(element);
+    const sourceId = element.id;
+    copy.id = createId(element.type);
+    copy.x += offsetX;
+    copy.y += offsetY;
+    copy.locked = false;
+    if (element.groupId && (groupCounts.get(element.groupId) ?? 0) > 1) {
+      if (!groupMap.has(element.groupId)) groupMap.set(element.groupId, createId('group'));
+      copy.groupId = groupMap.get(element.groupId);
+    } else {
+      delete copy.groupId;
+    }
+    return { copy, sourceId };
+  });
+}
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   document: core.getDocument(),
   selectedIds: [],
@@ -158,8 +194,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setActiveTool: (tool) => set({ activeTool: tool }),
   setSelectedIds: (ids) => set({ selectedIds: ids }),
   selectElements: (ids) => {
-    set({ selectedIds: ids });
-    void renderer?.sync(get().document, ids);
+    const expanded = expandIdsToGroups(get().document, ids);
+    set({ selectedIds: expanded });
+    void renderer?.sync(get().document, expanded);
   },
   setZoom: (zoom) => set({ zoom }),
 
@@ -232,13 +269,29 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   duplicateSelected: () => {
+    const ids = new Set(get().selectedIds);
+    if (!ids.size) return;
+    const sources = get().document.elements.filter((element) => ids.has(element.id));
+    const copies = copiesWithRemappedGroups(sources, 24, 24);
+    const result = core.transaction('Duplicate selection', copies.map(({ copy }) => ({
+      type: 'element.create',
+      payload: copy as unknown as Record<string, unknown>,
+    })));
+    if (result.ok) get().selectElements(copies.map(({ copy }) => copy.id));
+  },
+
+  groupSelected: () => {
+    const ids = get().selectedIds;
+    if (ids.length < 2) return;
+    const result = core.execute({ type: 'element.group', payload: { ids } });
+    if (!result.ok) console.warn(result.error);
+  },
+
+  ungroupSelected: () => {
     const ids = get().selectedIds;
     if (!ids.length) return;
-    const result = core.transaction('Duplicate selection', ids.map((id) => ({ type: 'element.duplicate', payload: { id } })));
-    const created = result.results
-      .map((item) => (item.data as DesignElement | undefined)?.id)
-      .filter((id): id is string => Boolean(id));
-    if (created.length) get().selectElements(created);
+    const result = core.execute({ type: 'element.ungroup', payload: { ids } });
+    if (!result.ok) console.warn(result.error);
   },
 
   copySelected: () => {
@@ -250,19 +303,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   pasteClipboard: () => {
     const clipboard = get().clipboard;
     if (!clipboard.length) return;
-    const idMap = new Map<string, string>();
-    const commands = clipboard.map((element) => {
-      const next = structuredClone(element);
-      const nextId = createId(element.type);
-      idMap.set(element.id, nextId);
-      next.id = nextId;
-      next.x += 28;
-      next.y += 28;
-      next.locked = false;
-      return { type: 'element.create', payload: next as unknown as Record<string, unknown> };
-    });
+    const copies = copiesWithRemappedGroups(clipboard, 28, 28);
+    const commands = copies.map(({ copy }) => ({ type: 'element.create', payload: copy as unknown as Record<string, unknown> }));
     core.transaction('Paste selection', commands);
-    get().selectElements([...idMap.values()]);
+    get().selectElements(copies.map(({ copy }) => copy.id));
   },
 
   reorderSelected: (direction) => {

@@ -505,6 +505,29 @@ export class EditorCore {
         this.document.elements.push(copy);
         return cloneElement(copy);
       }
+      case 'element.group': {
+        const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [String(payload.id)];
+        if (ids.length < 2) throw new Error('element.group requires at least two element ids');
+        const groupId = String(payload.groupId ?? createId('group'));
+        const updated = ids.map((id) => this.updateElement(id, { groupId }));
+        return { groupId, elements: updated };
+      }
+      case 'element.ungroup': {
+        const requested = Array.isArray(payload.ids) ? payload.ids.map(String) : payload.id ? [String(payload.id)] : [];
+        const groupId = payload.groupId === undefined ? undefined : String(payload.groupId);
+        const ids = groupId
+          ? this.document.elements.filter((element) => element.groupId === groupId).map((element) => element.id)
+          : requested;
+        if (!ids.length) throw new Error('element.ungroup requires element ids or a groupId');
+        const expanded = new Set(ids);
+        for (const element of this.document.elements) {
+          if (expanded.has(element.id) && element.groupId) {
+            for (const member of this.document.elements.filter((item) => item.groupId === element.groupId)) expanded.add(member.id);
+          }
+        }
+        const updated = [...expanded].map((id) => this.updateElement(id, { groupId: undefined }));
+        return { elements: updated };
+      }
       case 'asset.import': {
         const asset = structuredClone(payload.asset) as DesignAsset;
         if (!asset?.id || !asset.dataUrl) throw new Error('asset.import requires an asset object');
@@ -626,6 +649,8 @@ export class EditorCore {
       y: Number(payload.y ?? this.document.height / 2 - 100),
       width: Number(payload.width ?? 300),
       height: Number(payload.height ?? 200),
+      groupId: payload.groupId === undefined ? undefined : String(payload.groupId),
+      shadow: payload.shadow === undefined ? undefined : structuredClone(payload.shadow) as DesignElement['shadow'],
       rotation: Number(payload.rotation ?? 0),
       flipX: Boolean(payload.flipX ?? false),
       flipY: Boolean(payload.flipY ?? false),
@@ -658,6 +683,10 @@ export class EditorCore {
         ...base,
         type,
         assetId: String(payload.assetId),
+        cropX: payload.cropX === undefined ? undefined : Number(payload.cropX),
+        cropY: payload.cropY === undefined ? undefined : Number(payload.cropY),
+        cropWidth: payload.cropWidth === undefined ? undefined : Number(payload.cropWidth),
+        cropHeight: payload.cropHeight === undefined ? undefined : Number(payload.cropHeight),
       };
     }
     if (type === 'rectangle' || type === 'ellipse' || type === 'line') {

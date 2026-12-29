@@ -18,35 +18,47 @@ function transform(element: DesignElement): string {
   return `translate(${element.x} ${element.y}) rotate(${element.rotation})${flip}`;
 }
 
+function effectStyle(element: DesignElement): string {
+  if (!element.shadow) return '';
+  return ` style="filter:drop-shadow(${element.shadow.offsetX}px ${element.shadow.offsetY}px ${element.shadow.blur}px ${element.shadow.color})"`;
+}
+
 function renderElement(element: DesignElement, document: DesignDocument): string {
   if (!element.visible) return '';
   const opacity = `opacity="${element.opacity}"`;
+  const effects = effectStyle(element);
   const transformAttribute = `transform="${transform(element)}"`;
 
   if (element.type === 'text') {
     const align = element.align === 'center' ? 'center' : element.align === 'right' ? 'right' : 'left';
     const justify = element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start';
     const html = `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${element.width}px;height:${element.height}px;overflow:hidden;display:flex;justify-content:${justify};align-items:flex-start;font-family:${escapeXml(element.fontFamily)},Arial,sans-serif;font-size:${element.fontSize}px;font-weight:${element.fontWeight};line-height:${element.lineHeight};color:${element.color};text-align:${align};white-space:pre-wrap;box-sizing:border-box;">${escapeXml(element.content)}</div>`;
-    return `<g ${transformAttribute} ${opacity}><foreignObject x="0" y="0" width="${element.width}" height="${element.height}">${html}</foreignObject></g>`;
+    return `<g ${transformAttribute} ${opacity}${effects}><foreignObject x="0" y="0" width="${element.width}" height="${element.height}">${html}</foreignObject></g>`;
   }
 
   if (element.type === 'image') {
     const asset = document.assets.find((item) => item.id === element.assetId);
     if (!asset) {
-      return `<g ${transformAttribute} ${opacity}><rect width="${element.width}" height="${element.height}" fill="#FEE2E2" stroke="#EF4444" stroke-width="2"/></g>`;
+      return `<g ${transformAttribute} ${opacity}${effects}><rect width="${element.width}" height="${element.height}" fill="#FEE2E2" stroke="#EF4444" stroke-width="2"/></g>`;
     }
-    return `<g ${transformAttribute} ${opacity}><image href="${asset.dataUrl}" x="0" y="0" width="${element.width}" height="${element.height}" preserveAspectRatio="none"/></g>`;
+    const sourceWidth = asset.width ?? element.width;
+    const sourceHeight = asset.height ?? element.height;
+    const cropX = Math.min(element.cropX ?? 0, Math.max(0, sourceWidth - 1));
+    const cropY = Math.min(element.cropY ?? 0, Math.max(0, sourceHeight - 1));
+    const cropWidth = Math.max(1, Math.min(element.cropWidth ?? sourceWidth, sourceWidth - cropX));
+    const cropHeight = Math.max(1, Math.min(element.cropHeight ?? sourceHeight, sourceHeight - cropY));
+    return `<g ${transformAttribute} ${opacity}${effects}><svg x="0" y="0" width="${element.width}" height="${element.height}" viewBox="${cropX} ${cropY} ${cropWidth} ${cropHeight}" preserveAspectRatio="none"><image href="${asset.dataUrl}" x="0" y="0" width="${sourceWidth}" height="${sourceHeight}" preserveAspectRatio="none"/></svg></g>`;
   }
 
   if (element.type === 'ellipse') {
-    return `<g ${transformAttribute} ${opacity}><ellipse cx="${element.width / 2}" cy="${element.height / 2}" rx="${element.width / 2}" ry="${element.height / 2}" fill="${element.fill}" stroke="${element.strokeWidth > 0 ? element.stroke : 'transparent'}" stroke-width="${element.strokeWidth}"/></g>`;
+    return `<g ${transformAttribute} ${opacity}${effects}><ellipse cx="${element.width / 2}" cy="${element.height / 2}" rx="${element.width / 2}" ry="${element.height / 2}" fill="${element.fill}" stroke="${element.strokeWidth > 0 ? element.stroke : 'transparent'}" stroke-width="${element.strokeWidth}"/></g>`;
   }
 
   if (element.type === 'line') {
-    return `<g ${transformAttribute} ${opacity}><line x1="0" y1="0" x2="${Math.max(1, element.width)}" y2="${Math.max(1, element.height)}" stroke="${element.stroke}" stroke-width="${Math.max(1, element.strokeWidth)}" stroke-linecap="round"/></g>`;
+    return `<g ${transformAttribute} ${opacity}${effects}><line x1="0" y1="0" x2="${Math.max(1, element.width)}" y2="${Math.max(1, element.height)}" stroke="${element.stroke}" stroke-width="${Math.max(1, element.strokeWidth)}" stroke-linecap="round"/></g>`;
   }
 
-  return `<g ${transformAttribute} ${opacity}><rect width="${element.width}" height="${element.height}" rx="${element.radius}" ry="${element.radius}" fill="${element.fill}" stroke="${element.strokeWidth > 0 ? element.stroke : 'transparent'}" stroke-width="${element.strokeWidth}"/></g>`;
+  return `<g ${transformAttribute} ${opacity}${effects}><rect width="${element.width}" height="${element.height}" rx="${element.radius}" ry="${element.radius}" fill="${element.fill}" stroke="${element.strokeWidth > 0 ? element.stroke : 'transparent'}" stroke-width="${element.strokeWidth}"/></g>`;
 }
 
 export function renderDocumentToSvg(document: DesignDocument): string {

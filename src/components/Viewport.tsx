@@ -91,6 +91,12 @@ export function Viewport() {
         state.selectElements(state.document.elements.filter((element) => element.visible && !element.locked).map((element) => element.id));
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && key === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) state.ungroupSelected();
+        else state.groupSelected();
+        return;
+      }
       if (event.key === 'Escape') {
         state.selectElements([]);
         return;

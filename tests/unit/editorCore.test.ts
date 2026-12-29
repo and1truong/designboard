@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, parseDocument, serializeDocument } from '../../src/editor/models/document';
+import { renderDocumentToSvg } from '../../src/editor/renderer/SvgRenderer';
 
 describe('EditorCore', () => {
   it('creates and inspects semantic elements', () => {
@@ -92,6 +93,39 @@ describe('EditorCore', () => {
     expect(core.find({ id: 'b' })[0].x).toBe(250);
     expect(core.execute({ type: 'history.redo' })).toMatchObject({ ok: true, data: { changed: true } });
     expect(core.find({ id: 'b' })[0].x).not.toBe(250);
+  });
+
+  it('supports persistent grouping, image crop, shadows, and crop validation', () => {
+    const core = new EditorCore(createEmptyDocument(800, 800));
+    const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const created = core.transaction('Create v02 objects', [
+      { type: 'asset.import', payload: { asset: { id: 'asset1', name: 'pixel.png', mimeType: 'image/png', dataUrl, width: 100, height: 80 } } },
+      { type: 'element.create', payload: { id: 'one', type: 'rectangle', x: 10, y: 10, width: 100, height: 100, shadow: { color: '#000000', blur: 20, offsetX: 4, offsetY: 8 } } },
+      { type: 'element.create', payload: { id: 'two', type: 'ellipse', x: 140, y: 10, width: 100, height: 100 } },
+      { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset1', x: 20, y: 200, width: 100, height: 80, cropX: 10, cropY: 8, cropWidth: 60, cropHeight: 50 } },
+    ]);
+    expect(created.ok).toBe(true);
+
+    expect(core.execute({ type: 'element.group', payload: { ids: ['one', 'two'], groupId: 'group_hero' } }).ok).toBe(true);
+    expect(core.find({ id: 'one' })[0].groupId).toBe('group_hero');
+    expect(core.find({ id: 'two' })[0].groupId).toBe('group_hero');
+
+    const serialized = parseDocument(serializeDocument(core.getDocument()));
+    expect(serialized.elements.find((element) => element.id === 'one')).toMatchObject({ groupId: 'group_hero', shadow: { blur: 20, offsetY: 8 } });
+    expect(serialized.elements.find((element) => element.id === 'image')).toMatchObject({ cropX: 10, cropY: 8, cropWidth: 60, cropHeight: 50 });
+
+    expect(core.execute({ type: 'element.ungroup', payload: { ids: ['one'] } }).ok).toBe(true);
+    expect(core.find({ id: 'one' })[0].groupId).toBeUndefined();
+    expect(core.find({ id: 'two' })[0].groupId).toBeUndefined();
+
+    const invalidCrop = core.execute({ type: 'element.update', payload: { id: 'image', cropWidth: 120 } });
+    expect(invalidCrop.ok).toBe(false);
+    expect(core.find({ id: 'image' })[0].cropWidth).toBe(60);
+
+    core.execute({ type: 'element.update', payload: { id: 'one', shadow: { color: '#000000', blur: 20, offsetX: 4, offsetY: 8 } } });
+    const svg = renderDocumentToSvg(core.getDocument());
+    expect(svg).toContain('viewBox="10 8 60 50"');
+    expect(svg).toContain('drop-shadow(4px 8px 20px #000000)');
   });
 
   it('validates overflow, bounds, and document serialization', () => {

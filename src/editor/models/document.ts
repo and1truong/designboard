@@ -22,8 +22,17 @@ const semanticFields = {
   tags: z.array(z.string()).default([]),
 };
 
+const shadowSchema = z.object({
+  color: hexColor.default('#000000'),
+  blur: z.number().min(0).default(12),
+  offsetX: z.number().default(0),
+  offsetY: z.number().default(6),
+});
+
 const baseElementSchema = z.object({
   id: z.string().min(1),
+  groupId: z.string().min(1).optional(),
+  shadow: shadowSchema.optional(),
   x: z.number(),
   y: z.number(),
   width: z.number().min(0),
@@ -51,6 +60,10 @@ export const textElementSchema = baseElementSchema.extend({
 export const imageElementSchema = baseElementSchema.extend({
   type: z.literal('image'),
   assetId: z.string().min(1),
+  cropX: z.number().min(0).optional(),
+  cropY: z.number().min(0).optional(),
+  cropWidth: z.number().positive().optional(),
+  cropHeight: z.number().positive().optional(),
 });
 
 export const shapeElementSchema = baseElementSchema.extend({
@@ -233,10 +246,20 @@ export function validateDocument(input: unknown): DesignDocument {
     if (ids.has(element.id)) throw new Error(`Duplicate element id: ${element.id}`);
     ids.add(element.id);
   }
-  const assetIds = new Set(parsed.assets.map((asset) => asset.id));
   for (const element of parsed.elements) {
-    if (element.type === 'image' && !assetIds.has(element.assetId)) {
+    if (element.type !== 'image') continue;
+    const asset = parsed.assets.find((item) => item.id === element.assetId);
+    if (!asset) {
       throw new Error(`Image element ${element.id} references missing asset ${element.assetId}`);
+    }
+    if (asset.width && asset.height) {
+      const cropWidth = element.cropWidth ?? asset.width;
+      const cropHeight = element.cropHeight ?? asset.height;
+      const cropX = element.cropX ?? 0;
+      const cropY = element.cropY ?? 0;
+      if (cropX + cropWidth > asset.width + 0.01 || cropY + cropHeight > asset.height + 0.01) {
+        throw new Error(`Image element ${element.id} crop exceeds asset bounds`);
+      }
     }
   }
   return parsed;
