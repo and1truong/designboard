@@ -48,7 +48,7 @@ function documentWithoutAssetPayloads(document: DesignDocument): DocumentWithout
 export function createDesignMcpServer(): McpServer {
   const server = new McpServer({
     name: 'wriven-design',
-    version: '0.4.0',
+    version: '0.5.0',
   });
   const cores = new Map<string, { core: EditorCore; mtimeMs: number }>();
 
@@ -83,6 +83,28 @@ export function createDesignMcpServer(): McpServer {
       const core = new EditorCore(createEmptyDocument(width, height, name));
       await persistCore(outputPath, core);
       return jsonResult({ ok: true, outputPath, width, height, name });
+    },
+  );
+
+  server.registerTool(
+    'generate_design',
+    {
+      title: 'Generate editable design',
+      description: 'Generate an editable semantic design document from a text prompt using Wriven editable generation.',
+      inputSchema: {
+        outputPath: z.string().min(1).describe('Where to write the generated .design.json document'),
+        prompt: z.string().min(1).describe('Design prompt, for example a poster/product/event/quote brief'),
+        width: z.number().positive().max(4096).default(1080),
+        height: z.number().positive().max(4096).default(1080),
+        name: z.string().optional(),
+      },
+    },
+    async ({ outputPath, prompt, width, height, name }) => {
+      const core = new EditorCore(createEmptyDocument(width, height, name ?? 'Generated Design'));
+      const result = core.execute({ type: 'design.generate', payload: { prompt, width, height, name } });
+      if (!result.ok) return jsonResult(result);
+      await persistCore(outputPath, core);
+      return jsonResult({ ...result, outputPath });
     },
   );
 

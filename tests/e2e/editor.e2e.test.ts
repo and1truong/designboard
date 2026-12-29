@@ -264,6 +264,30 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('generates an editable design through the GUI and keeps it undoable', async () => {
+    const page = await createEditorPage();
+    await page.getByLabel('Prompt').fill('Create a luxury poster for Aurora Coffee launch. Small batch roasted beans.');
+    await page.getByRole('button', { name: 'Generate editable design' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.length >= 6);
+    await page.waitForSelector('text=Generated promo');
+
+    const document = await page.evaluate(() => (window as any).wrivenStudio.getDocument());
+    expect(document.name).toContain('Aurora Coffee launch');
+    expect(document.elements.some((element: any) => element.role === 'headline')).toBe(true);
+    expect(document.elements.every((element: any) => element.tags.includes('editable-generation'))).toBe(true);
+    expect(await page.locator('.layer-row').count()).toBe(document.elements.length);
+
+    const headline = document.elements.find((element: any) => element.role === 'headline');
+    await page.evaluate((id) => (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id, content: 'EDITED BY AGENT' } }), headline.id);
+    await page.waitForFunction(() => JSON.stringify((window as any).wrivenStudio.getDocument()).includes('EDITED BY AGENT'));
+    expect(await page.locator('.upper-canvas').count()).toBe(1);
+
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((element: any) => element.id === 'headline_welcome'));
+    await page.close();
+  }, 30000);
+
   it('keeps Agent inspection read-only and returns a visual PNG preview', async () => {
     const page = await createEditorPage();
     const result = await page.evaluate(async () => {

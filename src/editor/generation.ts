@@ -78,6 +78,17 @@ function text(input: Partial<TextElement> & Pick<TextElement, 'id' | 'x' | 'y' |
   } as TextElement;
 }
 
+
+function fitFontSize(content: string, width: number, height: number, preferredSize: number, lineHeight = 1.2): number {
+  for (let size = preferredSize; size >= 10; size -= 1) {
+    const averageGlyphWidth = size * 0.56;
+    const charsPerLine = Math.max(1, Math.floor(width / averageGlyphWidth));
+    const lines = Math.ceil(content.length / charsPerLine);
+    if (lines * size * lineHeight <= height + 1) return size;
+  }
+  return 10;
+}
+
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
@@ -92,7 +103,9 @@ function promptContent(prompt: string): { headline: string; detail: string } {
   const compact = normalizeWhitespace(prompt);
   const sentences = compact.split(/(?<=[.!?])\s+|\s+[–—-]\s+/).map((part) => part.trim()).filter(Boolean);
   let headline = sentences[0] ?? compact;
-  headline = headline.replace(/^(please\s+)?(generate|create|design|make|thiết kế|tạo|làm)\s+(a|an|one|một|1)?\s*(poster|design|banner|card|graphic)?\s*(for|about|cho|về)?\s*/i, '').trim();
+  headline = headline.replace(/^(please\s+)?(generate|create|design|make|thiết kế|tạo|làm)\s+(?:(?:a|an|one|một|1)\s+)?(?:[\p{L}\p{N}-]+\s+){0,3}?(poster|design|banner|card|graphic)\s+(?:for|about|cho|về)\s+/iu, '').trim();
+  headline = headline.replace(/^(please\s+)?(generate|create|design|make|thiết kế|tạo|làm)\s+(a|an|one|một|1)?\s*/i, '').trim();
+  headline = headline.replace(/^(poster|design|banner|card|graphic)\s+(for|about|cho|về)\s+/i, '').trim();
   headline = headline.replace(/[.!?]+$/, '').trim();
   if (!headline) headline = 'Generated design';
   headline = truncateWords(headline, 52);
@@ -159,11 +172,11 @@ function promoDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'he
   const cta = /register|event|workshop|webinar|sự kiện|hội thảo/i.test(input.prompt) ? 'REGISTER NOW' : /shop|product|store|mua|shop/i.test(input.prompt) ? 'SHOP NOW' : 'LEARN MORE';
   document.elements = [
     pageBackground(document, palette),
-    shape({ id: 'generated_accent_orb', type: 'ellipse', x: width * 0.68, y: height * 0.07, width: width * 0.24, height: width * 0.24, fill: palette.accent, stroke: palette.accent, opacity: 0.34, role: 'decoration', name: 'Accent glow' }),
-    shape({ id: 'generated_accent_ring', type: 'ellipse', x: width * 0.04, y: height * 0.68, width: width * 0.22, height: width * 0.22, fill: palette.surface, stroke: palette.accent, strokeWidth: Math.max(2, unit * 0.006), opacity: 0.6, role: 'decoration', name: 'Accent ring' }),
+    shape({ id: 'generated_accent_orb', type: 'ellipse', x: width * 0.68, y: height * 0.07, width: unit * 0.24, height: unit * 0.24, fill: palette.accent, stroke: palette.accent, opacity: 0.34, role: 'decoration', name: 'Accent glow' }),
+    shape({ id: 'generated_accent_ring', type: 'ellipse', x: width * 0.04, y: height * 0.68, width: unit * 0.22, height: unit * 0.22, fill: palette.surface, stroke: palette.accent, strokeWidth: Math.max(2, unit * 0.006), opacity: 0.6, role: 'decoration', name: 'Accent ring' }),
     text({ id: 'generated_eyebrow', x: width * 0.1, y: height * 0.18, width: width * 0.8, height: height * 0.045, content: 'NEW GENERATED DESIGN', fontSize: unit * 0.026, fontWeight: 800, color: palette.accent, align: 'center', role: 'subheadline', name: 'Eyebrow label' }),
-    text({ id: 'generated_headline', x: width * 0.08, y: height * 0.29, width: width * 0.84, height: height * 0.22, content: headline.toUpperCase(), fontSize: unit * 0.095, fontWeight: 900, color: palette.text, align: 'center', lineHeight: 1, role: 'headline', name: 'Generated headline', description: `Headline extracted from prompt: ${input.prompt}` }),
-    text({ id: 'generated_subcopy', x: width * 0.16, y: height * 0.55, width: width * 0.68, height: height * 0.1, content: detail, fontSize: unit * 0.031, fontWeight: 500, color: palette.muted, align: 'center', role: 'body', name: 'Generated supporting copy' }),
+    text({ id: 'generated_headline', x: width * 0.08, y: height * 0.29, width: width * 0.84, height: height * 0.22, content: headline.toUpperCase(), fontSize: fitFontSize(headline.toUpperCase(), width * 0.84, height * 0.22, unit * 0.095, 1), fontWeight: 900, color: palette.text, align: 'center', lineHeight: 1, role: 'headline', name: 'Generated headline', description: `Headline extracted from prompt: ${input.prompt}` }),
+    text({ id: 'generated_subcopy', x: width * 0.16, y: height * 0.55, width: width * 0.68, height: height * 0.1, content: detail, fontSize: fitFontSize(detail, width * 0.68, height * 0.1, unit * 0.031), fontWeight: 500, color: palette.muted, align: 'center', role: 'body', name: 'Generated supporting copy' }),
     shape({ id: 'generated_cta_bg', type: 'rectangle', x: width * 0.32, y: height * 0.74, width: width * 0.36, height: height * 0.082, fill: palette.accent, stroke: palette.accent, radius: height * 0.04, role: 'cta', name: 'CTA background' }),
     text({ id: 'generated_cta', x: width * 0.32, y: height * 0.762, width: width * 0.36, height: height * 0.044, content: cta, fontSize: unit * 0.025, fontWeight: 900, color: palette.accentText, align: 'center', role: 'cta', name: 'CTA label' }),
   ];
@@ -180,7 +193,7 @@ function quoteDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'he
     pageBackground(document, palette),
     shape({ id: 'generated_card', type: 'rectangle', x: width * 0.07, y: height * 0.09, width: width * 0.86, height: height * 0.78, fill: palette.surface, stroke: palette.surface, radius: unitRadius(width, height, 0.04), role: 'decoration', name: 'Quote card' }),
     text({ id: 'generated_quote_mark', x: width * 0.12, y: height * 0.1, width: width * 0.2, height: height * 0.2, content: '“', fontSize: Math.min(width, height) * 0.22, fontWeight: 900, color: palette.accent, role: 'decoration', name: 'Quote mark' }),
-    text({ id: 'generated_quote', x: width * 0.14, y: height * 0.32, width: width * 0.72, height: height * 0.28, content: headline, fontSize: Math.min(width, height) * 0.055, fontWeight: 800, color: palette.text, lineHeight: 1.12, role: 'headline', name: 'Generated quote' }),
+    text({ id: 'generated_quote', x: width * 0.14, y: height * 0.32, width: width * 0.72, height: height * 0.28, content: headline, fontSize: fitFontSize(headline, width * 0.72, height * 0.28, Math.min(width, height) * 0.055, 1.12), fontWeight: 800, color: palette.text, lineHeight: 1.12, role: 'headline', name: 'Generated quote' }),
     shape({ id: 'generated_rule', type: 'rectangle', x: width * 0.14, y: height * 0.67, width: width * 0.18, height: Math.max(4, height * 0.007), fill: palette.accent, stroke: palette.accent, radius: 4, role: 'decoration', name: 'Quote divider' }),
     text({ id: 'generated_author', x: width * 0.14, y: height * 0.72, width: width * 0.5, height: height * 0.055, content: 'Generated with Wriven Studio', fontSize: Math.min(width, height) * 0.025, fontWeight: 700, color: palette.accent, role: 'body', name: 'Quote attribution' }),
   ];
@@ -197,8 +210,8 @@ function productDocument(input: Required<Pick<DesignGenerationInput, 'width' | '
     pageBackground(document, palette),
     shape({ id: 'generated_product_frame', type: 'rectangle', x: width * 0.1, y: height * 0.08, width: width * 0.8, height: height * 0.46, fill: palette.surface, stroke: palette.accent, strokeWidth: Math.max(2, height * 0.004), radius: width * 0.04, role: 'image', name: 'Product image placeholder', description: 'Replace this generated placeholder with a product image', tags: ['generated', 'placeholder'] }),
     text({ id: 'generated_product_hint', x: width * 0.22, y: height * 0.28, width: width * 0.56, height: height * 0.06, content: 'REPLACE WITH PRODUCT IMAGE', fontSize: Math.min(width, height) * 0.024, fontWeight: 900, color: palette.accent, align: 'center', role: 'image', name: 'Image placeholder hint' }),
-    text({ id: 'generated_product_title', x: width * 0.1, y: height * 0.61, width: width * 0.8, height: height * 0.1, content: headline, fontSize: Math.min(width, height) * 0.058, fontWeight: 900, color: palette.text, align: 'center', role: 'headline', name: 'Product headline' }),
-    text({ id: 'generated_product_detail', x: width * 0.16, y: height * 0.73, width: width * 0.68, height: height * 0.08, content: detail, fontSize: Math.min(width, height) * 0.028, fontWeight: 600, color: palette.muted, align: 'center', role: 'body', name: 'Product supporting copy' }),
+    text({ id: 'generated_product_title', x: width * 0.1, y: height * 0.61, width: width * 0.8, height: height * 0.1, content: headline, fontSize: fitFontSize(headline, width * 0.8, height * 0.1, Math.min(width, height) * 0.058), fontWeight: 900, color: palette.text, align: 'center', role: 'headline', name: 'Product headline' }),
+    text({ id: 'generated_product_detail', x: width * 0.16, y: height * 0.73, width: width * 0.68, height: height * 0.08, content: detail, fontSize: fitFontSize(detail, width * 0.68, height * 0.08, Math.min(width, height) * 0.028), fontWeight: 600, color: palette.muted, align: 'center', role: 'body', name: 'Product supporting copy' }),
     shape({ id: 'generated_product_cta_bg', type: 'rectangle', x: width * 0.3, y: height * 0.86, width: width * 0.4, height: height * 0.072, fill: palette.accent, stroke: palette.accent, radius: height * 0.035, role: 'cta', name: 'CTA background' }),
     text({ id: 'generated_product_cta', x: width * 0.3, y: height * 0.878, width: width * 0.4, height: height * 0.04, content: 'SHOP NOW', fontSize: Math.min(width, height) * 0.022, fontWeight: 900, color: palette.accentText, align: 'center', role: 'cta', name: 'CTA label' }),
   ];

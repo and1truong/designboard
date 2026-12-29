@@ -63,6 +63,7 @@ interface EditorState {
   insertAsset: (assetId: string) => void;
   newDocument: (width?: number, height?: number) => void;
   applyTemplate: (template: TemplateId, variables?: TemplateVariables) => void;
+  generateDesign: (prompt: string, width?: number, height?: number) => CommandResult;
   openDocumentJson: (json: string) => boolean;
   downloadDocument: () => void;
   saveLocal: () => Promise<void>;
@@ -465,6 +466,16 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const document = get().document;
     set({ selectedIds: [], activeTool: 'select' });
     renderer?.fit(document.width, document.height);
+  },
+
+  generateDesign: (prompt, width, height) => {
+    const result = core.execute({ type: 'design.generate', payload: { prompt, width, height } });
+    if (result.ok) {
+      const document = get().document;
+      set({ selectedIds: [], activeTool: 'select' });
+      renderer?.fit(document.width, document.height);
+    }
+    return result;
   },
 
   openDocumentJson: (json) => {

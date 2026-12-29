@@ -197,6 +197,64 @@ function SemanticProperties({ element, update }: { element: DesignElement; updat
 }
 
 
+
+function GenerateSection() {
+  const generateDesign = useEditorStore((state) => state.generateDesign);
+  const documentWidth = useEditorStore((state) => state.document.width);
+  const documentHeight = useEditorStore((state) => state.document.height);
+  const [prompt, setPrompt] = useState('');
+  const [size, setSize] = useState('current');
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  const generate = () => {
+    const dimensions: Record<string, [number | undefined, number | undefined]> = {
+      current: [undefined, undefined],
+      square: [1080, 1080],
+      portrait: [1080, 1350],
+      landscape: [1920, 1080],
+    };
+    const [width, height] = dimensions[size] ?? [undefined, undefined];
+    const result = generateDesign(prompt, width, height);
+    if (result.ok) {
+      const summary = (result.data as { summary?: { kind: string; palette: string; editableElements: number } } | undefined)?.summary;
+      setError('');
+      setStatus(summary ? `Generated ${summary.kind} · ${summary.palette} palette · ${summary.editableElements} editable objects` : 'Generated editable design');
+      return;
+    }
+    setStatus('');
+    setError(result.error ?? 'Could not generate design');
+  };
+
+  return (
+    <section className="generate-panel">
+      <h3>Generate design</h3>
+      <p className="muted-copy">Prompt tạo layout editable từ text/shape. Thao tác này thay document hiện tại nhưng có thể Undo.</p>
+      <label className="field">
+        <span>Prompt</span>
+        <textarea
+          rows={3}
+          value={prompt}
+          placeholder="Ví dụ: Create a luxury poster for Aurora Coffee launch. Small batch roasted beans."
+          onChange={(event) => setPrompt(event.target.value)}
+        />
+      </label>
+      <label className="field compact">
+        <span>Size</span>
+        <select value={size} onChange={(event) => setSize(event.target.value)}>
+          <option value="current">Current ({documentWidth} × {documentHeight})</option>
+          <option value="square">Square 1080 × 1080</option>
+          <option value="portrait">Portrait 1080 × 1350</option>
+          <option value="landscape">Landscape 1920 × 1080</option>
+        </select>
+      </label>
+      {error && <p className="cloud-error">{error}</p>}
+      {status && <p className="generation-status">{status}</p>}
+      <button className="mini-button primary generate-button" disabled={!prompt.trim()} onClick={generate}>Generate editable design</button>
+    </section>
+  );
+}
+
 function CloudSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const designs = useEditorStore((state) => state.cloudDesigns);
@@ -302,6 +360,7 @@ function DocumentProperties() {
         <NumberField label="Height" value={document.height} min={100} onCommit={(height) => execute({ type: 'document.resize', payload: { width: document.width, height } })} />
       </div>
       <ColorField label="Background" value={document.background} onCommit={(color) => execute({ type: 'document.background', payload: { color } })} />
+      <GenerateSection />
       <section>
         <h3>Assets</h3>
         {document.assets.length === 0 && <p className="muted-copy">Chưa có asset nào. Import image để tái sử dụng ở nhiều page.</p>}

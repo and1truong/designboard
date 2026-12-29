@@ -4,6 +4,7 @@ import { getEditorCore, useEditorStore } from '../stores/editorStore';
 export interface WrivenStudioSdk {
   version: string;
   execute: (command: EditorCommand) => unknown;
+  generate: (prompt: string, width?: number, height?: number) => unknown;
   transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => unknown;
   inspect: () => unknown;
   validate: (checks?: string[]) => unknown;
@@ -17,8 +18,9 @@ export interface WrivenStudioSdk {
 
 export function createStudioSdk(): WrivenStudioSdk {
   return {
-    version: '0.4.0',
+    version: '0.5.0',
     execute: (command) => useEditorStore.getState().execute(command),
+    generate: (prompt, width, height) => useEditorStore.getState().generateDesign(prompt, width, height),
     transaction: (name, commands, dryRun = false) => useEditorStore.getState().transaction(name, commands, dryRun),
     inspect: () => useEditorStore.getState().inspect(),
     validate: (checks) => getEditorCore().validate(checks),

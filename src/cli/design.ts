@@ -34,6 +34,7 @@ function usage(): void {
 
 Usage:
   design create --width 1080 --height 1080 --output poster.design.json
+  design generate --prompt "Luxury coffee launch poster" --output poster.design.json
   design inspect poster.design.json
   design validate poster.design.json
   design apply poster.design.json commands.json --output poster.design.json
@@ -66,6 +67,22 @@ async function main(): Promise<void> {
     const core = new EditorCore(createEmptyDocument(width, height, name));
     await saveDocument(output, core);
     console.log(JSON.stringify({ ok: true, output, width, height }, null, 2));
+    return;
+  }
+
+  if (command === 'generate') {
+    const width = numberOption(options, 'width', 1080);
+    const height = numberOption(options, 'height', 1080);
+    const output = String(options.output ?? positional[0] ?? 'generated.design.json');
+    const prompt = String(options.prompt ?? positional.slice(1).join(' ') ?? '');
+    const core = new EditorCore(createEmptyDocument(width, height, 'Generated Design'));
+    const result = core.execute({ type: 'design.generate', payload: { prompt, width, height, name: options.name === undefined ? undefined : String(options.name) } });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 2;
+      return;
+    }
+    await saveDocument(output, core);
     return;
   }
 

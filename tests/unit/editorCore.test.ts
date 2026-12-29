@@ -192,7 +192,7 @@ describe('EditorCore', () => {
       payload: { prompt: 'Create a luxury poster for Aurora Coffee launch. Small batch roasted beans.', width: 1080, height: 1080 },
     });
     expect(result.ok).toBe(true);
-    expect(result.data).toMatchObject({ summary: { kind: 'promo', palette: 'luxury' } });
+    expect(result.data).toMatchObject({ summary: { kind: 'promo', palette: 'luxury', headline: 'Aurora Coffee launch' } });
 
     const document = core.getDocument();
     expect(document.name).toContain('Aurora Coffee launch');
@@ -201,6 +201,11 @@ describe('EditorCore', () => {
     expect(document.elements.some((element) => element.role === 'headline' && element.type === 'text')).toBe(true);
     expect(document.elements.some((element) => element.role === 'cta')).toBe(true);
     expect(core.validate(['out-of-bounds']).issues.filter((issue) => issue.code === 'OUT_OF_BOUNDS')).toHaveLength(0);
+
+    const landscape = new EditorCore(createEmptyDocument(1920, 1080));
+    expect(landscape.execute({ type: 'design.generate', payload: { prompt: 'Create a wide tech event banner for AI Summit. Register today.', width: 1920, height: 1080 } }).ok).toBe(true);
+    expect(landscape.validate(['out-of-bounds']).issues.filter((issue) => issue.code === 'OUT_OF_BOUNDS')).toHaveLength(0);
+    expect(landscape.validate(['text-overflow']).issues.filter((issue) => issue.code === 'TEXT_OVERFLOW')).toHaveLength(0);
 
     const headline = document.elements.find((element) => element.role === 'headline');
     expect(headline && 'content' in headline ? headline.content : '').toContain('AURORA COFFEE');

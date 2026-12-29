@@ -40,12 +40,24 @@ describe('Wriven design MCP server', () => {
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
       'create_document',
+      'generate_design',
       'apply_transaction',
       'inspect_document',
       'validate_design',
       'render_preview',
       'export_png',
     ]));
+
+    const generatedPath = join(directory, 'generated.design.json');
+    const generated = payload(await client.callTool({
+      name: 'generate_design',
+      arguments: { outputPath: generatedPath, prompt: 'Create a minimal product poster for Solar Lamp. Warm light for every room.', width: 800, height: 800 },
+    }));
+    expect(generated.ok).toBe(true);
+    expect(generated.data ?? generated.inspection ?? generated.summary).toBeTruthy();
+    const generatedDocument = JSON.parse(await readFile(generatedPath, 'utf8'));
+    expect(generatedDocument.elements.length).toBeGreaterThanOrEqual(6);
+    expect(generatedDocument.elements.every((element: { tags?: string[] }) => element.tags?.includes('editable-generation'))).toBe(true);
 
     const created = payload(await client.callTool({
       name: 'create_document',
