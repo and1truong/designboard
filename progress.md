@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4183`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4184`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -123,7 +123,7 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 - 2026-12-30: production confirmation version 9 vẫn phát hiện fingerprint miss sau real edit vì fingerprint phụ thuộc object key order/defaults trước khi reload validate canonicalize document. Đã fix bằng canonical stable fingerprint: validate document rồi serialize stable-sorted keys trước khi hash. Full validation: lint/build pass, **27/27 tests pass**, gồm unit fingerprint độc lập key order/defaults và e2e restore sau Cloud Load.
 - 2026-12-30: deploy production v0.4 final ở App version 10, port `4183`, commit `ad0981e`. Production UI recording pass với fresh account: manual cloud save không silent sync; Cloud Load + reload restore đúng cloud document thay vì scratch; revision ổn định; Auto-sync sync real edits nhưng unchanged reload giữ nguyên backend revision và `updatedAt` qua hai vòng kiểm tra; console sạch. Đã cleanup server cũ, chỉ còn production port `4183`.
 
-## v0.5 — đang làm
+## v0.5 — đã hoàn thành
 
 Mục tiêu theo roadmap: AI-assisted design, editable generation. Scope MVP chọn cho đợt này:
 
@@ -134,3 +134,12 @@ Mục tiêu theo roadmap: AI-assisted design, editable generation. Scope MVP ch�
 5. Unit/e2e coverage rồi deploy production.
 
 Giới hạn MVP: chưa gọi external LLM vì chưa có provider API key; heuristic generation là nền editable generation, chưa phải model generative thật. Chưa generate ảnh bitmap, chưa brand kit, chưa iterative chat refinement.
+
+## Log v0.5
+
+- 2026-12-30: implement `generateEditableDesign` heuristic/local provider: prompt parsing, kind detection promo/quote/product/event, palette detection tech/nature/playful/luxury/minimal, semantic editable text/shape layers, auto-fit font sizing tránh overflow và landscape-safe layout.
+- 2026-12-30: thêm undoable agent command `design.generate`, browser SDK `wrivenStudio.generate()`, Generate design panel trong Document properties, CLI `design generate`, MCP `generate_design`; package/SDK/MCP version `0.5.0`.
+- 2026-12-30: validation trước deploy: lint/build pass, **30/30 tests pass** gồm unit generation/undo/landscape/no-overflow, MCP generation, GUI generation/edit/undo e2e. CLI smoke `generate` + `render` pass, PNG 800×800 đúng kích thước và visual kiểm tra không clip headline.
+- 2026-12-30: deploy production v0.5 App version 11, port `4184`, commit `ec04165`. Production UI recording pass: Generate panel tạo Aurora Coffee luxury promo 8 objects, layers semantic, không clip; edit headline qua Properties; undo/redo edit và undo/redo generation đúng; SDK `wrivenStudio.generate` tạo Solar Lamp 800×800 7 objects có `editable-generation`; reload persist local; console sạch. Đã cleanup server cũ, chỉ còn port `4184`.
+
+Giới hạn v0.5 hiện tại: generation provider là deterministic/local heuristic, chưa phải external generative LLM vì chưa có provider API key; chưa generate ảnh bitmap, brand kit, iterative chat refinement hay layout critique nâng cao. Text Properties textarea commit khi blur/Tab, không live-update từng keystroke.
