@@ -49,6 +49,11 @@ export class FabricRenderer {
   private spacePressed = false;
   private isSyncing = false;
   private disposed = false;
+  private document: DesignDocument | undefined;
+  private verticalSnapTargets: Array<{ position: number; elementId?: string }> = [];
+  private horizontalSnapTargets: Array<{ position: number; elementId?: string }> = [];
+  private verticalGuide: FabricObject | undefined;
+  private horizontalGuide: FabricObject | undefined;
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = true;
   };
@@ -104,6 +109,24 @@ export class FabricRenderer {
 
   async sync(document: DesignDocument, selectedIds: string[] = []): Promise<void> {
     const token = ++this.syncToken;
+    this.document = document;
+    this.verticalGuide = undefined;
+    this.horizontalGuide = undefined;
+    this.verticalSnapTargets = [0, document.width / 2, document.width].map((position) => ({ position }));
+    this.horizontalSnapTargets = [0, document.height / 2, document.height].map((position) => ({ position }));
+    for (const element of document.elements) {
+      if (!element.visible || element.role === 'background') continue;
+      this.verticalSnapTargets.push(
+        { position: element.x, elementId: element.id },
+        { position: element.x + element.width / 2, elementId: element.id },
+        { position: element.x + element.width, elementId: element.id },
+      );
+      this.horizontalSnapTargets.push(
+        { position: element.y, elementId: element.id },
+        { position: element.y + element.height / 2, elementId: element.id },
+        { position: element.y + element.height, elementId: element.id },
+      );
+    }
     const objects = [] as FabricObject[];
     for (const element of document.elements) {
       objects.push(await createFabricObject(element, document));
@@ -165,8 +188,13 @@ export class FabricRenderer {
       if (!this.isSyncing) this.callbacks.onSelectionChange([]);
     });
 
+    this.canvas.on('object:moving', (event) => {
+      if (event.target) this.snapMovingObject(event.target);
+    });
+
     this.canvas.on('object:modified', (event) => {
       const target = event.target;
+      this.hideGuides();
       this.commitTarget(target);
     });
 
@@ -215,11 +243,105 @@ export class FabricRenderer {
         event?.e.preventDefault();
         return;
       }
+      this.hideGuides();
       if (event && !isViewportOnly(event.target)) {
         this.callbacks.onSceneClick({ x: event.scenePoint.x, y: event.scenePoint.y }, elementIdOf(event.target));
       }
     };
     this.canvas.on('mouse:up', endPan);
+  }
+
+  private snapMovingObject(object: FabricObject): void {
+    const document = this.document;
+    if (!document || object instanceof ActiveSelection) return;
+    object.setCoords();
+    const rect = object.getBoundingRect();
+    const zoom = this.getZoom();
+    const threshold = 8 / zoom;
+    const movingId = elementIdOf(object);
+    const verticalPoints = [rect.left, rect.left + rect.width / 2, rect.left + rect.width];
+    const horizontalPoints = [rect.top, rect.top + rect.height / 2, rect.top + rect.height];
+    let bestX: { delta: number; position: number } | undefined;
+    let bestY: { delta: number; position: number } | undefined;
+    for (const target of this.verticalSnapTargets) {
+      if (target.elementId === movingId) continue;
+      for (const point of verticalPoints) {
+        const delta = target.position - point;
+        if (!bestX || Math.abs(delta) < Math.abs(bestX.delta)) bestX = { delta, position: target.position };
+      }
+    }
+    for (const target of this.horizontalSnapTargets) {
+      if (target.elementId === movingId) continue;
+      for (const point of horizontalPoints) {
+        const delta = target.position - point;
+        if (!bestY || Math.abs(delta) < Math.abs(bestY.delta)) bestY = { delta, position: target.position };
+      }
+    }
+
+    let snappedX: number | undefined;
+    let snappedY: number | undefined;
+    if (bestX && Math.abs(bestX.delta) <= threshold) {
+      object.left = (object.left ?? 0) + bestX.delta;
+      snappedX = bestX.position;
+    }
+    if (bestY && Math.abs(bestY.delta) <= threshold) {
+      object.top = (object.top ?? 0) + bestY.delta;
+      snappedY = bestY.position;
+    }
+    if (snappedX !== undefined || snappedY !== undefined) {
+      object.setCoords();
+      this.showGuides(snappedX, snappedY, document);
+    } else {
+      this.hideGuides();
+    }
+  }
+
+  private guideObject(vertical: boolean, position: number, document: DesignDocument): FabricObject {
+    const thickness = Math.max(0.7, 1.2 / this.getZoom());
+    const guide = new Rect({
+      left: vertical ? position - thickness / 2 : 0,
+      top: vertical ? 0 : position - thickness / 2,
+      width: vertical ? thickness : document.width,
+      height: vertical ? document.height : thickness,
+      fill: '#F43F5E',
+      selectable: false,
+      evented: false,
+      hoverCursor: 'default',
+      excludeFromExport: true,
+    }) as FabricObject & { data?: { viewportOnly: boolean } };
+    guide.data = { viewportOnly: true };
+    return guide;
+  }
+
+  private showGuides(x: number | undefined, y: number | undefined, document: DesignDocument): void {
+    const thickness = Math.max(0.7, 1.2 / this.getZoom());
+    if (x === undefined) {
+      if (this.verticalGuide) this.canvas.remove(this.verticalGuide);
+      this.verticalGuide = undefined;
+    } else if (this.verticalGuide) {
+      this.verticalGuide.set({ left: x - thickness / 2, top: 0, width: thickness, height: document.height });
+    } else {
+      this.verticalGuide = this.guideObject(true, x, document);
+      this.canvas.add(this.verticalGuide);
+    }
+
+    if (y === undefined) {
+      if (this.horizontalGuide) this.canvas.remove(this.horizontalGuide);
+      this.horizontalGuide = undefined;
+    } else if (this.horizontalGuide) {
+      this.horizontalGuide.set({ left: 0, top: y - thickness / 2, width: document.width, height: thickness });
+    } else {
+      this.horizontalGuide = this.guideObject(false, y, document);
+      this.canvas.add(this.horizontalGuide);
+    }
+  }
+
+  private hideGuides(render = true): void {
+    if (this.verticalGuide) this.canvas.remove(this.verticalGuide);
+    if (this.horizontalGuide) this.canvas.remove(this.horizontalGuide);
+    this.verticalGuide = undefined;
+    this.horizontalGuide = undefined;
+    if (render) this.canvas.requestRenderAll();
   }
 
   private emitSelection(objects: FabricObject[]): void {

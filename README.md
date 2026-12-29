@@ -56,6 +56,15 @@ await wrivenStudio.exportPng(2)
 
 Every GUI mutation goes through the same command-oriented document model, so agent-created documents remain editable by humans.
 
+## Editor capabilities
+
+- Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
+- Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
+- Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
+- Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
+- Starter templates: blank canvas, promo poster, quote card, product showcase.
+- Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
+
 ## CLI
 
 ```bash
@@ -94,9 +103,11 @@ Exposed tools:
 
 - `create_document`
 - `get_document`
+- `find_elements`
 - `apply_transaction`
 - `inspect_document`
 - `validate_design`
+- `undo` / `redo`
 - `render_preview`
 - `export_png`
 - `export_jpeg`

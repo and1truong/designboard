@@ -86,6 +86,29 @@ export function Viewport() {
         void state.saveLocal();
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && key === 'a') {
+        event.preventDefault();
+        state.selectElements(state.document.elements.filter((element) => element.visible && !element.locked).map((element) => element.id));
+        return;
+      }
+      if (event.key === 'Escape') {
+        state.selectElements([]);
+        return;
+      }
+      if (key.startsWith('arrow') && state.selectedIds.length) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
+        const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
+        state.transaction('Nudge selection', state.selectedIds.map((id) => {
+          const element = state.document.elements.find((item) => item.id === id);
+          return {
+            type: 'element.update',
+            payload: { id, x: (element?.x ?? 0) + dx, y: (element?.y ?? 0) + dy },
+          };
+        }));
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && key === 'c') {
         event.preventDefault();
         state.copySelected();

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
+import { EditorCore } from '../../src/editor/core/EditorCore';
+import { createEmptyDocument, serializeDocument } from '../../src/editor/models/document';
 
 const PORT = 5199;
 const URL = `http://127.0.0.1:${PORT}`;
@@ -85,15 +87,15 @@ describe('Wriven Studio browser regression', () => {
     const id = await addShape(page, 'Rectangle', 910, 900);
     const before = elementById(await documentState(page), id);
 
-    await dragScene(page, { x: before.x + before.width / 2, y: before.y + before.height / 2 }, { x: 55, y: 35 });
+    await dragScene(page, { x: before.x + before.width / 2, y: before.y + before.height / 2 }, { x: -55, y: 35 });
     await page.waitForFunction(({ id, x, y }) => {
       const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
       return element && Math.round(element.x) !== Math.round(x) && Math.round(element.y) !== Math.round(y);
     }, { id, x: before.x, y: before.y });
 
     const moved = elementById(await documentState(page), id);
-    expect(Math.round(moved.x - before.x)).toBeGreaterThanOrEqual(54);
-    expect(Math.round(moved.x - before.x)).toBeLessThanOrEqual(56);
+    expect(Math.round(moved.x - before.x)).toBeGreaterThanOrEqual(-56);
+    expect(Math.round(moved.x - before.x)).toBeLessThanOrEqual(-54);
     expect(Math.round(moved.y - before.y)).toBeGreaterThanOrEqual(34);
     expect(Math.round(moved.y - before.y)).toBeLessThanOrEqual(36);
 
@@ -178,6 +180,55 @@ describe('Wriven Studio browser regression', () => {
     expect(result.inspection.elementCount).toBeGreaterThan(0);
     expect(result.validation.valid).toBeDefined();
     expect(result.previewPrefix).toBe('data:image/png;base64,');
+    await page.close();
+  }, 30000);
+
+  it('snaps an object center to the artboard center while dragging', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => (window as any).wrivenStudio.execute({
+      type: 'element.create',
+      payload: { id: 'snap_rect', type: 'rectangle', x: 500, y: 700, width: 100, height: 100, fill: '#6366F1' },
+    }));
+    await page.waitForTimeout(400);
+
+    await dragScene(page, { x: 550, y: 750 }, { x: -13, y: 0 });
+    await page.waitForFunction(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'snap_rect');
+      return element && element.x !== 500;
+    });
+    const moved = elementById(await documentState(page), 'snap_rect');
+    expect(Math.round(moved.x)).toBe(490);
+    expect(Math.round(moved.y)).toBe(700);
+    await page.close();
+  }, 30000);
+
+  it('applies a semantic starter template from the GUI', async () => {
+    const page = await createEditorPage();
+    await page.getByText('Templates').click();
+    await page.getByRole('button', { name: 'Promo poster' }).click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.name === 'Promo Poster' && doc.elements.some((element: any) => element.role === 'headline' && element.content === 'SUMMER SALE');
+    });
+    const inspection = await page.evaluate(() => (window as any).wrivenStudio.inspect());
+    expect(inspection.elements.some((element: any) => element.role === 'cta')).toBe(true);
+    await page.close();
+  }, 30000);
+
+  it('opens an agent-generated JSON document and keeps it editable', async () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080, 'External Agent Document'));
+    core.execute({ type: 'document.background', payload: { color: '#111827' } });
+    core.execute({ type: 'element.create', payload: { id: 'external_headline', type: 'text', content: 'AGENT MADE', x: 200, y: 420, width: 680, height: 110, color: '#FFFFFF', fontSize: 72, align: 'center', role: 'headline' } });
+    const json = serializeDocument(core.getDocument());
+
+    const page = await createEditorPage();
+    await page.locator('input[accept="application/json,.json"]').setInputFiles({ name: 'agent.design.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.name === 'External Agent Document' && doc.elements.some((element: any) => element.id === 'external_headline');
+    });
+    await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'external_headline', content: 'HUMAN EDITED' } }));
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.id === 'external_headline')?.content === 'HUMAN EDITED');
     await page.close();
   }, 30000);
 

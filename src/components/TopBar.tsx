@@ -1,6 +1,9 @@
-import { useRef } from 'react';
-import { Download, FileJson, FilePlus2, FolderOpen, ImageDown, Redo2, Save, Undo2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Download, FileJson, FilePlus2, FolderOpen, ImageDown, LayoutTemplate, Redo2, Save, Undo2 } from 'lucide-react';
+import { templateLabels, type TemplateId } from '../editor/templates';
 import { useEditorStore } from '../stores/editorStore';
+
+const templateEntries = Object.entries(templateLabels) as Array<[TemplateId, string]>;
 
 export function TopBar() {
   const document = useEditorStore((state) => state.document);
@@ -11,11 +14,13 @@ export function TopBar() {
   const redo = useEditorStore((state) => state.redo);
   const execute = useEditorStore((state) => state.execute);
   const newDocument = useEditorStore((state) => state.newDocument);
+  const applyTemplate = useEditorStore((state) => state.applyTemplate);
   const openDocumentJson = useEditorStore((state) => state.openDocumentJson);
   const downloadDocument = useEditorStore((state) => state.downloadDocument);
   const saveLocal = useEditorStore((state) => state.saveLocal);
   const exportDesign = useEditorStore((state) => state.exportDesign);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [exportScale, setExportScale] = useState(1);
 
   const commitName = (draft: string) => {
     const next = draft.trim() || 'Untitled Design';
@@ -64,12 +69,39 @@ export function TopBar() {
         <button className="icon-button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={17} /></button>
         <span className="toolbar-divider" />
         <button className="tool-button" onClick={createDocument} title="New document"><FilePlus2 size={16} /> New</button>
+        <details className="template-menu">
+          <summary className="tool-button" title="Apply starter template"><LayoutTemplate size={16} /> Templates</summary>
+          <div className="template-list">
+            {templateEntries.map(([id, label]) => (
+              <button
+                key={id}
+                onClick={(event) => {
+                  applyTemplate(id);
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </details>
         <button className="tool-button" onClick={() => fileInput.current?.click()} title="Open document JSON"><FolderOpen size={16} /> Open</button>
         <button className="tool-button" onClick={() => void saveLocal()} title="Save locally"><Save size={16} /> Save</button>
         <button className="tool-button" onClick={downloadDocument} title="Download document JSON"><FileJson size={16} /> JSON</button>
         <span className="toolbar-divider" />
-        <button className="tool-button" onClick={() => void exportDesign('png', 1)} title="Export PNG"><ImageDown size={16} /> PNG</button>
-        <button className="tool-button" onClick={() => void exportDesign('jpeg', 1)} title="Export JPEG"><Download size={16} /> JPEG</button>
+        <select
+          className="scale-select"
+          value={exportScale}
+          onChange={(event) => setExportScale(Number(event.target.value))}
+          title="Export scale"
+          aria-label="Export scale"
+        >
+          <option value={1}>1x</option>
+          <option value={2}>2x</option>
+          <option value={3}>3x</option>
+        </select>
+        <button className="tool-button" onClick={() => void exportDesign('png', exportScale)} title="Export PNG"><ImageDown size={16} /> PNG</button>
+        <button className="tool-button" onClick={() => void exportDesign('jpeg', exportScale)} title="Export JPEG"><Download size={16} /> JPEG</button>
       </div>
 
       <input

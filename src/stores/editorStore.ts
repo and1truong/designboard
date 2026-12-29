@@ -13,6 +13,7 @@ import {
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
 import { storageService } from '../editor/services/StorageService';
+import { createTemplateDocument, type TemplateId } from '../editor/templates';
 
 export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line';
 
@@ -51,6 +52,7 @@ interface EditorState {
   centerSelected: (axis: 'horizontal' | 'vertical' | 'both') => void;
   importImage: (file: File) => Promise<void>;
   newDocument: (width?: number, height?: number) => void;
+  applyTemplate: (template: TemplateId) => void;
   openDocumentJson: (json: string) => boolean;
   downloadDocument: () => void;
   saveLocal: () => Promise<void>;
@@ -322,6 +324,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     core.execute({ type: 'document.create', payload: { width, height, name: 'Untitled Design' } });
     set({ selectedIds: [], activeTool: 'select' });
     renderer?.fit(width, height);
+  },
+
+  applyTemplate: (template) => {
+    const current = get().document;
+    const document = createTemplateDocument(template, current.width, current.height);
+    core.replaceDocument(document, `template.${template}`);
+    set({ selectedIds: [], activeTool: 'select' });
+    renderer?.fit(document.width, document.height);
   },
 
   openDocumentJson: (json) => {
