@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server hiện chạy port `4178`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4181`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -118,4 +118,5 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 - 2026-12-30: bắt đầu v0.4; chọn backend Node built-in HTTP + `node:sqlite` để tránh native dependency, auth scrypt + HttpOnly cookie, local-first fallback vẫn giữ.
 - 2026-12-30: implement backend cloud MVP: Node built-in HTTP + `node:sqlite`; scrypt password hash; HttpOnly SameSite session cookie, Secure khi host public; signup/login/logout/me; per-user design list/save/load/delete; production server phục vụ cả static dist và API. UI Document properties có cloud signup/login/save/load/delete; autosave local vẫn giữ; cloud save manual mặc định, Auto-sync opt-in. Sau production validation, fix hai vấn đề: (1) `replaceDocument` không còn tự bump revision khi open/load/restore, tránh revision tăng ảo; (2) cloud không còn silently auto-sync mọi edit — user phải bấm Save hoặc bật Auto-sync. Validation hiện tại: lint/build pass, **26/26 tests pass** gồm backend API integration + browser signup/save/load/reload e2e.
 - 2026-12-30: production UI recording phát hiện cloud auto-sync quá aggressive và revision tăng ảo sau load/reload. Đã fix ngay: cloud manual-by-default + checkbox Auto-sync opt-in; `EditorCore.replaceDocument` không bump revision khi chỉ open/load/restore. Targeted tests pass: unit revision regression, cloud API, browser cloud e2e giữ revision ổn định sau load/reload.
-- 2026-12-30: full validation sau fix cloud sync/revision: lint/build pass, **26/26 tests pass**. Chuẩn bị deploy production v0.4 fixed.
+- 2026-12-30: full validation sau fix cloud sync/revision: lint/build pass, **26/26 tests pass**. Deploy production v0.4 fixed lần đầu ở App version 8, port `4181`.
+- 2026-12-30: regression production version 8 phát hiện thêm hai lỗi: reload sau Cloud Load có thể restore local document mới hơn thay vì document vừa load; Auto-sync có thể ghi cloud một lần sau reload dù không có edit. Đã fix: startup local ordering dùng `locallySavedAt`, Cloud Load persist local ngay, cloud sync lưu fingerprint document đã upload để skip upload idempotent sau reload. Full validation lại: lint/build pass, **26/26 tests pass** với e2e assert reload sau Cloud Load giữ đúng cloud document.

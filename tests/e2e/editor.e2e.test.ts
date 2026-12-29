@@ -258,6 +258,7 @@ describe('Wriven Studio browser regression', () => {
     await page.waitForSelector('.upper-canvas');
     await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
     await page.waitForSelector('text=Save current to cloud');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Cloud E2E Design');
     expect(await page.locator('.cloud-design-row').count()).toBe(1);
     expect((await page.locator('.cloud-design-row').first().textContent()) ?? '').toContain(`r${savedRevision}`);
     await page.close();

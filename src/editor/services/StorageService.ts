@@ -31,7 +31,7 @@ export class StorageService {
   }
 
   async list(): Promise<Array<Pick<StoredDesign, 'id' | 'name' | 'updatedAt' | 'width' | 'height'>>> {
-    const designs = await db.designs.orderBy('updatedAt').reverse().toArray();
+    const designs = await db.designs.orderBy('locallySavedAt').reverse().toArray();
     return designs.map(({ id, name, updatedAt, width, height }) => ({ id, name, updatedAt, width, height }));
   }
 

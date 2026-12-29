@@ -89,6 +89,37 @@ function revisionFlags() {
   return { canUndo: core.canUndo(), canRedo: core.canRedo() };
 }
 
+
+function cloudDocumentFingerprint(document: DesignDocument): string {
+  const text = JSON.stringify(document);
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${text.length}:${(hash >>> 0).toString(36)}`;
+}
+
+function cloudFingerprintStorageKey(userId: string, documentId: string): string {
+  return `wriven.cloudFingerprint.${userId}.${documentId}`;
+}
+
+function storedCloudFingerprint(userId: string, documentId: string): string | null {
+  try {
+    return window.localStorage.getItem(cloudFingerprintStorageKey(userId, documentId));
+  } catch {
+    return null;
+  }
+}
+
+function markCloudDocumentSynced(userId: string, document: DesignDocument): void {
+  try {
+    window.localStorage.setItem(cloudFingerprintStorageKey(userId, document.id), cloudDocumentFingerprint(document));
+  } catch {
+    // Fingerprint persistence is an optimization; cloud sync still works without it.
+  }
+}
+
 function scheduleAutosave(document: DesignDocument) {
   useEditorStore.setState({ saveState: 'dirty' });
   if (autosaveTimer !== undefined) window.clearTimeout(autosaveTimer);
@@ -97,8 +128,15 @@ function scheduleAutosave(document: DesignDocument) {
     storageService.save(document)
       .then(() => {
         useEditorStore.setState({ saveState: 'saved' });
-        if (useEditorStore.getState().cloudUser && useEditorStore.getState().cloudAutoSync) {
-          void cloudService.saveDesign(document).catch(() => undefined);
+        const state = useEditorStore.getState();
+        const cloudUser = state.cloudUser;
+        if (cloudUser && state.cloudAutoSync) {
+          const fingerprint = cloudDocumentFingerprint(document);
+          if (storedCloudFingerprint(cloudUser.id, document.id) !== fingerprint) {
+            void cloudService.saveDesign(document)
+              .then(() => markCloudDocumentSynced(cloudUser.id, document))
+              .catch(() => undefined);
+          }
         }
       })
       .catch(() => useEditorStore.setState({ saveState: 'error' }));
@@ -517,7 +555,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   saveCloud: async () => {
     if (!get().cloudUser) return false;
     try {
-      await cloudService.saveDesign(get().document);
+      const document = get().document;
+      const user = get().cloudUser;
+      await cloudService.saveDesign(document);
+      if (user) markCloudDocumentSynced(user.id, document);
       await get().refreshCloudDesigns();
       set({ cloudError: undefined });
       return true;
@@ -530,6 +571,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const document = await cloudService.loadDesign(id);
       core.replaceDocument(document, 'cloud.load');
+      await storageService.save(document).catch(() => undefined);
       set({ selectedIds: [], activeTool: 'select', cloudError: undefined });
       renderer?.fit(document.width, document.height);
       return true;
