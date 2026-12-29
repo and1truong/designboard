@@ -184,6 +184,42 @@ describe('EditorCore', () => {
     expect(core.getDocument().revision).toBe(revision);
   });
 
+
+  it('generates editable semantic designs through one undoable agent command', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080));
+    const result = core.execute({
+      type: 'design.generate',
+      payload: { prompt: 'Create a luxury poster for Aurora Coffee launch. Small batch roasted beans.', width: 1080, height: 1080 },
+    });
+    expect(result.ok).toBe(true);
+    expect(result.data).toMatchObject({ summary: { kind: 'promo', palette: 'luxury' } });
+
+    const document = core.getDocument();
+    expect(document.name).toContain('Aurora Coffee launch');
+    expect(document.elements.length).toBeGreaterThanOrEqual(6);
+    expect(document.elements.every((element) => element.tags.includes('editable-generation'))).toBe(true);
+    expect(document.elements.some((element) => element.role === 'headline' && element.type === 'text')).toBe(true);
+    expect(document.elements.some((element) => element.role === 'cta')).toBe(true);
+    expect(core.validate(['out-of-bounds']).issues.filter((issue) => issue.code === 'OUT_OF_BOUNDS')).toHaveLength(0);
+
+    const headline = document.elements.find((element) => element.role === 'headline');
+    expect(headline && 'content' in headline ? headline.content : '').toContain('AURORA COFFEE');
+    const svg = renderDocumentToSvg(document);
+    expect(svg).toContain('AURORA COFFEE');
+
+    expect(core.undo()).toBe(true);
+    expect(core.getDocument().elements).toHaveLength(0);
+  });
+
+  it('rejects empty generated prompts atomically', () => {
+    const core = new EditorCore(createEmptyDocument(800, 600));
+    const before = core.getDocument();
+    const result = core.execute({ type: 'design.generate', payload: { prompt: '   ' } });
+    expect(result.ok).toBe(false);
+    expect(core.getDocument()).toEqual(before);
+    expect(core.canUndo()).toBe(false);
+  });
+
   it('validates overflow, bounds, and document serialization', () => {
     const core = new EditorCore(createEmptyDocument(400, 300));
     core.execute({

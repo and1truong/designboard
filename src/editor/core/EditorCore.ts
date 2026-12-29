@@ -10,6 +10,7 @@ import {
   type DesignElement,
   type ElementPatch,
 } from '../models/document';
+import { generateEditableDesign } from '../generation';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 
 export type CommandPayload = Record<string, unknown>;
@@ -404,6 +405,16 @@ export class EditorCore {
   private applyCommand(command: EditorCommand): unknown {
     const payload = command.payload ?? {};
     switch (command.type) {
+      case 'design.generate': {
+        const generated = generateEditableDesign({
+          prompt: String(payload.prompt ?? ''),
+          width: payload.width === undefined ? this.document.width : Number(payload.width),
+          height: payload.height === undefined ? this.document.height : Number(payload.height),
+          name: payload.name === undefined ? undefined : String(payload.name),
+        });
+        this.document = generated.document;
+        return { summary: generated.summary, inspection: this.inspect() };
+      }
       case 'template.apply': {
         const template = String(payload.template ?? 'blank') as TemplateId;
         const width = Number(payload.width ?? this.document.width);
