@@ -116,3 +116,4 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 ## Log v0.4
 
 - 2026-12-30: bắt đầu v0.4; chọn backend Node built-in HTTP + `node:sqlite` để tránh native dependency, auth scrypt + HttpOnly cookie, local-first fallback vẫn giữ.
+- 2026-12-30: implement backend cloud MVP: Node built-in HTTP + `node:sqlite`; scrypt password hash; HttpOnly SameSite session cookie, Secure khi host public; signup/login/logout/me; per-user design list/save/load/delete; production server phục vụ cả static dist và API. UI Document properties có cloud signup/login/save/load/delete; autosave local vẫn giữ và cloud sync sau autosave khi đã login. Validation hiện tại: lint/build pass, **25/25 tests pass** gồm backend API integration + browser signup/save/load/reload e2e.

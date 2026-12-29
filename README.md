@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.3.
+Agent-native, browser-based 2D design editor v0.4.
 
 The product is built around a shared editor engine for two clients:
 
@@ -23,11 +23,18 @@ npm install
 npm run dev
 ```
 
-Build production assets:
+Run the cloud backend in development (Vite proxies `/api` to port 4179):
+
+```bash
+npm run server
+npm run dev
+```
+
+Build production assets and start the integrated static + API server:
 
 ```bash
 npm run build
-npm run preview
+PORT=4179 npm run start
 ```
 
 Run tests and lint:
@@ -79,6 +86,7 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
 - Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.
+- Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, automatic cloud sync after local autosave while signed in, local-first offline fallback.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
 
 ## CLI
@@ -92,6 +100,19 @@ npm run design -- render poster.design.json --output poster.png
 ```
 
 `apply` supports batch transactions with rollback and one-step undo semantics in the core. `asset.import` accepts either `asset.dataUrl` or a local `asset.path` that the CLI embeds as a data URL.
+
+## Cloud API
+
+The integrated backend stores users, sessions and documents in `node:sqlite` under `~/.wriven-studio` by default (`WRIVEN_DATA_DIR` overrides it). Main routes:
+
+- `POST /api/auth/signup`
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
+- `GET /api/auth/me`
+- `GET|POST /api/designs`
+- `GET|DELETE /api/designs/:id`
+
+v0.4 is single-node cloud storage, not yet a managed multi-region backend. Email verification, password reset, OAuth, sharing, team permissions and realtime collaboration are intentionally out of scope.
 
 ## MCP server
 

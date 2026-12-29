@@ -17,7 +17,7 @@ export interface WrivenStudioSdk {
 
 export function createStudioSdk(): WrivenStudioSdk {
   return {
-    version: '0.3.0',
+    version: '0.4.0',
     execute: (command) => useEditorStore.getState().execute(command),
     transaction: (name, commands, dryRun = false) => useEditorStore.getState().transaction(name, commands, dryRun),
     inspect: () => useEditorStore.getState().inspect(),
