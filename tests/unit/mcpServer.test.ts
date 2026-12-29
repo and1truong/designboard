@@ -71,6 +71,16 @@ describe('Wriven design MCP server', () => {
     expect(inspected.elementCount).toBe(1);
     expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline' });
 
+    const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
+    expect(found).toHaveLength(1);
+
+    const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
+    expect(undone.changed).toBe(true);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
+    const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
+    expect(redone.changed).toBe(true);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(1);
+
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);
 

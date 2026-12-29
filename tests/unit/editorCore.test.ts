@@ -67,6 +67,33 @@ describe('EditorCore', () => {
     expect(core.canUndo()).toBe(undoAvailable);
   });
 
+  it('supports flip, style copying, distribution, and history commands', () => {
+    const core = new EditorCore(createEmptyDocument(900, 600));
+    const created = core.transaction('Create objects', [
+      { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111' } },
+      { type: 'element.create', payload: { id: 'b', type: 'rectangle', x: 250, y: 100, width: 100, height: 80, fill: '#222222' } },
+      { type: 'element.create', payload: { id: 'c', type: 'rectangle', x: 700, y: 100, width: 100, height: 80, fill: '#333333' } },
+    ]);
+    expect(created.ok).toBe(true);
+
+    expect(core.execute({ type: 'transform.flip', payload: { id: 'a', axis: 'horizontal' } }).ok).toBe(true);
+    expect(core.find({ id: 'a' })[0]).toMatchObject({ flipX: true, flipY: false });
+
+    expect(core.execute({ type: 'style.copy', payload: { sourceId: 'a', targetId: 'b' } }).ok).toBe(true);
+    expect(core.find({ id: 'b' })[0]).toMatchObject({ fill: '#111111', flipX: true });
+
+    expect(core.execute({ type: 'layout.distribute', payload: { ids: ['a', 'b', 'c'], axis: 'horizontal' } }).ok).toBe(true);
+    const ax = core.find({ id: 'a' })[0].x;
+    const bx = core.find({ id: 'b' })[0].x;
+    const cx = core.find({ id: 'c' })[0].x;
+    expect(Math.round(bx - ax)).toBe(Math.round(cx - bx));
+
+    expect(core.execute({ type: 'history.undo' })).toMatchObject({ ok: true, data: { changed: true } });
+    expect(core.find({ id: 'b' })[0].x).toBe(250);
+    expect(core.execute({ type: 'history.redo' })).toMatchObject({ ok: true, data: { changed: true } });
+    expect(core.find({ id: 'b' })[0].x).not.toBe(250);
+  });
+
   it('validates overflow, bounds, and document serialization', () => {
     const core = new EditorCore(createEmptyDocument(400, 300));
     core.execute({

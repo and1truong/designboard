@@ -69,6 +69,8 @@ const READ_ONLY_COMMANDS = new Set([
   'query.get',
   'query.list',
   'validate.document',
+  'validate.layout',
+  'validate.overflow',
 ]);
 
 function isReadOnlyCommand(type: string): boolean {
@@ -134,6 +136,10 @@ export class EditorCore {
   }
 
   execute<T = unknown>(command: EditorCommand): CommandResult<T> {
+    if (command.type === 'history.undo' || command.type === 'history.redo') {
+      const changed = command.type === 'history.undo' ? this.undo() : this.redo();
+      return { ok: true, command: command.type, data: { changed } as T };
+    }
     if (isReadOnlyCommand(command.type)) {
       try {
         return { ok: true, command: command.type, data: this.applyCommand(command) as T };
@@ -421,12 +427,64 @@ export class EditorCore {
       }
       case 'element.update':
       case 'element.style':
+      case 'style.set':
       case 'transform.move':
       case 'transform.resize':
       case 'transform.rotate': {
         const id = String(payload.id);
         const patch = { ...payload } as ElementPatch;
         delete (patch as CommandPayload).id;
+        return this.updateElement(id, patch);
+      }
+      case 'style.apply': {
+        const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [String(payload.id)];
+        const style = structuredClone((payload.style ?? payload.patch ?? {}) as ElementPatch);
+        return ids.map((id) => this.updateElement(id, style));
+      }
+      case 'style.copy': {
+        const source = this.requireElement(String(payload.sourceId ?? payload.from));
+        const ids = Array.isArray(payload.targetIds) ? payload.targetIds.map(String) : [String(payload.targetId ?? payload.id)];
+        const updated = ids.map((id) => {
+          const target = this.requireElement(id);
+          const patch: ElementPatch = {
+            opacity: source.opacity,
+            rotation: source.rotation,
+            flipX: source.flipX,
+            flipY: source.flipY,
+          };
+          if (source.type === 'text' && target.type === 'text') {
+            Object.assign(patch, {
+              fontFamily: source.fontFamily,
+              fontSize: source.fontSize,
+              fontWeight: source.fontWeight,
+              color: source.color,
+              align: source.align,
+              lineHeight: source.lineHeight,
+            });
+          }
+          if (source.type !== 'text' && source.type !== 'image' && target.type !== 'text' && target.type !== 'image') {
+            Object.assign(patch, {
+              fill: source.fill,
+              stroke: source.stroke,
+              strokeWidth: source.strokeWidth,
+              radius: source.radius,
+            });
+          }
+          return this.updateElement(id, patch);
+        });
+        return updated;
+      }
+      case 'transform.flip': {
+        const id = String(payload.id);
+        const element = this.requireElement(id);
+        const axis = String(payload.axis ?? 'horizontal');
+        const patch: ElementPatch = {};
+        if (axis === 'horizontal' || axis === 'both') {
+          patch.flipX = payload.flipX === undefined ? !element.flipX : Boolean(payload.flipX);
+        }
+        if (axis === 'vertical' || axis === 'both') {
+          patch.flipY = payload.flipY === undefined ? !element.flipY : Boolean(payload.flipY);
+        }
         return this.updateElement(id, patch);
       }
       case 'element.delete': {
@@ -514,6 +572,25 @@ export class EditorCore {
         });
         return updated;
       }
+      case 'layout.distribute': {
+        const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [];
+        if (ids.length < 3) throw new Error('layout.distribute requires at least three element ids');
+        const axis = String(payload.axis ?? 'horizontal');
+        const elements = ids.map((id) => this.requireElement(id));
+        const horizontal = axis === 'horizontal';
+        const sorted = [...elements].sort((a, b) => horizontal ? a.x - b.x : a.y - b.y);
+        const start = horizontal ? sorted[0].x : sorted[0].y;
+        const last = sorted[sorted.length - 1];
+        const end = horizontal ? last.x + last.width : last.y + last.height;
+        const occupied = sorted.reduce((sum, element) => sum + (horizontal ? element.width : element.height), 0);
+        const gap = (end - start - occupied) / (sorted.length - 1);
+        let cursor = start;
+        return sorted.map((element) => {
+          const patch: ElementPatch = horizontal ? { x: cursor } : { y: cursor };
+          cursor += (horizontal ? element.width : element.height) + gap;
+          return this.updateElement(element.id, patch);
+        });
+      }
       case 'query.find':
         return this.find(payload as { id?: string; type?: string; role?: string; tag?: string; text?: string });
       case 'query.get':
@@ -529,6 +606,13 @@ export class EditorCore {
         return this.inspect();
       case 'validate.document':
         return this.validate((payload.checks as string[] | undefined) ?? undefined);
+      case 'validate.layout':
+        return this.validate(['out-of-bounds', 'overlapping-elements']);
+      case 'validate.overflow':
+        return this.validate(['text-overflow']);
+      case 'history.undo':
+      case 'history.redo':
+        throw new Error('History commands cannot be nested inside transactions');
       default:
         throw new Error(`Unknown command: ${command.type}`);
     }
@@ -543,6 +627,8 @@ export class EditorCore {
       width: Number(payload.width ?? 300),
       height: Number(payload.height ?? 200),
       rotation: Number(payload.rotation ?? 0),
+      flipX: Boolean(payload.flipX ?? false),
+      flipY: Boolean(payload.flipY ?? false),
       opacity: Number(payload.opacity ?? 1),
       locked: Boolean(payload.locked ?? false),
       visible: Boolean(payload.visible ?? true),

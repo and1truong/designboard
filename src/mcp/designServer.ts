@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -30,10 +31,6 @@ function jsonResult(value: unknown) {
   };
 }
 
-async function coreFor(documentPath: string): Promise<EditorCore> {
-  return new EditorCore(await loadDocument(documentPath));
-}
-
 type DocumentWithoutAssetPayloads = Omit<DesignDocument, 'assets'> & {
   assets: Array<Omit<DesignAsset, 'dataUrl'> & { byteLength: number }>;
 };
@@ -53,6 +50,22 @@ export function createDesignMcpServer(): McpServer {
     name: 'wriven-design',
     version: '0.1.0',
   });
+  const cores = new Map<string, { core: EditorCore; mtimeMs: number }>();
+
+  async function coreFor(documentPath: string): Promise<EditorCore> {
+    const file = await stat(documentPath);
+    const cached = cores.get(documentPath);
+    if (cached && cached.mtimeMs === file.mtimeMs) return cached.core;
+    const core = new EditorCore(await loadDocument(documentPath));
+    cores.set(documentPath, { core, mtimeMs: file.mtimeMs });
+    return core;
+  }
+
+  async function persistCore(documentPath: string, core: EditorCore): Promise<void> {
+    await saveDocument(documentPath, core);
+    const file = await stat(documentPath);
+    cores.set(documentPath, { core, mtimeMs: file.mtimeMs });
+  }
 
   server.registerTool(
     'create_document',
@@ -68,7 +81,7 @@ export function createDesignMcpServer(): McpServer {
     },
     async ({ outputPath, width, height, name }) => {
       const core = new EditorCore(createEmptyDocument(width, height, name));
-      await saveDocument(outputPath, core);
+      await persistCore(outputPath, core);
       return jsonResult({ ok: true, outputPath, width, height, name });
     },
   );
@@ -84,7 +97,7 @@ export function createDesignMcpServer(): McpServer {
       },
     },
     async ({ documentPath, includeAssets }) => {
-      const document = await loadDocument(documentPath);
+      const document = (await coreFor(documentPath)).getDocument();
       return jsonResult(includeAssets ? document : documentWithoutAssetPayloads(document));
     },
   );
@@ -106,9 +119,26 @@ export function createDesignMcpServer(): McpServer {
       const core = await coreFor(documentPath);
       const hydrated = await hydrateAssetPaths(commands as EditorCommand[]);
       const result = core.transaction(name, hydrated, dryRun);
-      if (!dryRun && result.ok) await saveDocument(outputPath ?? documentPath, core);
+      if (!dryRun && result.ok) await persistCore(outputPath ?? documentPath, core);
       return jsonResult({ ...result, outputPath: !dryRun && result.ok ? outputPath ?? documentPath : undefined });
     },
+  );
+
+  server.registerTool(
+    'find_elements',
+    {
+      title: 'Find elements',
+      description: 'Find design elements by id, type, semantic role, tag, or text content.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        id: z.string().optional(),
+        type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
+        role: z.string().optional(),
+        tag: z.string().optional(),
+        text: z.string().optional(),
+      },
+    },
+    async ({ documentPath, ...query }) => jsonResult((await coreFor(documentPath)).find(query)),
   );
 
   server.registerTool(
@@ -132,6 +162,36 @@ export function createDesignMcpServer(): McpServer {
       },
     },
     async ({ documentPath, checks }) => jsonResult((await coreFor(documentPath)).validate(checks)),
+  );
+
+  server.registerTool(
+    'undo',
+    {
+      title: 'Undo design change',
+      description: 'Undo the latest mutation in the server-side editing session for a document and save the result.',
+      inputSchema: { documentPath: z.string().min(1) },
+    },
+    async ({ documentPath }) => {
+      const core = await coreFor(documentPath);
+      const changed = core.undo();
+      if (changed) await persistCore(documentPath, core);
+      return jsonResult({ ok: true, changed, revision: core.revision });
+    },
+  );
+
+  server.registerTool(
+    'redo',
+    {
+      title: 'Redo design change',
+      description: 'Redo the latest undone mutation in the server-side editing session for a document and save the result.',
+      inputSchema: { documentPath: z.string().min(1) },
+    },
+    async ({ documentPath }) => {
+      const core = await coreFor(documentPath);
+      const changed = core.redo();
+      if (changed) await persistCore(documentPath, core);
+      return jsonResult({ ok: true, changed, revision: core.revision });
+    },
   );
 
   server.registerTool(

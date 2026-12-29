@@ -21,6 +21,8 @@ function commonOptions(element: DesignElement) {
     left: element.x,
     top: element.y,
     angle: element.rotation,
+    flipX: element.flipX,
+    flipY: element.flipY,
     opacity: element.opacity,
     visible: element.visible,
     selectable: !element.locked,
@@ -137,6 +139,8 @@ export function fabricObjectToPatch(object: FabricObject): Record<string, unknow
     width: Math.max(1, Math.round((object.width ?? 1) * scaleX * 100) / 100),
     height: Math.max(1, Math.round((object.height ?? 1) * scaleY * 100) / 100),
     rotation: Math.round((object.angle ?? 0) * 100) / 100,
+    flipX: Boolean(object.flipX),
+    flipY: Boolean(object.flipY),
     opacity: object.opacity ?? 1,
   };
   if (target.data?.elementType === 'text' && typeof target.text === 'string') {

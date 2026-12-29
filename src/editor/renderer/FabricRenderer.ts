@@ -29,6 +29,8 @@ function patchFromObject(object: FabricObject): Record<string, unknown> {
     width: Math.max(1, Math.round(width * 100) / 100),
     height: Math.max(1, Math.round(height * 100) / 100),
     rotation: Math.round(rotation * 100) / 100,
+    flipX: Boolean(object.flipX),
+    flipY: Boolean(object.flipY),
     opacity: object.opacity ?? 1,
   };
   if (typeof objectWithText.text === 'string') {

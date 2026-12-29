@@ -10,7 +10,12 @@ function escapeXml(value: string): string {
 }
 
 function transform(element: DesignElement): string {
-  return `translate(${element.x} ${element.y}) rotate(${element.rotation})`;
+  const scaleX = element.flipX ? -1 : 1;
+  const scaleY = element.flipY ? -1 : 1;
+  const flip = element.flipX || element.flipY
+    ? ` translate(${element.width / 2} ${element.height / 2}) scale(${scaleX} ${scaleY}) translate(${-element.width / 2} ${-element.height / 2})`
+    : '';
+  return `translate(${element.x} ${element.y}) rotate(${element.rotation})${flip}`;
 }
 
 function renderElement(element: DesignElement, document: DesignDocument): string {
