@@ -14,6 +14,7 @@ import {
 } from '../editor/models/document';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
+import { cloudService, type CloudDesignSummary, type CloudUser } from '../editor/services/CloudService';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
@@ -29,6 +30,9 @@ interface EditorState {
   hydrated: boolean;
   saveState: SaveState;
   clipboard: DesignElement[];
+  cloudUser?: CloudUser;
+  cloudDesigns: CloudDesignSummary[];
+  cloudError?: string;
   canUndo: boolean;
   canRedo: boolean;
   initialize: () => Promise<void>;
@@ -63,6 +67,13 @@ interface EditorState {
   saveLocal: () => Promise<void>;
   exportDesign: (format: ExportFormat, multiplier?: number) => Promise<void>;
   renderPreview: (width?: number) => Promise<string>;
+  cloudSignup: (email: string, password: string, name: string) => Promise<boolean>;
+  cloudLogin: (email: string, password: string) => Promise<boolean>;
+  cloudLogout: () => Promise<void>;
+  refreshCloudDesigns: () => Promise<void>;
+  saveCloud: () => Promise<boolean>;
+  loadCloudDesign: (id: string) => Promise<boolean>;
+  deleteCloudDesign: (id: string) => Promise<boolean>;
   validateDesign: () => ReturnType<EditorCore['validate']>;
   inspect: () => ReturnType<EditorCore['inspect']>;
 }
@@ -82,7 +93,12 @@ function scheduleAutosave(document: DesignDocument) {
   autosaveTimer = window.setTimeout(() => {
     useEditorStore.setState({ saveState: 'saving' });
     storageService.save(document)
-      .then(() => useEditorStore.setState({ saveState: 'saved' }))
+      .then(() => {
+        useEditorStore.setState({ saveState: 'saved' });
+        if (useEditorStore.getState().cloudUser) {
+          void cloudService.saveDesign(document).catch(() => undefined);
+        }
+      })
       .catch(() => useEditorStore.setState({ saveState: 'error' }));
   }, 1000);
 }
@@ -158,6 +174,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   hydrated: false,
   saveState: 'saved',
   clipboard: [],
+  cloudUser: undefined,
+  cloudDesigns: [],
+  cloudError: undefined,
   ...revisionFlags(),
 
   initialize: async () => {
@@ -173,6 +192,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       console.warn('Could not restore local design', error);
     } finally {
       set({ hydrated: true, document: core.getDocument(), ...revisionFlags() });
+      try {
+        const user = await cloudService.me();
+        const designs = await cloudService.listDesigns();
+        set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
+      } catch {
+        set({ cloudUser: undefined, cloudDesigns: [] });
+      }
     }
   },
 
@@ -445,6 +471,80 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   renderPreview: async (width = 768) => {
     const document = get().document;
     return exportService.render(document, 'png', width / document.width);
+  },
+
+  cloudSignup: async (email, password, name) => {
+    try {
+      const user = await cloudService.signup(email, password, name);
+      const designs = await cloudService.listDesigns();
+      set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  cloudLogin: async (email, password) => {
+    try {
+      const user = await cloudService.login(email, password);
+      const designs = await cloudService.listDesigns();
+      set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  cloudLogout: async () => {
+    try {
+      await cloudService.logout();
+    } finally {
+      set({ cloudUser: undefined, cloudDesigns: [], cloudError: undefined });
+    }
+  },
+  refreshCloudDesigns: async () => {
+    if (!get().cloudUser) return;
+    try {
+      const designs = await cloudService.listDesigns();
+      set({ cloudDesigns: designs, cloudError: undefined });
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+    }
+  },
+  saveCloud: async () => {
+    if (!get().cloudUser) return false;
+    try {
+      await cloudService.saveDesign(get().document);
+      await get().refreshCloudDesigns();
+      set({ cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  loadCloudDesign: async (id) => {
+    try {
+      const document = await cloudService.loadDesign(id);
+      core.replaceDocument(document, 'cloud.load');
+      set({ selectedIds: [], activeTool: 'select', cloudError: undefined });
+      renderer?.fit(document.width, document.height);
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  deleteCloudDesign: async (id) => {
+    try {
+      await cloudService.deleteDesign(id);
+      await get().refreshCloudDesigns();
+      set({ cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
   },
 
   validateDesign: () => core.validate(),

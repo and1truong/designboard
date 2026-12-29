@@ -820,3 +820,73 @@ code {
   color: #64748b;
   font-size: 11px;
 }
+
+.cloud-panel {
+  border-top: 1px solid #e2e8f0;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.cloud-error {
+  color: #dc2626;
+  font-size: 12px;
+  margin: 6px 0;
+}
+
+.cloud-user-row,
+.cloud-design-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.cloud-user-row {
+  margin-bottom: 10px;
+}
+
+.cloud-user-row strong,
+.cloud-user-row small,
+.cloud-design-row strong,
+.cloud-design-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cloud-user-row small,
+.cloud-design-row small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.cloud-design-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.cloud-design-row {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 7px;
+}
+
+.cloud-design-row > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.mini-button.primary {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: white;
+}
+
+.mini-button.danger {
+  color: #dc2626;
+}

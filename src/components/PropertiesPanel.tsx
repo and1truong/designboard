@@ -196,6 +196,85 @@ function SemanticProperties({ element, update }: { element: DesignElement; updat
   );
 }
 
+
+function CloudSection() {
+  const user = useEditorStore((state) => state.cloudUser);
+  const designs = useEditorStore((state) => state.cloudDesigns);
+  const error = useEditorStore((state) => state.cloudError);
+  const cloudSignup = useEditorStore((state) => state.cloudSignup);
+  const cloudLogin = useEditorStore((state) => state.cloudLogin);
+  const cloudLogout = useEditorStore((state) => state.cloudLogout);
+  const saveCloud = useEditorStore((state) => state.saveCloud);
+  const loadCloudDesign = useEditorStore((state) => state.loadCloudDesign);
+  const deleteCloudDesign = useEditorStore((state) => state.deleteCloudDesign);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+
+  if (!user) {
+    return (
+      <section className="cloud-panel">
+        <h3>Cloud storage</h3>
+        <p className="muted-copy">Đăng nhập để sync document lên backend. Local autosave vẫn hoạt động khi offline.</p>
+        <label className="field">
+          <span>Email</span>
+          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
+        </label>
+        {mode === 'signup' && (
+          <label className="field">
+            <span>Name</span>
+            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Tên hiển thị" />
+          </label>
+        )}
+        <label className="field">
+          <span>Password</span>
+          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Ít nhất 8 ký tự" />
+        </label>
+        {error && <p className="cloud-error">{error}</p>}
+        <div className="quick-row">
+          <button className="mini-button primary" onClick={() => void (mode === 'login' ? cloudLogin(email, password) : cloudSignup(email, password, name))}>
+            {mode === 'login' ? 'Sign in' : 'Create account'}
+          </button>
+          <button className="mini-button" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
+            {mode === 'login' ? 'Need account?' : 'Have account?'}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="cloud-panel">
+      <h3>Cloud storage</h3>
+      <div className="cloud-user-row">
+        <div>
+          <strong>{user.name}</strong>
+          <small>{user.email}</small>
+        </div>
+        <button className="mini-button" onClick={() => void cloudLogout()}>Sign out</button>
+      </div>
+      {error && <p className="cloud-error">{error}</p>}
+      <button className="mini-button primary" onClick={() => void saveCloud()}>Save current to cloud</button>
+      <div className="cloud-design-list">
+        {designs.length === 0 && <p className="muted-copy">Chưa có cloud document nào.</p>}
+        {designs.map((design) => (
+          <div className="cloud-design-row" key={design.id}>
+            <div>
+              <strong title={design.name}>{design.name}</strong>
+              <small>r{design.revision} · {new Date(design.updatedAt).toLocaleString()}</small>
+            </div>
+            <button className="mini-button" onClick={() => void loadCloudDesign(design.id)}>Load</button>
+            <button className="mini-button danger" onClick={() => {
+              if (window.confirm(`Xóa cloud document "${design.name}"?`)) void deleteCloudDesign(design.id);
+            }}>Delete</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function DocumentProperties() {
   const document = useEditorStore((state) => state.document);
   const execute = useEditorStore((state) => state.execute);
@@ -231,6 +310,7 @@ function DocumentProperties() {
           ))}
         </div>
       </section>
+      <CloudSection />
       <div className="hint-card">
         <strong>Agent-first editor</strong>
         <p>Console API: <code>window.wrivenStudio.inspect()</code>, <code>execute()</code>, <code>transaction()</code>, <code>validate()</code>.</p>
