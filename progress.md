@@ -107,7 +107,7 @@ Mục tiêu theo roadmap: authentication, backend, cloud storage. Scope MVP ch�
 
 1. Backend Node tích hợp production server, `node:sqlite`, không thêm native dependency.
 2. Email/password auth bằng scrypt + HttpOnly session cookie.
-3. Cloud documents per-user: list/save/load/delete; autosave local vẫn là fallback và cloud sync khi đã login.
+3. Cloud documents per-user: list/save/load/delete; autosave local vẫn là fallback; cloud save manual mặc định, Auto-sync chỉ chạy khi user bật rõ ràng.
 4. UI cloud trong Document properties: signup/login, cloud save/load/delete.
 5. Regression/API/e2e coverage rồi deploy production.
 
@@ -116,4 +116,5 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 ## Log v0.4
 
 - 2026-12-30: bắt đầu v0.4; chọn backend Node built-in HTTP + `node:sqlite` để tránh native dependency, auth scrypt + HttpOnly cookie, local-first fallback vẫn giữ.
-- 2026-12-30: implement backend cloud MVP: Node built-in HTTP + `node:sqlite`; scrypt password hash; HttpOnly SameSite session cookie, Secure khi host public; signup/login/logout/me; per-user design list/save/load/delete; production server phục vụ cả static dist và API. UI Document properties có cloud signup/login/save/load/delete; autosave local vẫn giữ và cloud sync sau autosave khi đã login. Validation hiện tại: lint/build pass, **25/25 tests pass** gồm backend API integration + browser signup/save/load/reload e2e.
+- 2026-12-30: implement backend cloud MVP: Node built-in HTTP + `node:sqlite`; scrypt password hash; HttpOnly SameSite session cookie, Secure khi host public; signup/login/logout/me; per-user design list/save/load/delete; production server phục vụ cả static dist và API. UI Document properties có cloud signup/login/save/load/delete; autosave local vẫn giữ; cloud save manual mặc định, Auto-sync opt-in. Sau production validation, fix hai vấn đề: (1) `replaceDocument` không còn tự bump revision khi open/load/restore, tránh revision tăng ảo; (2) cloud không còn silently auto-sync mọi edit — user phải bấm Save hoặc bật Auto-sync. Validation hiện tại: lint/build pass, **25/25 tests pass** gồm backend API integration + browser signup/save/load/reload e2e.
+- 2026-12-30: production UI recording phát hiện cloud auto-sync quá aggressive và revision tăng ảo sau load/reload. Đã fix ngay: cloud manual-by-default + checkbox Auto-sync opt-in; `EditorCore.replaceDocument` không bump revision khi chỉ open/load/restore. Targeted tests pass: unit revision regression, cloud API, browser cloud e2e giữ revision ổn định sau load/reload.

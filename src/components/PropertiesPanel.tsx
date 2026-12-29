@@ -207,6 +207,8 @@ function CloudSection() {
   const saveCloud = useEditorStore((state) => state.saveCloud);
   const loadCloudDesign = useEditorStore((state) => state.loadCloudDesign);
   const deleteCloudDesign = useEditorStore((state) => state.deleteCloudDesign);
+  const cloudAutoSync = useEditorStore((state) => state.cloudAutoSync);
+  const setCloudAutoSync = useEditorStore((state) => state.setCloudAutoSync);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -255,7 +257,13 @@ function CloudSection() {
         <button className="mini-button" onClick={() => void cloudLogout()}>Sign out</button>
       </div>
       {error && <p className="cloud-error">{error}</p>}
-      <button className="mini-button primary" onClick={() => void saveCloud()}>Save current to cloud</button>
+      <div className="quick-row cloud-save-row">
+        <button className="mini-button primary" onClick={() => void saveCloud()}>Save current to cloud</button>
+        <label className="check-field autosync-field">
+          <input type="checkbox" checked={cloudAutoSync} onChange={(event) => setCloudAutoSync(event.target.checked)} />
+          <span>Auto-sync</span>
+        </label>
+      </div>
       <div className="cloud-design-list">
         {designs.length === 0 && <p className="muted-copy">Chưa có cloud document nào.</p>}
         {designs.map((design) => (

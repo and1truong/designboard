@@ -33,6 +33,7 @@ interface EditorState {
   cloudUser?: CloudUser;
   cloudDesigns: CloudDesignSummary[];
   cloudError?: string;
+  cloudAutoSync: boolean;
   canUndo: boolean;
   canRedo: boolean;
   initialize: () => Promise<void>;
@@ -74,6 +75,7 @@ interface EditorState {
   saveCloud: () => Promise<boolean>;
   loadCloudDesign: (id: string) => Promise<boolean>;
   deleteCloudDesign: (id: string) => Promise<boolean>;
+  setCloudAutoSync: (enabled: boolean) => void;
   validateDesign: () => ReturnType<EditorCore['validate']>;
   inspect: () => ReturnType<EditorCore['inspect']>;
 }
@@ -95,7 +97,7 @@ function scheduleAutosave(document: DesignDocument) {
     storageService.save(document)
       .then(() => {
         useEditorStore.setState({ saveState: 'saved' });
-        if (useEditorStore.getState().cloudUser) {
+        if (useEditorStore.getState().cloudUser && useEditorStore.getState().cloudAutoSync) {
           void cloudService.saveDesign(document).catch(() => undefined);
         }
       })
@@ -177,6 +179,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   cloudUser: undefined,
   cloudDesigns: [],
   cloudError: undefined,
+  cloudAutoSync: typeof window !== 'undefined' && window.localStorage.getItem('wriven.cloudAutoSync') === 'true',
   ...revisionFlags(),
 
   initialize: async () => {
@@ -545,6 +548,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ cloudError: error instanceof Error ? error.message : String(error) });
       return false;
     }
+  },
+
+  setCloudAutoSync: (enabled) => {
+    if (typeof window !== 'undefined') window.localStorage.setItem('wriven.cloudAutoSync', String(enabled));
+    set({ cloudAutoSync: enabled });
+    if (enabled && get().cloudUser) void get().saveCloud();
   },
 
   validateDesign: () => core.validate(),

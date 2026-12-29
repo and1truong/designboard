@@ -86,7 +86,7 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
 - Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.
-- Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, automatic cloud sync after local autosave while signed in, local-first offline fallback.
+- Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, manual cloud save by default, explicit opt-in Auto-sync after local autosave while signed in, local-first offline fallback.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
 
 ## CLI

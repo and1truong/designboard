@@ -890,3 +890,11 @@ code {
 .mini-button.danger {
   color: #dc2626;
 }
+
+.cloud-save-row {
+  align-items: center;
+}
+
+.autosync-field {
+  margin: 0;
+}

@@ -244,17 +244,22 @@ describe('Wriven Studio browser regression', () => {
     await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Cloud E2E Design' } }));
     await page.getByRole('button', { name: 'Save current to cloud' }).click();
     await page.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Cloud E2E Design'));
+    const savedRowText = await page.locator('.cloud-design-row').first().textContent();
+    const savedRevision = savedRowText?.match(/r(\d+)/)?.[1];
+    expect(savedRevision).toBeTruthy();
 
     await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 1080, height: 1080, name: 'Different Local Design' } }));
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Different Local Design');
     await page.locator('.cloud-design-row button').first().click();
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Cloud E2E Design');
+    expect((await page.locator('.cloud-design-row').first().textContent()) ?? '').toContain(`r${savedRevision}`);
 
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('.upper-canvas');
     await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
     await page.waitForSelector('text=Save current to cloud');
     expect(await page.locator('.cloud-design-row').count()).toBe(1);
+    expect((await page.locator('.cloud-design-row').first().textContent()) ?? '').toContain(`r${savedRevision}`);
     await page.close();
   }, 30000);
 

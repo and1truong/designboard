@@ -175,6 +175,15 @@ describe('EditorCore', () => {
     expect(core.getDocument().elements).toHaveLength(0);
   });
 
+  it('restoring or opening a document does not invent a revision bump', () => {
+    const core = new EditorCore(createEmptyDocument(800, 600));
+    core.execute({ type: 'document.rename', payload: { name: 'Original' } });
+    const opened = createEmptyDocument(800, 600, 'Opened');
+    const revision = opened.revision;
+    core.replaceDocument(opened, 'document.open');
+    expect(core.getDocument().revision).toBe(revision);
+  });
+
   it('validates overflow, bounds, and document serialization', () => {
     const core = new EditorCore(createEmptyDocument(400, 300));
     core.execute({

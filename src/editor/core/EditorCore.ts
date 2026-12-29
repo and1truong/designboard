@@ -135,7 +135,6 @@ export class EditorCore {
   replaceDocument(document: DesignDocument, label = 'document.open'): void {
     this.pushHistory(label);
     this.document = validateDocument(document);
-    this.bumpRevision();
     this.redoStack = [];
     this.emit();
   }
