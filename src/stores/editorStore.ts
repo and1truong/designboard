@@ -40,6 +40,7 @@ interface EditorState {
   setZoom: (zoom: number) => void;
   insertAt: (point: { x: number; y: number }) => void;
   commitObject: (id: string, patch: Record<string, unknown>) => void;
+  commitObjects: (commits: Array<{ id: string; patch: Record<string, unknown> }>) => void;
   updateElement: (id: string, patch: Record<string, unknown>) => void;
   updateSelected: (patch: Record<string, unknown>) => void;
   deleteSelected: () => void;
@@ -184,12 +185,26 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       },
     });
     if (result.ok) {
-      set({ selectedIds: [id], activeTool: 'select' });
+      set({ activeTool: 'select' });
+      get().selectElements([id]);
     }
   },
 
   commitObject: (id, patch) => {
     const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
+    if (!result.ok) console.warn(result.error);
+  },
+
+  commitObjects: (commits) => {
+    if (!commits.length) return;
+    if (commits.length === 1) {
+      get().commitObject(commits[0].id, commits[0].patch);
+      return;
+    }
+    const result = core.transaction('Transform selection', commits.map(({ id, patch }) => ({
+      type: 'element.update',
+      payload: { id, ...patch },
+    })));
     if (!result.ok) console.warn(result.error);
   },
 
@@ -221,7 +236,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const created = result.results
       .map((item) => (item.data as DesignElement | undefined)?.id)
       .filter((id): id is string => Boolean(id));
-    if (created.length) set({ selectedIds: created });
+    if (created.length) get().selectElements(created);
   },
 
   copySelected: () => {
@@ -245,7 +260,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       return { type: 'element.create', payload: next as unknown as Record<string, unknown> };
     });
     core.transaction('Paste selection', commands);
-    set({ selectedIds: [...idMap.values()] });
+    get().selectElements([...idMap.values()]);
   },
 
   reorderSelected: (direction) => {
@@ -297,7 +312,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         },
       },
     ]);
-    if (result.ok) set({ selectedIds: [elementId], activeTool: 'select' });
+    if (result.ok) {
+      set({ activeTool: 'select' });
+      get().selectElements([elementId]);
+    }
   },
 
   newDocument: (width = 1080, height = 1080) => {

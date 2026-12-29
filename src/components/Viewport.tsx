@@ -32,14 +32,17 @@ export function Viewport() {
 
     const renderer = new FabricRenderer(canvas, {
       onSelectionChange: (ids) => useEditorStore.getState().setSelectedIds(ids),
-      onObjectCommit: (id, patch) => useEditorStore.getState().commitObject(id, patch),
+      onObjectsCommit: (commits) => useEditorStore.getState().commitObjects(commits),
       onSceneClick: (point, targetId) => {
         const state = useEditorStore.getState();
-        if (state.activeTool !== 'select' && !targetId) state.insertAt(point);
+        if (state.activeTool !== 'select' && !targetId) {
+          window.setTimeout(() => useEditorStore.getState().insertAt(point), 0);
+        }
       },
       onZoomChange: (nextZoom) => useEditorStore.getState().setZoom(nextZoom),
     });
     rendererRef.current = renderer;
+    (window as unknown as { __wrivenRenderer?: FabricRenderer }).__wrivenRenderer = renderer;
     useEditorStore.getState().registerRenderer(renderer);
 
     let didInitialFit = false;

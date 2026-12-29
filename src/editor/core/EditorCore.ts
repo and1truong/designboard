@@ -302,7 +302,7 @@ export class EditorCore {
         && element.x + element.width >= this.document.width
         && element.y + element.height >= this.document.height,
       );
-      const effectiveBackground = backgroundElement?.fill ?? this.document.background;
+      const effectiveBackground = backgroundElement && 'fill' in backgroundElement ? backgroundElement.fill : this.document.background;
       const backgroundLuminance = luminance(effectiveBackground);
       for (const element of this.document.elements) {
         if (element.type !== 'text' || !element.visible) continue;

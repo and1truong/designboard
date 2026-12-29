@@ -4,9 +4,34 @@ import { createFabricObject, elementIdOf, isViewportOnly } from './fabricObjects
 
 interface FabricRendererCallbacks {
   onSelectionChange: (ids: string[]) => void;
-  onObjectCommit: (id: string, patch: Record<string, unknown>) => void;
+  onObjectsCommit: (commits: Array<{ id: string; patch: Record<string, unknown> }>) => void;
   onSceneClick: (point: { x: number; y: number }, targetId?: string) => void;
   onZoomChange: (zoom: number) => void;
+}
+
+function distance(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function patchFromObject(object: FabricObject): Record<string, unknown> {
+  object.setCoords();
+  const [topLeft, topRight, , bottomLeft] = object.getCoords();
+  const fallbackWidth = (object.width ?? 1) * (object.scaleX || 1);
+  const fallbackHeight = (object.height ?? 1) * (object.scaleY || 1);
+  const width = topLeft && topRight ? distance(topLeft, topRight) : fallbackWidth;
+  const height = topLeft && bottomLeft ? distance(topLeft, bottomLeft) : fallbackHeight;
+  const rotation = topLeft && topRight ? Math.atan2(topRight.y - topLeft.y, topRight.x - topLeft.x) * 180 / Math.PI : object.angle ?? 0;
+  const objectWithText = object as FabricObject & { text?: string };
+  const patch: Record<string, unknown> = {
+    x: Math.round((topLeft?.x ?? object.left ?? 0) * 100) / 100,
+    y: Math.round((topLeft?.y ?? object.top ?? 0) * 100) / 100,
+    width: Math.max(1, Math.round(width * 100) / 100),
+    height: Math.max(1, Math.round(height * 100) / 100),
+    rotation: Math.round(rotation * 100) / 100,
+    opacity: object.opacity ?? 1,
+  };
+  if (typeof objectWithText.text === 'string') patch.content = objectWithText.text;
+  return patch;
 }
 
 export class FabricRenderer {
@@ -16,6 +41,7 @@ export class FabricRenderer {
   private panning = false;
   private lastPanClient: { x: number; y: number } | undefined;
   private spacePressed = false;
+  private isSyncing = false;
   private disposed = false;
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = true;
@@ -79,6 +105,7 @@ export class FabricRenderer {
     if (this.disposed || token !== this.syncToken) return;
 
     const currentTransform = [...this.canvas.viewportTransform];
+    this.isSyncing = true;
     this.canvas.clear();
     this.canvas.viewportTransform = currentTransform as typeof this.canvas.viewportTransform;
 
@@ -100,13 +127,18 @@ export class FabricRenderer {
     this.canvas.add(artboard);
     this.canvas.add(...objects);
 
-    const selectedObjects = objects.filter((object) => selectedIds.includes(elementIdOf(object) ?? ''));
-    if (selectedObjects.length === 1) {
-      this.canvas.setActiveObject(selectedObjects[0]);
-    } else if (selectedObjects.length > 1) {
-      this.canvas.setActiveObject(new ActiveSelection(selectedObjects, { canvas: this.canvas }));
-    }
     this.canvas.requestRenderAll();
+    requestAnimationFrame(() => {
+      if (token !== this.syncToken || this.disposed) return;
+      const selectedObjects = objects.filter((object) => selectedIds.includes(elementIdOf(object) ?? ''));
+      if (selectedObjects.length === 1) {
+        this.canvas.setActiveObject(selectedObjects[0]);
+      } else if (selectedObjects.length > 1) {
+        this.canvas.setActiveObject(new ActiveSelection(selectedObjects, { canvas: this.canvas }));
+      }
+      this.canvas.requestRenderAll();
+      this.isSyncing = false;
+    });
   }
 
   dispose(): void {
@@ -117,9 +149,15 @@ export class FabricRenderer {
   }
 
   private attachEvents(): void {
-    this.canvas.on('selection:created', (event) => this.emitSelection(event.selected ?? []));
-    this.canvas.on('selection:updated', (event) => this.emitSelection(event.selected ?? []));
-    this.canvas.on('selection:cleared', () => this.callbacks.onSelectionChange([]));
+    this.canvas.on('selection:created', (event) => {
+      if (!this.isSyncing) this.emitSelection(event.selected ?? []);
+    });
+    this.canvas.on('selection:updated', (event) => {
+      if (!this.isSyncing) this.emitSelection(event.selected ?? []);
+    });
+    this.canvas.on('selection:cleared', () => {
+      if (!this.isSyncing) this.callbacks.onSelectionChange([]);
+    });
 
     this.canvas.on('object:modified', (event) => {
       const target = event.target;
@@ -142,16 +180,12 @@ export class FabricRenderer {
 
     this.canvas.on('mouse:down', (event) => {
       const native = event.e as MouseEvent;
-      const targetId = elementIdOf(event.target);
       if (this.spacePressed || native.button === 1 || native.altKey) {
         this.panning = true;
         this.lastPanClient = { x: native.clientX, y: native.clientY };
         this.canvas.setCursor('grabbing');
         native.preventDefault();
         return;
-      }
-      if (!isViewportOnly(event.target)) {
-        this.callbacks.onSceneClick({ x: event.scenePoint.x, y: event.scenePoint.y }, targetId);
       }
     });
 
@@ -173,6 +207,10 @@ export class FabricRenderer {
         this.lastPanClient = undefined;
         this.canvas.setCursor('default');
         event?.e.preventDefault();
+        return;
+      }
+      if (event && !isViewportOnly(event.target)) {
+        this.callbacks.onSceneClick({ x: event.scenePoint.x, y: event.scenePoint.y }, elementIdOf(event.target));
       }
     };
     this.canvas.on('mouse:up', endPan);
@@ -184,20 +222,13 @@ export class FabricRenderer {
   }
 
   private commitTarget(target: FabricObject | undefined): void {
-    const id = elementIdOf(target);
-    if (!id || !target) return;
-    const scaleX = target.scaleX || 1;
-    const scaleY = target.scaleY || 1;
-    const targetWithText = target as FabricObject & { text?: string };
-    const patch: Record<string, unknown> = {
-      x: Math.round((target.left ?? 0) * 100) / 100,
-      y: Math.round((target.top ?? 0) * 100) / 100,
-      width: Math.max(1, Math.round((target.width ?? 1) * scaleX * 100) / 100),
-      height: Math.max(1, Math.round((target.height ?? 1) * scaleY * 100) / 100),
-      rotation: Math.round((target.angle ?? 0) * 100) / 100,
-      opacity: target.opacity ?? 1,
-    };
-    if (typeof targetWithText.text === 'string') patch.content = targetWithText.text;
-    this.callbacks.onObjectCommit(id, patch);
+    if (!target) return;
+    const targets = target instanceof ActiveSelection ? target.getObjects() : [target];
+    const commits = targets.flatMap((object) => {
+      const id = elementIdOf(object);
+      if (!id) return [];
+      return [{ id, patch: patchFromObject(object) }];
+    });
+    if (commits.length) this.callbacks.onObjectsCommit(commits);
   }
 }
