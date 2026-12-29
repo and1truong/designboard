@@ -635,21 +635,6 @@ code {
   background: var(--viewport);
 }
 
-.session-link {
-  position: fixed;
-  right: 8px;
-  bottom: 4px;
-  z-index: 30;
-  color: rgb(100 116 139 / 0.6);
-  font-size: 10px;
-  text-decoration: none;
-}
-
-.session-link:hover {
-  color: var(--accent-strong);
-  text-decoration: underline;
-}
-
 @media (max-width: 1050px) {
   .workspace-row {
     grid-template-columns: 168px minmax(280px, 1fr) 250px;

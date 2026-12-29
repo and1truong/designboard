@@ -21,14 +21,6 @@ export default function App() {
         {hydrated ? <Viewport /> : <div className="loading-state">Đang khôi phục thiết kế local…</div>}
         <PropertiesPanel />
       </div>
-      <a
-        className="session-link"
-        href="https://app.devin.ai/sessions/36b8832682714cc59b290455b5c94e49"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Request changes
-      </a>
     </div>
   );
 }

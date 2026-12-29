@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Download, FileJson, FilePlus2, FolderOpen, ImageDown, Redo2, Save, Undo2 } from 'lucide-react';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -16,14 +16,10 @@ export function TopBar() {
   const saveLocal = useEditorStore((state) => state.saveLocal);
   const exportDesign = useEditorStore((state) => state.exportDesign);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(document.name);
 
-  useEffect(() => setName(document.name), [document.name, document.id]);
-
-  const commitName = () => {
-    const next = name.trim() || 'Untitled Design';
+  const commitName = (draft: string) => {
+    const next = draft.trim() || 'Untitled Design';
     if (next !== document.name) execute({ type: 'document.rename', payload: { name: next } });
-    setName(next);
   };
 
   const createDocument = () => {
@@ -51,10 +47,10 @@ export function TopBar() {
       </div>
 
       <input
+        key={`${document.id}:${document.name}`}
         className="document-name"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onBlur={commitName}
+        defaultValue={document.name}
+        onBlur={(event) => commitName(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}

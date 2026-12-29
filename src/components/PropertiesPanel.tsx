@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } from 'lucide-react';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
 import { useEditorStore } from '../stores/editorStore';
 
 function NumberField({ label, value, onCommit, step = 1, min }: { label: string; value: number; onCommit: (value: number) => void; step?: number; min?: number }) {
-  const [draft, setDraft] = useState(String(Math.round(value * 100) / 100));
-  useEffect(() => setDraft(String(Math.round(value * 100) / 100)), [value]);
-  const commit = () => {
+  const display = String(Math.round(value * 100) / 100);
+  const commit = (draft: string) => {
     const next = Number(draft);
     if (Number.isFinite(next) && next !== value) onCommit(min === undefined ? next : Math.max(min, next));
   };
@@ -14,11 +13,11 @@ function NumberField({ label, value, onCommit, step = 1, min }: { label: string;
     <label className="field compact">
       <span>{label}</span>
       <input
+        key={display}
         type="number"
         step={step}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
+        defaultValue={display}
+        onBlur={(event) => commit(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}
@@ -28,16 +27,14 @@ function NumberField({ label, value, onCommit, step = 1, min }: { label: string;
 }
 
 function TextField({ label, value, onCommit, placeholder }: { label: string; value: string; onCommit: (value: string) => void; placeholder?: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
   return (
     <label className="field">
       <span>{label}</span>
       <input
-        value={draft}
+        key={value}
+        defaultValue={value}
         placeholder={placeholder}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => draft !== value && onCommit(draft)}
+        onBlur={(event) => event.target.value !== value && onCommit(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur();
         }}
@@ -61,7 +58,12 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
     <>
       <label className="field">
         <span>Content</span>
-        <textarea value={element.content} rows={3} onChange={(event) => update({ content: event.target.value })} />
+        <textarea
+          key={element.content}
+          defaultValue={element.content}
+          rows={3}
+          onBlur={(event) => event.target.value !== element.content && update({ content: event.target.value })}
+        />
       </label>
       <div className="field-grid">
         <NumberField label="Font" value={element.fontSize} min={4} onCommit={(fontSize) => update({ fontSize })} />
