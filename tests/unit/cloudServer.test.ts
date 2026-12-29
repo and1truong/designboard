@@ -2,7 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEmptyDocument } from '../../src/editor/models/document';
+import { EditorCore } from '../../src/editor/core/EditorCore';
+import { createEmptyDocument, type DesignDocument } from '../../src/editor/models/document';
+import { cloudDocumentFingerprint } from '../../src/editor/services/CloudService';
 import { startCloudServer, type CloudServerHandle } from '../../src/server/cloudServer';
 
 let directory: string;
@@ -37,6 +39,26 @@ afterEach(async () => {
 });
 
 describe('cloud server', () => {
+
+  it('fingerprints canonical document content independent of key order and schema defaults', () => {
+    const core = new EditorCore(createEmptyDocument(640, 480, 'Fingerprint'));
+    const created = core.execute({ type: 'element.create', payload: { id: 'shape', type: 'ellipse', x: 20, y: 30, width: 100, height: 90 } });
+    expect(created.ok).toBe(true);
+    const document = core.getDocument();
+    const fingerprint = cloudDocumentFingerprint(document);
+
+    const reversedElement = Object.fromEntries(Object.entries(document.elements[0]).reverse());
+    const reversedDocument = Object.fromEntries(
+      Object.entries({ ...document, elements: [reversedElement] }).reverse(),
+    ) as DesignDocument;
+    expect(cloudDocumentFingerprint(reversedDocument)).toBe(fingerprint);
+
+    const missingDefaults = structuredClone(document) as DesignDocument & { elements: Array<Record<string, unknown>> };
+    delete (missingDefaults.elements[0] as Record<string, unknown>).rotation;
+    delete (missingDefaults.elements[0] as Record<string, unknown>).tags;
+    expect(cloudDocumentFingerprint(missingDefaults)).toBe(fingerprint);
+  });
+
   it('signs up, authenticates with HttpOnly sessions, and isolates cloud documents per user', async () => {
     const weak = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'weak@example.com', password: 'short' }) });
     expect(weak.status).toBe(400);

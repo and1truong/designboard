@@ -1,4 +1,4 @@
-import type { DesignDocument } from '../models/document';
+import { validateDocument, type DesignDocument } from '../models/document';
 
 export interface CloudUser {
   id: string;
@@ -14,6 +14,31 @@ export interface CloudDesignSummary {
   revision: number;
   createdAt?: string;
   updatedAt: string;
+}
+
+
+function stableSerialize(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => item === undefined ? 'null' : stableSerialize(item)).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableSerialize(item)}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function cloudDocumentFingerprint(document: DesignDocument): string {
+  const text = stableSerialize(validateDocument(document));
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {

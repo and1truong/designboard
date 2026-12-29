@@ -14,7 +14,7 @@ import {
 } from '../editor/models/document';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
-import { cloudService, type CloudDesignSummary, type CloudUser } from '../editor/services/CloudService';
+import { cloudDocumentFingerprint, cloudService, type CloudDesignSummary, type CloudUser } from '../editor/services/CloudService';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
@@ -89,16 +89,6 @@ function revisionFlags() {
   return { canUndo: core.canUndo(), canRedo: core.canRedo() };
 }
 
-
-function cloudDocumentFingerprint(document: DesignDocument): string {
-  const text = JSON.stringify(document);
-  let hash = 2166136261;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `${text.length}:${(hash >>> 0).toString(36)}`;
-}
 
 function cloudFingerprintStorageKey(userId: string, documentId: string): string {
   return `wriven.cloudFingerprint.${userId}.${documentId}`;
