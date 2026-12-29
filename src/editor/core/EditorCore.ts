@@ -352,6 +352,13 @@ export class EditorCore {
         this.document = createEmptyDocument(width, height, name);
         return this.inspect();
       }
+      case 'document.open': {
+        const next = validateDocument(structuredClone(payload.document));
+        this.document = next;
+        return this.inspect();
+      }
+      case 'document.save':
+        return this.getDocument();
       case 'document.rename': {
         this.document.name = String(payload.name ?? this.document.name);
         return { name: this.document.name };
@@ -406,6 +413,13 @@ export class EditorCore {
         this.document.assets = [...this.document.assets.filter((item) => item.id !== asset.id), asset];
         return structuredClone(asset);
       }
+      case 'asset.list':
+        return this.document.assets.map((asset) => ({ ...asset, dataUrl: undefined, byteLength: asset.dataUrl.length }));
+      case 'asset.inspect': {
+        const asset = this.document.assets.find((item) => item.id === String(payload.id));
+        if (!asset) throw new Error(`Asset not found: ${String(payload.id)}`);
+        return { ...asset, dataUrl: undefined, byteLength: asset.dataUrl.length };
+      }
       case 'layer.forward':
       case 'layer.backward': {
         const id = String(payload.id);
@@ -435,12 +449,42 @@ export class EditorCore {
         if (axis === 'vertical' || axis === 'both') patch.y = (this.document.height - element.height) / 2;
         return this.updateElement(id, patch);
       }
+      case 'layout.align': {
+        const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [String(payload.id)];
+        const edge = String(payload.edge ?? payload.axis ?? 'centerX');
+        const elements = ids.map((id) => this.requireElement(id));
+        if (!elements.length) throw new Error('layout.align requires at least one element');
+        const frame = elements.length === 1
+          ? { x: 0, y: 0, width: this.document.width, height: this.document.height }
+          : {
+              x: Math.min(...elements.map((element) => element.x)),
+              y: Math.min(...elements.map((element) => element.y)),
+              width: Math.max(...elements.map((element) => element.x + element.width)) - Math.min(...elements.map((element) => element.x)),
+              height: Math.max(...elements.map((element) => element.y + element.height)) - Math.min(...elements.map((element) => element.y)),
+            };
+        const updated = elements.map((element) => {
+          const patch: ElementPatch = {};
+          if (edge === 'left') patch.x = frame.x;
+          if (edge === 'right') patch.x = frame.x + frame.width - element.width;
+          if (edge === 'centerX' || edge === 'horizontal') patch.x = frame.x + (frame.width - element.width) / 2;
+          if (edge === 'top') patch.y = frame.y;
+          if (edge === 'bottom') patch.y = frame.y + frame.height - element.height;
+          if (edge === 'centerY' || edge === 'vertical') patch.y = frame.y + (frame.height - element.height) / 2;
+          return this.updateElement(element.id, patch);
+        });
+        return updated;
+      }
       case 'query.find':
         return this.find(payload as { id?: string; type?: string; role?: string; tag?: string; text?: string });
       case 'query.get':
         return cloneElement(this.requireElement(String(payload.id)));
       case 'query.list':
         return this.document.elements.map(cloneElement);
+      case 'query.bounds': {
+        if (!payload.id) return { bounds: [0, 0, this.document.width, this.document.height] };
+        const element = this.requireElement(String(payload.id));
+        return { id: element.id, bounds: [element.x, element.y, element.width, element.height] };
+      }
       case 'document.inspect':
         return this.inspect();
       case 'validate.document':
