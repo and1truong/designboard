@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, Minus, Plus, ShieldCheck, X } from 'lucide-react';
+import { Copy, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
+import { getActivePageId, getPageElements } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -17,6 +18,7 @@ export function Viewport() {
   const zoom = useEditorStore((state) => state.zoom);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const validateDesign = useEditorStore((state) => state.validateDesign);
+  const execute = useEditorStore((state) => state.execute);
   const renderPreview = useEditorStore((state) => state.renderPreview);
   const [validation, setValidation] = useState<ReturnType<typeof validateDesign> | undefined>();
   const [preview, setPreview] = useState<string | undefined>();
@@ -88,7 +90,7 @@ export function Viewport() {
       }
       if ((event.ctrlKey || event.metaKey) && key === 'a') {
         event.preventDefault();
-        state.selectElements(state.document.elements.filter((element) => element.visible && !element.locked).map((element) => element.id));
+        state.selectElements(getPageElements(state.document).filter((element) => element.visible && !element.locked).map((element) => element.id));
         return;
       }
       if ((event.ctrlKey || event.metaKey) && key === 'g') {
@@ -169,8 +171,26 @@ export function Viewport() {
 
       <div className="statusbar">
         <span>{document.width} × {document.height}px</span>
-        <span>Page 1</span>
-        <span>{document.elements.length} objects</span>
+        <select
+          className="page-select"
+          value={getActivePageId(document)}
+          onChange={(event) => execute({ type: 'page.select', payload: { id: event.target.value } })}
+          title="Active page"
+        >
+          {document.pages.map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
+        </select>
+        <button className="icon-button small" onClick={() => execute({ type: 'page.add', payload: {} })} title="Add page"><Plus size={14} /></button>
+        <button className="icon-button small" onClick={() => execute({ type: 'page.duplicate', payload: {} })} title="Duplicate page"><Copy size={14} /></button>
+        <button className="icon-button small" onClick={() => {
+          const id = getActivePageId(document);
+          const current = document.pages.find((page) => page.id === id)?.name ?? '';
+          const name = window.prompt('Tên page', current);
+          if (name?.trim()) execute({ type: 'page.rename', payload: { id, name: name.trim() } });
+        }} title="Rename page"><Pencil size={14} /></button>
+        <button className="icon-button small" disabled={document.pages.length <= 1} onClick={() => {
+          if (window.confirm('Xóa page hiện tại và các object trong page?')) execute({ type: 'page.delete', payload: {} });
+        }} title="Delete page"><Trash2 size={14} /></button>
+        <span>{getPageElements(document).length} objects</span>
         <span>{selectedIds.length ? `${selectedIds.length} selected` : 'No selection'}</span>
         <button className="status-button" onClick={runValidation} title="Validate document"><ShieldCheck size={14} /> Validate</button>
         <div className="status-spacer" />

@@ -7,7 +7,7 @@ export interface WrivenStudioSdk {
   transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => unknown;
   inspect: () => unknown;
   validate: (checks?: string[]) => unknown;
-  find: (query: { id?: string; type?: string; role?: string; groupId?: string; tag?: string; text?: string }) => unknown;
+  find: (query: { id?: string; type?: string; role?: string; groupId?: string; pageId?: string; tag?: string; text?: string }) => unknown;
   getDocument: () => unknown;
   undo: () => boolean;
   redo: () => boolean;
@@ -17,7 +17,7 @@ export interface WrivenStudioSdk {
 
 export function createStudioSdk(): WrivenStudioSdk {
   return {
-    version: '0.2.0',
+    version: '0.3.0',
     execute: (command) => useEditorStore.getState().execute(command),
     transaction: (name, commands, dryRun = false) => useEditorStore.getState().transaction(name, commands, dryRun),
     inspect: () => useEditorStore.getState().inspect(),

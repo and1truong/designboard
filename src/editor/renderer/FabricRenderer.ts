@@ -1,5 +1,5 @@
 import { ActiveSelection, Canvas, Point, Rect, type FabricObject, type TPointerEventInfo } from 'fabric';
-import type { DesignDocument } from '../models/document';
+import { getPageElements, type DesignDocument } from '../models/document';
 import { createFabricObject, elementIdOf, isViewportOnly } from './fabricObjects';
 
 interface FabricRendererCallbacks {
@@ -115,7 +115,8 @@ export class FabricRenderer {
     this.horizontalGuide = undefined;
     this.verticalSnapTargets = [0, document.width / 2, document.width].map((position) => ({ position }));
     this.horizontalSnapTargets = [0, document.height / 2, document.height].map((position) => ({ position }));
-    for (const element of document.elements) {
+    const pageElements = getPageElements(document);
+    for (const element of pageElements) {
       if (!element.visible || element.role === 'background') continue;
       this.verticalSnapTargets.push(
         { position: element.x, elementId: element.id },
@@ -129,7 +130,7 @@ export class FabricRenderer {
       );
     }
     const objects = [] as FabricObject[];
-    for (const element of document.elements) {
+    for (const element of pageElements) {
       objects.push(await createFabricObject(element, document));
     }
     if (this.disposed || token !== this.syncToken) return;

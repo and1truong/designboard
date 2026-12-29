@@ -1,12 +1,12 @@
 # Wriven Studio progress
 
-Cập nhật gần nhất: 2026-12-29
+Cập nhật gần nhất: 2026-12-30
 
 ## Trạng thái hiện tại
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `9922520 feat: add templates export scales shortcuts and smart snapping`
+- Commit production đang chạy: `f0c9f80 feat: finalize v0.2 grouping crop and effects` + `541a3b4 docs: record v0.2 deployment validation`
 - Repo remote: chưa có; card tạo GitHub repo vẫn chờ chú Hong xác nhận.
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -20,7 +20,7 @@ Cập nhật gần nhất: 2026-12-29
 - Verification: `npm run lint`, `npm run build`, `npm test` pass 17/17; production UI recording passed; PNG/JPEG export verified thật, PNG 2x đúng 2160×2160.
 - Benchmark headless tham khảo: mở app ~327ms, tạo/render 204 objects ~417ms, preview ~76ms; drag 200 objects trong Chromium headless software rendering ~37fps.
 
-## v0.2 — đang làm
+## v0.2 — đã hoàn thành
 
 Mục tiêu theo roadmap: layers/grouping, snapping, crop, effects. Snapping đã có từ v0.1.
 
@@ -41,6 +41,29 @@ Mục tiêu theo roadmap: layers/grouping, snapping, crop, effects. Snapping đ�
    - Properties panel cho phép bật/chỉnh shadow.
 4. Regression/e2e/unit coverage cho grouping, crop, shadow và agent commands.
 5. Deploy production v0.2 và cập nhật README/progress.
+
+## v0.3 — đang làm
+
+Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template cơ bản đã có từ v0.1; scope đợt này ưu tiên multi-page + asset manager trước, sau đó mới nâng template engine.
+
+### Scope chốt hiện tại cho v0.3
+
+1. Multi-page document
+   - Schema thêm `pages`, `activePageId`, `pageId` trên element; backward-compatible với document một page cũ.
+   - Agent commands: `page.add`, `page.select`, `page.rename`, `page.duplicate`, `page.delete`.
+   - GUI chọn/thêm/duplicate/rename/delete page từ status bar.
+   - Canvas, layers, Ctrl+A, copy/paste, export chỉ thao tác active page.
+2. Asset manager cơ bản
+   - Document properties hiển thị assets đã import với thumbnail/name/dimensions.
+   - Nút Insert đưa asset hiện có vào active page mà không import lại file.
+3. Regression/e2e/unit coverage cho multi-page + asset reuse.
+4. Deploy production v0.3 và cập nhật README/progress.
+
+### Giới hạn scope v0.3 hiện tại
+
+- Pages dùng chung width/height/background của document; chưa có kích thước/background riêng từng page.
+- Chưa export batch toàn bộ pages; export hiện là active page.
+- Template engine vẫn là template tĩnh, chưa có variables/data binding.
 
 ### Không đưa vào v0.2
 
@@ -66,3 +89,7 @@ Mục tiêu theo roadmap: layers/grouping, snapping, crop, effects. Snapping đ�
 - 2026-12-29: implement xong phần đầu v0.2: schema thêm `groupId`, image crop fields, `shadow`; core có `element.group`/`element.ungroup`; GUI có Ctrl+G/Ctrl+Shift+G, nút Group/Ungroup, group badge, crop inputs, shadow controls; renderer Fabric + SVG/export áp dụng crop và shadow. Targeted checks: build/lint/unit pass; e2e grouping pass; e2e crop/shadow properties pass sau khi sửa clamp crop tự co vùng crop theo X/Y.
 - 2026-12-29: hoàn thiện v0.2: SDK version `0.2.0`, package version `0.2.0`, MCP `find_elements` hỗ trợ `groupId`, inspection trả `groupId`, ví dụ promo transaction có shadow + grouped CTA, README cập nhật. Full validation pass: lint, build, **20/20 tests** (unit + MCP + browser e2e). CLI smoke test render PNG 1080×1080 pass.
 - 2026-12-29: deploy v0.2 production version 5 trên port `4177`, commit `f0c9f80`. Production UI recording pass cho group/ungroup, click một member chọn cả group, drag cả group, crop image qua Properties và shadow effects; console sạch. Caveat không phải app logic: double-click row trong GTK file picker đóng dialog nhưng không import; chọn file rồi bấm Open hoạt động. Chưa test persistence grouping sau reload trong recording, nhưng autosave/schema có e2e persistence chung và groupId nằm trong document JSON.
+
+## Log v0.3
+
+- 2026-12-30: implement multi-page schema/backward migration, page commands trong EditorCore, active-page filtering cho Fabric/SVG/export/layers/copy-paste, page controls trong status bar, asset manager cơ bản trong Document properties. Targeted checks: lint/build pass; unit multi-page pass; e2e page+asset reuse pass sau khi sửa Zustand selector trả array mới gây infinite render.

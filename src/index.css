@@ -761,3 +761,62 @@ code {
   line-height: 1.45;
   white-space: pre-wrap;
 }
+
+.page-select {
+  height: 26px;
+  max-width: 150px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: white;
+  color: #334155;
+  font-size: 12px;
+  padding: 0 6px;
+}
+
+.muted-copy {
+  color: #64748b;
+  font-size: 12px;
+  margin: 6px 0;
+}
+
+.asset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.asset-row {
+  align-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  padding: 6px;
+}
+
+.asset-row img {
+  border-radius: 5px;
+  height: 42px;
+  object-fit: cover;
+  width: 42px;
+}
+
+.asset-row strong,
+.asset-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-row strong {
+  font-size: 12px;
+}
+
+.asset-row small {
+  color: #64748b;
+  font-size: 11px;
+}

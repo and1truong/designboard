@@ -32,6 +32,7 @@ const shadowSchema = z.object({
 const baseElementSchema = z.object({
   id: z.string().min(1),
   groupId: z.string().min(1).optional(),
+  pageId: z.string().min(1).optional(),
   shadow: shadowSchema.optional(),
   x: z.number(),
   y: z.number(),
@@ -89,6 +90,11 @@ export const assetSchema = z.object({
   height: z.number().positive().optional(),
 });
 
+export const pageSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+
 export const designDocumentSchema = z.object({
   id: z.string().min(1),
   version: z.literal(DOCUMENT_SCHEMA_VERSION),
@@ -97,6 +103,8 @@ export const designDocumentSchema = z.object({
   width: z.number().positive().max(4096),
   height: z.number().positive().max(4096),
   background: hexColor,
+  pages: z.array(pageSchema).default([]),
+  activePageId: z.string().min(1).optional(),
   assets: z.array(assetSchema).default([]),
   elements: z.array(designElementSchema).default([]),
   createdAt: z.string(),
@@ -108,6 +116,7 @@ export type ImageElement = z.infer<typeof imageElementSchema>;
 export type ShapeElement = z.infer<typeof shapeElementSchema>;
 export type DesignElement = z.infer<typeof designElementSchema>;
 export type DesignAsset = z.infer<typeof assetSchema>;
+export type DesignPage = z.infer<typeof pageSchema>;
 export type DesignDocument = z.infer<typeof designDocumentSchema>;
 
 export type ElementPatch = Partial<Omit<TextElement, 'type' | 'id'>> &
@@ -131,6 +140,8 @@ export function createEmptyDocument(width = 1080, height = 1080, name = 'Untitle
     width,
     height,
     background: '#FFFFFF',
+    pages: [{ id: 'page_1', name: 'Page 1' }],
+    activePageId: 'page_1',
     assets: [],
     elements: [],
     createdAt: now,
@@ -241,6 +252,20 @@ export function cloneDocument(document: DesignDocument): DesignDocument {
 
 export function validateDocument(input: unknown): DesignDocument {
   const parsed = designDocumentSchema.parse(input);
+  if (!parsed.pages.length) {
+    parsed.pages.push({ id: 'page_1', name: 'Page 1' });
+  }
+  const pageIds = new Set<string>();
+  for (const page of parsed.pages) {
+    if (pageIds.has(page.id)) throw new Error(`Duplicate page id: ${page.id}`);
+    pageIds.add(page.id);
+  }
+  const fallbackPageId = parsed.pages[0].id;
+  if (!parsed.activePageId || !pageIds.has(parsed.activePageId)) parsed.activePageId = fallbackPageId;
+  for (const element of parsed.elements) {
+    if (!element.pageId) element.pageId = fallbackPageId;
+    if (!pageIds.has(element.pageId)) throw new Error(`Element ${element.id} references missing page ${element.pageId}`);
+  }
   const ids = new Set<string>();
   for (const element of parsed.elements) {
     if (ids.has(element.id)) throw new Error(`Duplicate element id: ${element.id}`);
@@ -263,6 +288,14 @@ export function validateDocument(input: unknown): DesignDocument {
     }
   }
   return parsed;
+}
+
+export function getActivePageId(document: DesignDocument): string {
+  return document.activePageId ?? document.pages[0]?.id ?? 'page_1';
+}
+
+export function getPageElements(document: DesignDocument, pageId = getActivePageId(document)): DesignElement[] {
+  return document.elements.filter((element) => (element.pageId ?? document.pages[0]?.id ?? 'page_1') === pageId);
 }
 
 export function serializeDocument(document: DesignDocument): string {

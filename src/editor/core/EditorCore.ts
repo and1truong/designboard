@@ -3,6 +3,8 @@ import {
   createEmptyDocument,
   createId,
   validateDocument,
+  getActivePageId,
+  getPageElements,
   type DesignAsset,
   type DesignDocument,
   type DesignElement,
@@ -37,6 +39,7 @@ export interface InspectionElement {
   name?: string;
   role?: string;
   groupId?: string;
+  pageId?: string;
   bounds: [number, number, number, number];
   visible: boolean;
   locked: boolean;
@@ -253,12 +256,13 @@ export class EditorCore {
     return this.redoStack.length > 0;
   }
 
-  find(query: { id?: string; type?: string; role?: string; groupId?: string; tag?: string; text?: string }): DesignElement[] {
+  find(query: { id?: string; type?: string; role?: string; groupId?: string; pageId?: string; tag?: string; text?: string }): DesignElement[] {
     return this.document.elements.filter((element) => {
       if (query.id && element.id !== query.id) return false;
       if (query.type && element.type !== query.type) return false;
       if (query.role && element.role !== query.role) return false;
       if (query.groupId && element.groupId !== query.groupId) return false;
+      if (query.pageId && element.pageId !== query.pageId) return false;
       if (query.tag && !element.tags.includes(query.tag)) return false;
       if (query.text && (element.type !== 'text' || !element.content.toLowerCase().includes(query.text.toLowerCase()))) return false;
       return true;
@@ -273,6 +277,9 @@ export class EditorCore {
       height: this.document.height,
       revision: this.document.revision,
       elementCount: this.document.elements.length,
+      activePageElementCount: getPageElements(this.document).length,
+      pageCount: this.document.pages.length,
+      activePageId: getActivePageId(this.document),
       assetCount: this.document.assets.length,
       elements: this.document.elements.map((element): InspectionElement => ({
         id: element.id,
@@ -280,6 +287,7 @@ export class EditorCore {
         name: element.name,
         role: element.role,
         groupId: element.groupId,
+        pageId: element.pageId,
         bounds: [element.x, element.y, element.width, element.height],
         visible: element.visible,
         locked: element.locked,
@@ -370,10 +378,12 @@ export class EditorCore {
 
     if (check('overlapping-elements')) {
       const visible = this.document.elements.filter((element) => element.visible && element.role !== 'background');
+      const samePage = (first: DesignElement, second: DesignElement) => first.pageId === second.pageId;
       for (let index = 0; index < visible.length; index += 1) {
         for (let otherIndex = index + 1; otherIndex < visible.length; otherIndex += 1) {
           const first = visible[index];
           const second = visible[otherIndex];
+          if (!samePage(first, second)) continue;
           if (first.type !== 'text' && second.type !== 'text') continue;
           if (boundsOverlap(first, second)) {
             issues.push({
@@ -422,6 +432,62 @@ export class EditorCore {
         this.document.background = String(payload.color);
         validateDocument(this.document);
         return { background: this.document.background };
+      }
+      case 'page.add': {
+        const id = String(payload.id ?? createId('page'));
+        if (this.document.pages.some((page) => page.id === id)) throw new Error(`Duplicate page id: ${id}`);
+        const page = { id, name: String(payload.name ?? `Page ${this.document.pages.length + 1}`) };
+        this.document.pages.push(page);
+        this.document.activePageId = id;
+        return { page, activePageId: id };
+      }
+      case 'page.select': {
+        const id = String(payload.id);
+        if (!this.document.pages.some((page) => page.id === id)) throw new Error(`Page not found: ${id}`);
+        this.document.activePageId = id;
+        return { activePageId: id };
+      }
+      case 'page.rename': {
+        const id = String(payload.id ?? getActivePageId(this.document));
+        const page = this.document.pages.find((item) => item.id === id);
+        if (!page) throw new Error(`Page not found: ${id}`);
+        page.name = String(payload.name ?? page.name);
+        return { page };
+      }
+      case 'page.duplicate': {
+        const sourceId = String(payload.id ?? getActivePageId(this.document));
+        const source = this.document.pages.find((page) => page.id === sourceId);
+        if (!source) throw new Error(`Page not found: ${sourceId}`);
+        const id = String(payload.newId ?? createId('page'));
+        if (this.document.pages.some((page) => page.id === id)) throw new Error(`Duplicate page id: ${id}`);
+        const page = { id, name: String(payload.name ?? `${source.name} copy`) };
+        const groupMap = new Map<string, string>();
+        const copies = getPageElements(this.document, sourceId).map((element) => {
+          const copy = cloneElement(element);
+          copy.id = createId(element.type);
+          copy.pageId = id;
+          if (copy.groupId) {
+            if (!groupMap.has(copy.groupId)) groupMap.set(copy.groupId, createId('group'));
+            copy.groupId = groupMap.get(copy.groupId);
+          }
+          return copy;
+        });
+        this.document.pages.push(page);
+        this.document.elements.push(...copies);
+        this.document.activePageId = id;
+        return { page, activePageId: id, elements: copies.map(cloneElement) };
+      }
+      case 'page.delete': {
+        const id = String(payload.id ?? getActivePageId(this.document));
+        if (this.document.pages.length <= 1) throw new Error('Cannot delete the last page');
+        const index = this.document.pages.findIndex((page) => page.id === id);
+        if (index < 0) throw new Error(`Page not found: ${id}`);
+        const [page] = this.document.pages.splice(index, 1);
+        this.document.elements = this.document.elements.filter((element) => element.pageId !== id);
+        if (getActivePageId(this.document) === id) {
+          this.document.activePageId = this.document.pages[Math.min(index, this.document.pages.length - 1)].id;
+        }
+        return { page, activePageId: getActivePageId(this.document) };
       }
       case 'element.create': {
         const element = this.createElement(payload);
@@ -618,7 +684,7 @@ export class EditorCore {
         });
       }
       case 'query.find':
-        return this.find(payload as { id?: string; type?: string; role?: string; groupId?: string; tag?: string; text?: string });
+        return this.find(payload as { id?: string; type?: string; role?: string; groupId?: string; pageId?: string; tag?: string; text?: string });
       case 'query.get':
         return cloneElement(this.requireElement(String(payload.id)));
       case 'query.list':
@@ -653,6 +719,7 @@ export class EditorCore {
       width: Number(payload.width ?? 300),
       height: Number(payload.height ?? 200),
       groupId: payload.groupId === undefined ? undefined : String(payload.groupId),
+      pageId: payload.pageId === undefined ? getActivePageId(this.document) : String(payload.pageId),
       shadow: payload.shadow === undefined ? undefined : structuredClone(payload.shadow) as DesignElement['shadow'],
       rotation: Number(payload.rotation ?? 0),
       flipX: Boolean(payload.flipX ?? false),

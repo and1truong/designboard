@@ -199,6 +199,7 @@ function SemanticProperties({ element, update }: { element: DesignElement; updat
 function DocumentProperties() {
   const document = useEditorStore((state) => state.document);
   const execute = useEditorStore((state) => state.execute);
+  const insertAsset = useEditorStore((state) => state.insertAsset);
   const [agentOutput, setAgentOutput] = useState('');
   const showInspection = () => {
     setAgentOutput(JSON.stringify(useEditorStore.getState().inspect(), null, 2));
@@ -214,6 +215,22 @@ function DocumentProperties() {
         <NumberField label="Height" value={document.height} min={100} onCommit={(height) => execute({ type: 'document.resize', payload: { width: document.width, height } })} />
       </div>
       <ColorField label="Background" value={document.background} onCommit={(color) => execute({ type: 'document.background', payload: { color } })} />
+      <section>
+        <h3>Assets</h3>
+        {document.assets.length === 0 && <p className="muted-copy">Chưa có asset nào. Import image để tái sử dụng ở nhiều page.</p>}
+        <div className="asset-list">
+          {document.assets.map((asset) => (
+            <div className="asset-row" key={asset.id}>
+              <img src={asset.dataUrl} alt="" />
+              <div>
+                <strong title={asset.name}>{asset.name}</strong>
+                <small>{asset.width ?? '?'} × {asset.height ?? '?'}px</small>
+              </div>
+              <button className="mini-button" onClick={() => insertAsset(asset.id)}>Insert</button>
+            </div>
+          ))}
+        </div>
+      </section>
       <div className="hint-card">
         <strong>Agent-first editor</strong>
         <p>Console API: <code>window.wrivenStudio.inspect()</code>, <code>execute()</code>, <code>transaction()</code>, <code>validate()</code>.</p>

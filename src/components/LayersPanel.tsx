@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Eye, EyeOff, Lock, Unlock } from 'lucide-react';
-import type { DesignElement } from '../editor/models/document';
+import { getPageElements, type DesignElement } from '../editor/models/document';
 import { useEditorStore } from '../stores/editorStore';
 
 function labelFor(element: DesignElement): string {
@@ -9,7 +9,8 @@ function labelFor(element: DesignElement): string {
 }
 
 export function LayersPanel() {
-  const elements = useEditorStore((state) => state.document.elements);
+  const document = useEditorStore((state) => state.document);
+  const elements = getPageElements(document);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const selectElements = useEditorStore((state) => state.selectElements);
   const updateElement = useEditorStore((state) => state.updateElement);

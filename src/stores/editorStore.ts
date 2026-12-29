@@ -6,6 +6,8 @@ import {
   createStarterDocument,
   parseDocument,
   serializeDocument,
+  getActivePageId,
+  getPageElements,
   type DesignAsset,
   type DesignDocument,
   type DesignElement,
@@ -53,6 +55,7 @@ interface EditorState {
   reorderSelected: (direction: 'forward' | 'backward') => void;
   centerSelected: (axis: 'horizontal' | 'vertical' | 'both') => void;
   importImage: (file: File) => Promise<void>;
+  insertAsset: (assetId: string) => void;
   newDocument: (width?: number, height?: number) => void;
   applyTemplate: (template: TemplateId) => void;
   openDocumentJson: (json: string) => boolean;
@@ -123,7 +126,7 @@ function expandIdsToGroups(document: DesignDocument, ids: string[]): string[] {
   return document.elements.filter((element) => expanded.has(element.id)).map((element) => element.id);
 }
 
-function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, offsetY: number): Array<{ copy: DesignElement; sourceId: string }> {
+function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, offsetY: number, targetPageId?: string): Array<{ copy: DesignElement; sourceId: string }> {
   const groupCounts = new Map<string, number>();
   for (const element of elements) {
     if (element.groupId) groupCounts.set(element.groupId, (groupCounts.get(element.groupId) ?? 0) + 1);
@@ -136,6 +139,7 @@ function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, of
     copy.x += offsetX;
     copy.y += offsetY;
     copy.locked = false;
+    if (targetPageId) copy.pageId = targetPageId;
     if (element.groupId && (groupCounts.get(element.groupId) ?? 0) > 1) {
       if (!groupMap.has(element.groupId)) groupMap.set(element.groupId, createId('group'));
       copy.groupId = groupMap.get(element.groupId);
@@ -303,7 +307,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   pasteClipboard: () => {
     const clipboard = get().clipboard;
     if (!clipboard.length) return;
-    const copies = copiesWithRemappedGroups(clipboard, 28, 28);
+    const copies = copiesWithRemappedGroups(clipboard, 28, 28, getActivePageId(get().document));
     const commands = copies.map(({ copy }) => ({ type: 'element.create', payload: copy as unknown as Record<string, unknown> }));
     core.transaction('Paste selection', commands);
     get().selectElements(copies.map(({ copy }) => copy.id));
@@ -364,6 +368,34 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
+  insertAsset: (assetId) => {
+    const document = get().document;
+    const asset = document.assets.find((item) => item.id === assetId);
+    if (!asset) return;
+    const maxWidth = document.width * 0.72;
+    const sourceWidth = asset.width ?? 400;
+    const sourceHeight = asset.height ?? 300;
+    const scale = Math.min(1, maxWidth / sourceWidth);
+    const width = Math.round(sourceWidth * scale);
+    const height = Math.round(sourceHeight * scale);
+    const elementId = createId('image');
+    const result = core.execute({
+      type: 'element.create',
+      payload: {
+        id: elementId,
+        type: 'image',
+        assetId,
+        x: Math.round((document.width - width) / 2),
+        y: Math.round((document.height - height) / 2),
+        width,
+        height,
+        name: asset.name,
+        role: 'image',
+      },
+    });
+    if (result.ok) get().selectElements([elementId]);
+  },
+
   newDocument: (width = 1080, height = 1080) => {
     core.execute({ type: 'document.create', payload: { width, height, name: 'Untitled Design' } });
     set({ selectedIds: [], activeTool: 'select' });
@@ -421,8 +453,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
 core.subscribe((document) => {
   const state = useEditorStore.getState();
-  useEditorStore.setState({ document, ...revisionFlags() });
-  void renderer?.sync(document, state.selectedIds);
+  const activeIds = new Set(getPageElements(document).map((element) => element.id));
+  const selectedIds = state.selectedIds.filter((id) => activeIds.has(id));
+  useEditorStore.setState({ document, selectedIds, ...revisionFlags() });
+  void renderer?.sync(document, selectedIds);
   scheduleAutosave(document);
 });
 

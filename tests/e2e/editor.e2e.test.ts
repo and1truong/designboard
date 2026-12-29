@@ -166,6 +166,45 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('manages pages and reinserts assets through the GUI', async () => {
+    const page = await createEditorPage();
+    await page.getByTitle('Add page').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.pages.length === 2 && doc.activePageId === doc.pages[1].id;
+    });
+
+    const rectId = await addShape(page, 'Rectangle', 850, 850);
+    await page.waitForFunction((id) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.elements.find((item: any) => item.id === id)?.pageId === doc.activePageId;
+    }, rectId);
+    await page.waitForTimeout(250);
+    expect(await page.locator('.layer-row').filter({ hasText: 'Rectangle' }).count()).toBe(1);
+
+    await page.locator('.page-select').selectOption('page_1');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().activePageId === 'page_1');
+    await page.waitForTimeout(250);
+    expect(await page.locator('.layer-row').filter({ hasText: 'Rectangle' }).count()).toBe(0);
+    expect(await page.locator('.layer-row').filter({ hasText: 'Welcome headline' }).count()).toBe(1);
+
+    const secondPage = await page.evaluate(() => (window as any).wrivenStudio.getDocument().pages[1].id);
+    await page.locator('.page-select').selectOption(secondPage);
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().activePageId === id, secondPage);
+    await page.waitForTimeout(250);
+    expect(await page.locator('.layer-row').filter({ hasText: 'Rectangle' }).count()).toBe(1);
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await page.locator('input[accept="image/png,image/jpeg,image/webp"]').setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().assets.length === 1);
+    await page.keyboard.press('Escape');
+    expect(await page.locator('.asset-row').count()).toBe(1);
+    const imageCount = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.filter((element: any) => element.type === 'image').length);
+    await page.locator('.asset-row button').first().click();
+    await page.waitForFunction((count) => (window as any).wrivenStudio.getDocument().elements.filter((element: any) => element.type === 'image').length === count + 1, imageCount);
+    await page.close();
+  }, 30000);
+
   it('keeps Agent inspection read-only and returns a visual PNG preview', async () => {
     const page = await createEditorPage();
     const result = await page.evaluate(async () => {

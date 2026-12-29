@@ -1,4 +1,4 @@
-import type { DesignDocument, DesignElement } from '../models/document';
+import { getPageElements, type DesignDocument, type DesignElement } from '../models/document';
 
 function escapeXml(value: string): string {
   return value
@@ -62,7 +62,7 @@ function renderElement(element: DesignElement, document: DesignDocument): string
 }
 
 export function renderDocumentToSvg(document: DesignDocument): string {
-  const elements = document.elements.map((element) => renderElement(element, document)).join('\n');
+  const elements = getPageElements(document).map((element) => renderElement(element, document)).join('\n');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${document.width}" height="${document.height}" viewBox="0 0 ${document.width} ${document.height}"><rect width="100%" height="100%" fill="${document.background}"/>${elements}</svg>`;
 }
 

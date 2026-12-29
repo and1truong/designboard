@@ -128,6 +128,34 @@ describe('EditorCore', () => {
     expect(svg).toContain('drop-shadow(4px 8px 20px #000000)');
   });
 
+  it('supports multi-page documents, duplication, deletion, and active-page rendering', () => {
+    const core = new EditorCore(createEmptyDocument(800, 600));
+    expect(core.execute({ type: 'element.create', payload: { id: 'page_one_text', type: 'text', content: 'ONE', x: 20, y: 20, width: 200, height: 50 } }).ok).toBe(true);
+    expect(core.getDocument().elements[0].pageId).toBe('page_1');
+
+    expect(core.execute({ type: 'page.add', payload: { id: 'page_2', name: 'Second page' } }).ok).toBe(true);
+    expect(core.getDocument().activePageId).toBe('page_2');
+    expect(core.execute({ type: 'element.create', payload: { id: 'page_two_text', type: 'text', content: 'TWO', x: 20, y: 90, width: 200, height: 50 } }).ok).toBe(true);
+    expect(core.find({ pageId: 'page_2' })).toHaveLength(1);
+    expect(core.inspect()).toMatchObject({ pageCount: 2, activePageId: 'page_2', elementCount: 2, activePageElementCount: 1 });
+
+    const svgPageTwo = renderDocumentToSvg(core.getDocument());
+    expect(svgPageTwo).toContain('TWO');
+    expect(svgPageTwo).not.toContain('ONE');
+
+    expect(core.execute({ type: 'page.duplicate', payload: { id: 'page_2', newId: 'page_3' } }).ok).toBe(true);
+    expect(core.find({ pageId: 'page_3' })).toHaveLength(1);
+    expect(core.find({ pageId: 'page_3' })[0].id).not.toBe('page_two_text');
+
+    expect(core.execute({ type: 'page.delete', payload: { id: 'page_3' } }).ok).toBe(true);
+    expect(core.find({ pageId: 'page_3' })).toHaveLength(0);
+    expect(core.execute({ type: 'page.delete', payload: { id: 'missing_page' } }).ok).toBe(false);
+
+    const legacy = parseDocument(JSON.stringify({ ...core.getDocument(), pages: undefined, activePageId: undefined, elements: core.getDocument().elements.map(({ pageId: _pageId, ...element }) => element) }));
+    expect(legacy.pages).toHaveLength(1);
+    expect(legacy.elements.every((element) => element.pageId === legacy.pages[0].id)).toBe(true);
+  });
+
   it('validates overflow, bounds, and document serialization', () => {
     const core = new EditorCore(createEmptyDocument(400, 300));
     core.execute({

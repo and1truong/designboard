@@ -1,5 +1,5 @@
 import { StaticCanvas } from 'fabric';
-import type { DesignDocument } from '../models/document';
+import { getPageElements, type DesignDocument } from '../models/document';
 import { createFabricObject } from '../renderer/fabricObjects';
 
 export type ExportFormat = 'png' | 'jpeg';
@@ -17,7 +17,7 @@ export class ExportService {
       renderOnAddRemove: false,
     });
 
-    for (const element of document.elements) {
+    for (const element of getPageElements(document)) {
       if (!element.visible) continue;
       canvas.add(await createFabricObject(element, document));
     }
