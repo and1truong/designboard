@@ -202,6 +202,18 @@ describe('Wriven Studio browser regression', () => {
     const imageCount = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.filter((element: any) => element.type === 'image').length);
     await page.locator('.asset-row button').first().click();
     await page.waitForFunction((count) => (window as any).wrivenStudio.getDocument().elements.filter((element: any) => element.type === 'image').length === count + 1, imageCount);
+
+    await page.waitForTimeout(1500);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForFunction((pageId) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.pages.length === 2
+        && doc.activePageId === pageId
+        && doc.assets.length === 1
+        && doc.elements.filter((element: any) => element.pageId === pageId).length === 3;
+    }, secondPage);
     await page.close();
   }, 30000);
 

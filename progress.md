@@ -6,7 +6,7 @@ Cập nhật gần nhất: 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `f0c9f80 feat: finalize v0.2 grouping crop and effects` + `541a3b4 docs: record v0.2 deployment validation`
+- Commit production đang chạy: `e0c40df feat: add template variable substitution`
 - Repo remote: chưa có; card tạo GitHub repo vẫn chờ chú Hong xác nhận.
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -68,6 +68,8 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 - Pages dùng chung width/height/background của document; chưa có kích thước/background riêng từng page.
 - Chưa export batch toàn bộ pages; export hiện là active page.
 - Template engine mới chỉ substitute text token trong template có sẵn; chưa có template editor, data binding theo bảng/CSV hay batch generation.
+- Apply template hiện thay toàn bộ document về một page mới, không merge vào các page hiện có.
+- Text template chưa auto-layout/auto-fit; variable dài có thể overlap nếu vượt bounds cố định.
 
 ### Không đưa vào v0.2
 
@@ -84,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server hiện chạy port `4176`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server hiện chạy port `4178`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -97,3 +99,4 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 ## Log v0.3
 
 - 2026-12-30: implement multi-page schema/backward migration, page commands trong EditorCore, active-page filtering cho Fabric/SVG/export/layers/copy-paste, page controls trong status bar, asset manager cơ bản trong Document properties, template token substitution + `template.apply`. Targeted checks: lint/build pass; unit multi-page/template pass; MCP page/query test pass; e2e page+asset reuse pass sau khi sửa Zustand selector trả array mới gây infinite render.
+- 2026-12-30: deploy v0.3 production version 6 trên port `4178`, commit `e0c40df`. Full validation pass: lint/build/**23/23 tests**. CLI smoke render PNG pass; CLI multi-page render pixel-verified active page là đỏ `#FF0000`. Production UI recording pass cho add/switch/duplicate page, layer isolation, import asset, Assets Insert, template menu; console sạch. Bổ sung e2e persistence sau reload cho multi-page/assets và unit page.rename. Known product limitations: template apply replace whole document; text template chưa auto-fit nên variable quá dài có thể overlap.

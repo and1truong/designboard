@@ -143,6 +143,9 @@ describe('EditorCore', () => {
     expect(svgPageTwo).toContain('TWO');
     expect(svgPageTwo).not.toContain('ONE');
 
+    expect(core.execute({ type: 'page.rename', payload: { id: 'page_2', name: 'Renamed page' } }).ok).toBe(true);
+    expect(core.getDocument().pages.find((page) => page.id === 'page_2')?.name).toBe('Renamed page');
+
     expect(core.execute({ type: 'page.duplicate', payload: { id: 'page_2', newId: 'page_3' } }).ok).toBe(true);
     expect(core.find({ pageId: 'page_3' })).toHaveLength(1);
     expect(core.find({ pageId: 'page_3' })[0].id).not.toBe('page_two_text');
