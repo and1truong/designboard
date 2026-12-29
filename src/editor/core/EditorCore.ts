@@ -36,6 +36,7 @@ export interface InspectionElement {
   type: DesignElement['type'];
   name?: string;
   role?: string;
+  groupId?: string;
   bounds: [number, number, number, number];
   visible: boolean;
   locked: boolean;
@@ -252,11 +253,12 @@ export class EditorCore {
     return this.redoStack.length > 0;
   }
 
-  find(query: { id?: string; type?: string; role?: string; tag?: string; text?: string }): DesignElement[] {
+  find(query: { id?: string; type?: string; role?: string; groupId?: string; tag?: string; text?: string }): DesignElement[] {
     return this.document.elements.filter((element) => {
       if (query.id && element.id !== query.id) return false;
       if (query.type && element.type !== query.type) return false;
       if (query.role && element.role !== query.role) return false;
+      if (query.groupId && element.groupId !== query.groupId) return false;
       if (query.tag && !element.tags.includes(query.tag)) return false;
       if (query.text && (element.type !== 'text' || !element.content.toLowerCase().includes(query.text.toLowerCase()))) return false;
       return true;
@@ -277,6 +279,7 @@ export class EditorCore {
         type: element.type,
         name: element.name,
         role: element.role,
+        groupId: element.groupId,
         bounds: [element.x, element.y, element.width, element.height],
         visible: element.visible,
         locked: element.locked,
@@ -615,7 +618,7 @@ export class EditorCore {
         });
       }
       case 'query.find':
-        return this.find(payload as { id?: string; type?: string; role?: string; tag?: string; text?: string });
+        return this.find(payload as { id?: string; type?: string; role?: string; groupId?: string; tag?: string; text?: string });
       case 'query.get':
         return cloneElement(this.requireElement(String(payload.id)));
       case 'query.list':

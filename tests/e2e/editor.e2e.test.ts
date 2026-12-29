@@ -305,6 +305,23 @@ describe('Wriven Studio browser regression', () => {
     await page.getByLabel('Crop X').blur();
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'crop_image')?.cropX === 20);
 
+    const cropPixels = await page.evaluate(async () => {
+      const preview = await (window as any).wrivenStudio.preview(1080);
+      const image = new Image();
+      await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = preview; });
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1080;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const sample = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+      return { redSide: sample(420, 380), greenSide: sample(500, 380) };
+    });
+    expect(cropPixels.redSide[0]).toBeGreaterThan(200);
+    expect(cropPixels.redSide[1]).toBeLessThan(80);
+    expect(cropPixels.greenSide[1]).toBeGreaterThan(200);
+    expect(cropPixels.greenSide[0]).toBeLessThan(80);
+
     const rectId = await addShape(page, 'Rectangle', 850, 850);
     await page.locator('.check-field input').check();
     await page.waitForFunction((id) => Boolean((window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.shadow), rectId);

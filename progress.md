@@ -64,3 +64,4 @@ Mục tiêu theo roadmap: layers/grouping, snapping, crop, effects. Snapping đ�
 
 - 2026-12-29: tạo `progress.md`; bắt đầu phân tích schema/core/renderer cho grouping, crop và shadow.
 - 2026-12-29: implement xong phần đầu v0.2: schema thêm `groupId`, image crop fields, `shadow`; core có `element.group`/`element.ungroup`; GUI có Ctrl+G/Ctrl+Shift+G, nút Group/Ungroup, group badge, crop inputs, shadow controls; renderer Fabric + SVG/export áp dụng crop và shadow. Targeted checks: build/lint/unit pass; e2e grouping pass; e2e crop/shadow properties pass sau khi sửa clamp crop tự co vùng crop theo X/Y.
+- 2026-12-29: hoàn thiện v0.2: SDK version `0.2.0`, package version `0.2.0`, MCP `find_elements` hỗ trợ `groupId`, inspection trả `groupId`, ví dụ promo transaction có shadow + grouped CTA, README cập nhật. Full validation pass: lint, build, **20/20 tests** (unit + MCP + browser e2e). CLI smoke test render PNG 1080×1080 pass.

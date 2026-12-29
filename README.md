@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.1.
+Agent-native, browser-based 2D design editor v0.2.
 
 The product is built around a shared editor engine for two clients:
 
@@ -49,6 +49,10 @@ wrivenStudio.execute({
   payload: { id: 'headline', content: 'Giảm giá 70%' },
 })
 wrivenStudio.transaction('Create banner', commands, true) // dry run
+wrivenStudio.execute({
+  type: 'element.group',
+  payload: { ids: ['headline', 'cta'] },
+})
 wrivenStudio.validate()
 await wrivenStudio.preview(768)
 await wrivenStudio.exportPng(2)
@@ -60,7 +64,9 @@ Every GUI mutation goes through the same command-oriented document model, so age
 
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
 - Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
-- Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
+- Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
+- Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.
+- Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
 - Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates: blank canvas, promo poster, quote card, product showcase.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
@@ -117,7 +123,7 @@ Exposed tools:
 ## Document principles
 
 - serializable custom JSON schema, validated with Zod;
-- semantic metadata (`name`, `role`, `description`, `tags`) for agent inspection;
+- semantic metadata (`name`, `role`, `description`, `tags`, `groupId`) for agent inspection;
 - commands and transactions instead of renderer-specific mutations;
 - renderer adapter separation: Fabric.js for interaction, SVG/HTML through Chromium for headless rendering;
 - deterministic inspection and validation loops for agent feedback.

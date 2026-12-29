@@ -66,6 +66,7 @@
         "fill": "#6366F1",
         "stroke": "#6366F1",
         "radius": 36,
+        "shadow": { "color": "#000000", "blur": 18, "offsetX": 0, "offsetY": 8 },
         "role": "cta",
         "tags": ["button"]
       }
@@ -86,6 +87,13 @@
         "align": "center",
         "role": "cta",
         "tags": ["button"]
+      }
+    },
+    {
+      "type": "element.group",
+      "payload": {
+        "ids": ["cta_background", "cta_label"],
+        "groupId": "cta_group"
       }
     }
   ]

@@ -61,25 +61,29 @@ describe('Wriven design MCP server', () => {
         commands: [
           { type: 'document.background', payload: { color: '#111827' } },
           { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
+          { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', role: 'cta', shadow: { color: '#000000', blur: 12, offsetX: 0, offsetY: 6 } } },
+          { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
         ],
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(2);
+    expect(applied.results).toHaveLength(4);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
-    expect(inspected.elementCount).toBe(1);
-    expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline' });
+    expect(inspected.elementCount).toBe(2);
+    expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
 
     const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
     expect(found).toHaveLength(1);
+    const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
+    expect(foundGroup).toHaveLength(2);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);
     expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
     const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
     expect(redone.changed).toBe(true);
-    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(1);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(2);
 
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);

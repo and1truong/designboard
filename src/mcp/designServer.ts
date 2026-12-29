@@ -134,6 +134,7 @@ export function createDesignMcpServer(): McpServer {
         id: z.string().optional(),
         type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
         role: z.string().optional(),
+        groupId: z.string().optional(),
         tag: z.string().optional(),
         text: z.string().optional(),
       },
