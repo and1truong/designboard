@@ -9,9 +9,11 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "design": "tsx src/cli/design.ts",
+    "mcp": "tsx src/mcp/designServer.ts",
     "test": "vitest run"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@radix-ui/react-select": "^2.5.3",
     "@radix-ui/react-slider": "^1.7.3",
     "@radix-ui/react-tabs": "^1.2.8",

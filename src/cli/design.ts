@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from 'node:fs/promises';
-import { extname } from 'node:path';
-import { chromium } from 'playwright';
+import { readFile } from 'node:fs/promises';
 import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
-import { createEmptyDocument, parseDocument, serializeDocument, validateDocument } from '../editor/models/document';
-import { renderDocumentToHtml } from '../editor/renderer/SvgRenderer';
+import { createEmptyDocument } from '../editor/models/document';
+import { hydrateAssetPaths, loadDocument, renderDocumentFile, saveDocument } from '../editor/services/HeadlessDesignService';
 
 interface CliOptions {
   [key: string]: string | boolean | undefined;
@@ -51,63 +49,6 @@ Asset import commands accept asset.path in addition to asset.dataUrl.
 function numberOption(options: CliOptions, key: string, fallback: number): number {
   const value = Number(options[key]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function mimeTypeFor(path: string): string {
-  const extension = extname(path).toLowerCase();
-  if (extension === '.png') return 'image/png';
-  if (extension === '.webp') return 'image/webp';
-  if (extension === '.jpg' || extension === '.jpeg') return 'image/jpeg';
-  return 'application/octet-stream';
-}
-
-async function hydrateAssetPaths(commands: EditorCommand[]): Promise<EditorCommand[]> {
-  const hydrated: EditorCommand[] = [];
-  for (const command of commands) {
-    if (command.type !== 'asset.import') {
-      hydrated.push(command);
-      continue;
-    }
-    const payload = structuredClone(command.payload ?? {});
-    const asset = payload.asset as Record<string, unknown> | undefined;
-    if (asset?.path && typeof asset.path === 'string' && !asset.dataUrl) {
-      const bytes = await readFile(asset.path);
-      asset.mimeType = asset.mimeType ?? mimeTypeFor(asset.path);
-      asset.name = asset.name ?? asset.path.split('/').pop();
-      asset.dataUrl = `data:${asset.mimeType};base64,${bytes.toString('base64')}`;
-      delete asset.path;
-    }
-    hydrated.push({ ...command, payload });
-  }
-  return hydrated;
-}
-
-async function loadDocument(path: string) {
-  return parseDocument(await readFile(path, 'utf8'));
-}
-
-async function saveDocument(path: string, core: EditorCore): Promise<void> {
-  await writeFile(path, serializeDocument(validateDocument(core.getDocument())), 'utf8');
-}
-
-async function renderDocument(inputPath: string, outputPath: string, format: 'png' | 'jpeg', scale: number): Promise<void> {
-  const document = await loadDocument(inputPath);
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({
-    viewport: {
-      width: Math.ceil(document.width * scale),
-      height: Math.ceil(document.height * scale),
-    },
-    deviceScaleFactor: scale,
-  });
-  await page.setContent(renderDocumentToHtml(document), { waitUntil: 'load' });
-  await page.screenshot({
-    path: outputPath,
-    type: format,
-    quality: format === 'jpeg' ? 92 : undefined,
-    clip: { x: 0, y: 0, width: document.width, height: document.height },
-  });
-  await browser.close();
 }
 
 async function main(): Promise<void> {
@@ -181,7 +122,7 @@ async function main(): Promise<void> {
     const formatOption = String(options.format ?? (output.endsWith('.jpg') || output.endsWith('.jpeg') ? 'jpeg' : 'png'));
     if (formatOption !== 'png' && formatOption !== 'jpeg') throw new Error('--format must be png or jpeg');
     const scale = numberOption(options, 'scale', 1);
-    await renderDocument(input, output, formatOption, scale);
+    await renderDocumentFile(input, output, formatOption, scale);
     console.log(JSON.stringify({ ok: true, output, format: formatOption, scale }, null, 2));
     return;
   }

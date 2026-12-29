@@ -68,6 +68,41 @@ npm run design -- render poster.design.json --output poster.png
 
 `apply` supports batch transactions with rollback and one-step undo semantics in the core. `asset.import` accepts either `asset.dataUrl` or a local `asset.path` that the CLI embeds as a data URL.
 
+## MCP server
+
+Start the stdio MCP server:
+
+```bash
+npm run mcp
+```
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "wriven-design": {
+      "command": "npx",
+      "args": ["tsx", "src/mcp/designServer.ts"],
+      "cwd": "/path/to/wriven-studio"
+    }
+  }
+}
+```
+
+Exposed tools:
+
+- `create_document`
+- `get_document`
+- `apply_transaction`
+- `inspect_document`
+- `validate_design`
+- `render_preview`
+- `export_png`
+- `export_jpeg`
+
+`apply_transaction` is atomic: every command is validated, all mutations roll back on failure, successful batches create one undo step, and `dryRun` never writes to disk. Inspection and query commands are read-only and do not increment document revisions.
+
 ## Document principles
 
 - serializable custom JSON schema, validated with Zod;

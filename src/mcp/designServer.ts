@@ -1,0 +1,199 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
+import { createEmptyDocument, type DesignAsset, type DesignDocument } from '../editor/models/document';
+import {
+  hydrateAssetPaths,
+  loadDocument,
+  renderDocumentFile,
+  renderDocumentImage,
+  saveDocument,
+} from '../editor/services/HeadlessDesignService';
+
+const commandSchema = z.object({
+  type: z.string().min(1).describe('Editor command type, for example element.create or transform.move'),
+  payload: z.record(z.string(), z.unknown()).optional().describe('Command-specific payload'),
+});
+
+const checkSchema = z.enum([
+  'out-of-bounds',
+  'text-overflow',
+  'missing-assets',
+  'low-contrast',
+  'overlapping-elements',
+]);
+
+function jsonResult(value: unknown) {
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
+  };
+}
+
+async function coreFor(documentPath: string): Promise<EditorCore> {
+  return new EditorCore(await loadDocument(documentPath));
+}
+
+type DocumentWithoutAssetPayloads = Omit<DesignDocument, 'assets'> & {
+  assets: Array<Omit<DesignAsset, 'dataUrl'> & { byteLength: number }>;
+};
+
+function documentWithoutAssetPayloads(document: DesignDocument): DocumentWithoutAssetPayloads {
+  return {
+    ...document,
+    assets: document.assets.map((asset) => {
+      const { dataUrl, ...summary } = asset;
+      return { ...summary, byteLength: dataUrl.length };
+    }),
+  };
+}
+
+export function createDesignMcpServer(): McpServer {
+  const server = new McpServer({
+    name: 'wriven-design',
+    version: '0.1.0',
+  });
+
+  server.registerTool(
+    'create_document',
+    {
+      title: 'Create design document',
+      description: 'Create a semantic Wriven design JSON document on disk.',
+      inputSchema: {
+        outputPath: z.string().min(1).describe('Where to write the .design.json document'),
+        width: z.number().positive().max(4096).default(1080),
+        height: z.number().positive().max(4096).default(1080),
+        name: z.string().default('Untitled Design'),
+      },
+    },
+    async ({ outputPath, width, height, name }) => {
+      const core = new EditorCore(createEmptyDocument(width, height, name));
+      await saveDocument(outputPath, core);
+      return jsonResult({ ok: true, outputPath, width, height, name });
+    },
+  );
+
+  server.registerTool(
+    'get_document',
+    {
+      title: 'Get design document',
+      description: 'Read the full semantic document. Asset data URLs are omitted unless includeAssets is true.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        includeAssets: z.boolean().default(false),
+      },
+    },
+    async ({ documentPath, includeAssets }) => {
+      const document = await loadDocument(documentPath);
+      return jsonResult(includeAssets ? document : documentWithoutAssetPayloads(document));
+    },
+  );
+
+  server.registerTool(
+    'apply_transaction',
+    {
+      title: 'Apply atomic design transaction',
+      description: 'Validate and apply editor commands as one atomic transaction with rollback and one undo step.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        commands: z.array(commandSchema).min(1),
+        name: z.string().default('MCP design transaction'),
+        dryRun: z.boolean().default(false),
+        outputPath: z.string().optional().describe('Defaults to overwriting documentPath when dryRun is false'),
+      },
+    },
+    async ({ documentPath, commands, name, dryRun, outputPath }) => {
+      const core = await coreFor(documentPath);
+      const hydrated = await hydrateAssetPaths(commands as EditorCommand[]);
+      const result = core.transaction(name, hydrated, dryRun);
+      if (!dryRun && result.ok) await saveDocument(outputPath ?? documentPath, core);
+      return jsonResult({ ...result, outputPath: !dryRun && result.ok ? outputPath ?? documentPath : undefined });
+    },
+  );
+
+  server.registerTool(
+    'inspect_document',
+    {
+      title: 'Inspect design structure',
+      description: 'Return a compact semantic map of document bounds, roles, names, tags, visibility, and layer order.',
+      inputSchema: { documentPath: z.string().min(1) },
+    },
+    async ({ documentPath }) => jsonResult((await coreFor(documentPath)).inspect()),
+  );
+
+  server.registerTool(
+    'validate_design',
+    {
+      title: 'Validate design',
+      description: 'Run deterministic P0 design checks: bounds, text overflow, missing assets, contrast, and overlaps.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        checks: z.array(checkSchema).optional(),
+      },
+    },
+    async ({ documentPath, checks }) => jsonResult((await coreFor(documentPath)).validate(checks)),
+  );
+
+  server.registerTool(
+    'render_preview',
+    {
+      title: 'Render visual preview',
+      description: 'Render the design headlessly and return a PNG data URL for visual inspection by an agent.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        width: z.number().positive().max(1024).default(512),
+      },
+    },
+    async ({ documentPath, width }) => {
+      const document = await loadDocument(documentPath);
+      const scale = width / document.width;
+      const png = await renderDocumentImage(document, 'png', scale);
+      return jsonResult({
+        width,
+        height: Math.round(document.height * scale),
+        dataUrl: `data:image/png;base64,${png.toString('base64')}`,
+      });
+    },
+  );
+
+  server.registerTool(
+    'export_png',
+    {
+      title: 'Export PNG',
+      description: 'Render the design headlessly and write a PNG file at the requested scale.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        outputPath: z.string().min(1),
+        scale: z.number().positive().max(4).default(1),
+      },
+    },
+    async ({ documentPath, outputPath, scale }) => {
+      await renderDocumentFile(documentPath, outputPath, 'png', scale);
+      return jsonResult({ ok: true, outputPath, format: 'png', scale });
+    },
+  );
+
+  server.registerTool(
+    'export_jpeg',
+    {
+      title: 'Export JPEG',
+      description: 'Render the design headlessly and write a JPEG file at the requested scale.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        outputPath: z.string().min(1),
+        scale: z.number().positive().max(4).default(1),
+      },
+    },
+    async ({ documentPath, outputPath, scale }) => {
+      await renderDocumentFile(documentPath, outputPath, 'jpeg', scale);
+      return jsonResult({ ok: true, outputPath, format: 'jpeg', scale });
+    },
+  );
+
+  return server;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const server = createDesignMcpServer();
+  await server.connect(new StdioServerTransport());
+}

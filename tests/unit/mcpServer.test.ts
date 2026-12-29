@@ -1,0 +1,106 @@
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+let directory: string;
+let client: Client;
+let transport: StdioClientTransport;
+
+function payload(result: Awaited<ReturnType<Client['callTool']>>): any {
+  const first = result.content[0];
+  if (!first || first.type !== 'text') throw new Error('MCP tool did not return text JSON');
+  return JSON.parse(first.text);
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'wriven-mcp-'));
+  transport = new StdioClientTransport({
+    command: 'npx',
+    args: ['tsx', 'src/mcp/designServer.ts'],
+    cwd: process.cwd(),
+    stderr: 'pipe',
+  });
+  client = new Client({ name: 'wriven-test-client', version: '0.0.1' });
+  await client.connect(transport);
+});
+
+afterEach(async () => {
+  await client.close();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe('Wriven design MCP server', () => {
+  it('creates, edits, inspects, validates, previews, and exports a design', async () => {
+    const documentPath = join(directory, 'poster.design.json');
+    const pngPath = join(directory, 'poster.png');
+
+    const tools = await client.listTools();
+    expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
+      'create_document',
+      'apply_transaction',
+      'inspect_document',
+      'validate_design',
+      'render_preview',
+      'export_png',
+    ]));
+
+    const created = payload(await client.callTool({
+      name: 'create_document',
+      arguments: { outputPath: documentPath, width: 1080, height: 1080, name: 'MCP Poster' },
+    }));
+    expect(created.ok).toBe(true);
+
+    const applied = payload(await client.callTool({
+      name: 'apply_transaction',
+      arguments: {
+        documentPath,
+        name: 'Create launch poster',
+        commands: [
+          { type: 'document.background', payload: { color: '#111827' } },
+          { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
+        ],
+      },
+    }));
+    expect(applied.ok).toBe(true);
+    expect(applied.results).toHaveLength(2);
+
+    const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
+    expect(inspected.elementCount).toBe(1);
+    expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline' });
+
+    const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
+    expect(validated.valid).toBe(true);
+
+    const preview = payload(await client.callTool({ name: 'render_preview', arguments: { documentPath, width: 256 } }));
+    expect(preview.width).toBe(256);
+    expect(preview.dataUrl.startsWith('data:image/png;base64,')).toBe(true);
+
+    const exported = payload(await client.callTool({
+      name: 'export_png',
+      arguments: { documentPath, outputPath: pngPath, scale: 1 },
+    }));
+    expect(exported.ok).toBe(true);
+    expect((await stat(pngPath)).size).toBeGreaterThan(1000);
+    expect((await readFile(pngPath)).subarray(1, 4).toString()).toBe('PNG');
+  }, 30000);
+
+  it('dry-runs transactions without writing them to disk', async () => {
+    const documentPath = join(directory, 'dry-run.design.json');
+    await client.callTool({ name: 'create_document', arguments: { outputPath: documentPath } });
+    const before = await readFile(documentPath, 'utf8');
+
+    const result = payload(await client.callTool({
+      name: 'apply_transaction',
+      arguments: {
+        documentPath,
+        dryRun: true,
+        commands: [{ type: 'element.create', payload: { id: 'draft', type: 'rectangle' } }],
+      },
+    }));
+    expect(result.ok).toBe(true);
+    expect(await readFile(documentPath, 'utf8')).toBe(before);
+  }, 30000);
+});
