@@ -1,0 +1,241 @@
+import { z } from 'zod';
+
+export const DOCUMENT_SCHEMA_VERSION = 1;
+
+export type ElementRole =
+  | 'headline'
+  | 'subheadline'
+  | 'body'
+  | 'cta'
+  | 'logo'
+  | 'image'
+  | 'background'
+  | 'decoration'
+  | 'unknown';
+
+const hexColor = z.string().regex(/^#(?:[0-9a-fA-F]{3}){1,2}(?:[0-9a-fA-F]{2})?$/, 'Expected a hex color');
+
+const semanticFields = {
+  name: z.string().optional(),
+  role: z.string().optional(),
+  description: z.string().optional(),
+  tags: z.array(z.string()).default([]),
+};
+
+const baseElementSchema = z.object({
+  id: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().min(0),
+  height: z.number().min(0),
+  rotation: z.number().default(0),
+  opacity: z.number().min(0).max(1).default(1),
+  locked: z.boolean().default(false),
+  visible: z.boolean().default(true),
+  ...semanticFields,
+});
+
+export const textElementSchema = baseElementSchema.extend({
+  type: z.literal('text'),
+  content: z.string(),
+  fontFamily: z.string().default('Inter'),
+  fontSize: z.number().positive().default(48),
+  fontWeight: z.number().default(400),
+  color: hexColor.default('#111827'),
+  align: z.enum(['left', 'center', 'right']).default('left'),
+  lineHeight: z.number().positive().default(1.2),
+});
+
+export const imageElementSchema = baseElementSchema.extend({
+  type: z.literal('image'),
+  assetId: z.string().min(1),
+});
+
+export const shapeElementSchema = baseElementSchema.extend({
+  type: z.enum(['rectangle', 'ellipse', 'line']),
+  fill: hexColor.default('#6366F1'),
+  stroke: hexColor.default('#111827'),
+  strokeWidth: z.number().min(0).default(0),
+  radius: z.number().min(0).default(0),
+});
+
+export const designElementSchema = z.discriminatedUnion('type', [
+  textElementSchema,
+  imageElementSchema,
+  shapeElementSchema,
+]);
+
+export const assetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  mimeType: z.string(),
+  dataUrl: z.string().startsWith('data:'),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+});
+
+export const designDocumentSchema = z.object({
+  id: z.string().min(1),
+  version: z.literal(DOCUMENT_SCHEMA_VERSION),
+  revision: z.number().int().min(0),
+  name: z.string(),
+  width: z.number().positive().max(4096),
+  height: z.number().positive().max(4096),
+  background: hexColor,
+  assets: z.array(assetSchema).default([]),
+  elements: z.array(designElementSchema).default([]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type TextElement = z.infer<typeof textElementSchema>;
+export type ImageElement = z.infer<typeof imageElementSchema>;
+export type ShapeElement = z.infer<typeof shapeElementSchema>;
+export type DesignElement = z.infer<typeof designElementSchema>;
+export type DesignAsset = z.infer<typeof assetSchema>;
+export type DesignDocument = z.infer<typeof designDocumentSchema>;
+
+export type ElementPatch = Partial<Omit<TextElement, 'type' | 'id'>> &
+  Partial<Omit<ImageElement, 'type' | 'id'>> &
+  Partial<Omit<ShapeElement, 'type' | 'id'>>;
+
+export function createId(prefix = 'el'): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function createEmptyDocument(width = 1080, height = 1080, name = 'Untitled Design'): DesignDocument {
+  const now = new Date().toISOString();
+  return {
+    id: createId('design'),
+    version: DOCUMENT_SCHEMA_VERSION,
+    revision: 0,
+    name,
+    width,
+    height,
+    background: '#FFFFFF',
+    assets: [],
+    elements: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function createStarterDocument(): DesignDocument {
+  const doc = createEmptyDocument();
+  const background: ShapeElement = {
+    id: 'background_welcome',
+    type: 'rectangle',
+    x: 0,
+    y: 0,
+    width: 1080,
+    height: 1080,
+    rotation: 0,
+    opacity: 1,
+    locked: true,
+    visible: true,
+    fill: '#F8FAFC',
+    stroke: '#F8FAFC',
+    strokeWidth: 0,
+    radius: 0,
+    name: 'Canvas background',
+    role: 'background',
+    tags: ['starter'],
+  };
+  const headline: TextElement = {
+    id: 'headline_welcome',
+    type: 'text',
+    x: 140,
+    y: 360,
+    width: 800,
+    height: 120,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    visible: true,
+    content: 'WRIVEN STUDIO',
+    fontFamily: 'Inter',
+    fontSize: 84,
+    fontWeight: 800,
+    color: '#111827',
+    align: 'center',
+    lineHeight: 1.1,
+    name: 'Welcome headline',
+    role: 'headline',
+    description: 'Primary editable headline',
+    tags: ['starter', 'editable'],
+  };
+  const accent: ShapeElement = {
+    id: 'accent_welcome',
+    type: 'ellipse',
+    x: 470,
+    y: 250,
+    width: 140,
+    height: 140,
+    rotation: 0,
+    opacity: 0.88,
+    locked: false,
+    visible: true,
+    fill: '#6366F1',
+    stroke: '#4F46E5',
+    strokeWidth: 0,
+    radius: 0,
+    name: 'Accent circle',
+    role: 'decoration',
+    tags: ['starter'],
+  };
+  const cta: TextElement = {
+    id: 'cta_welcome',
+    type: 'text',
+    x: 390,
+    y: 535,
+    width: 300,
+    height: 56,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    visible: true,
+    content: 'DOUBLE-CLICK TO EDIT',
+    fontFamily: 'Inter',
+    fontSize: 24,
+    fontWeight: 700,
+    color: '#4F46E5',
+    align: 'center',
+    lineHeight: 1.2,
+    name: 'Instruction label',
+    role: 'cta',
+    tags: ['starter'],
+  };
+  doc.elements = [background, accent, headline, cta];
+  return validateDocument(doc);
+}
+
+export function cloneDocument(document: DesignDocument): DesignDocument {
+  return structuredClone(document);
+}
+
+export function validateDocument(input: unknown): DesignDocument {
+  const parsed = designDocumentSchema.parse(input);
+  const ids = new Set<string>();
+  for (const element of parsed.elements) {
+    if (ids.has(element.id)) throw new Error(`Duplicate element id: ${element.id}`);
+    ids.add(element.id);
+  }
+  const assetIds = new Set(parsed.assets.map((asset) => asset.id));
+  for (const element of parsed.elements) {
+    if (element.type === 'image' && !assetIds.has(element.assetId)) {
+      throw new Error(`Image element ${element.id} references missing asset ${element.assetId}`);
+    }
+  }
+  return parsed;
+}
+
+export function serializeDocument(document: DesignDocument): string {
+  return JSON.stringify(document, null, 2);
+}
+
+export function parseDocument(json: string): DesignDocument {
+  return validateDocument(JSON.parse(json));
+}

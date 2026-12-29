@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { EditorCore } from '../../src/editor/core/EditorCore';
+import { createEmptyDocument, parseDocument, serializeDocument } from '../../src/editor/models/document';
+
+describe('EditorCore', () => {
+  it('creates and inspects semantic elements', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080));
+    const result = core.execute({
+      type: 'element.create',
+      payload: {
+        id: 'headline',
+        type: 'text',
+        content: 'SUMMER SALE',
+        x: 100,
+        y: 100,
+        width: 600,
+        height: 100,
+        role: 'headline',
+        tags: ['promotion'],
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(core.find({ role: 'headline' })).toHaveLength(1);
+    expect(core.inspect().elements[0]).toMatchObject({ id: 'headline', role: 'headline' });
+  });
+
+  it('treats a transaction as one undo step and rolls back failures', () => {
+    const core = new EditorCore(createEmptyDocument());
+    const result = core.transaction('Create banner', [
+      { type: 'element.create', payload: { id: 'bg', type: 'rectangle', width: 1080, height: 1080, fill: '#111827' } },
+      { type: 'element.create', payload: { id: 'title', type: 'text', content: 'Hello', width: 300, height: 80 } },
+      { type: 'layout.center', payload: { id: 'title', axis: 'both' } },
+    ]);
+    expect(result.ok).toBe(true);
+    expect(core.inspect().elementCount).toBe(2);
+    expect(core.undo()).toBe(true);
+    expect(core.inspect().elementCount).toBe(0);
+    expect(core.redo()).toBe(true);
+    expect(core.inspect().elementCount).toBe(2);
+
+    const failed = core.transaction('Broken batch', [
+      { type: 'element.create', payload: { id: 'temporary', type: 'rectangle' } },
+      { type: 'element.update', payload: { id: 'missing', x: 10 } },
+    ]);
+    expect(failed.ok).toBe(false);
+    expect(core.find({ id: 'temporary' })).toHaveLength(0);
+  });
+
+  it('validates overflow, bounds, and document serialization', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300));
+    core.execute({
+      type: 'element.create',
+      payload: {
+        id: 'copy',
+        type: 'text',
+        content: 'This is a long piece of text that cannot fit in a very small box',
+        x: -10,
+        y: 10,
+        width: 80,
+        height: 20,
+        fontSize: 20,
+      },
+    });
+    const validation = core.validate(['out-of-bounds', 'text-overflow']);
+    expect(validation.valid).toBe(false);
+    expect(validation.issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(['OUT_OF_BOUNDS', 'TEXT_OVERFLOW']));
+
+    const roundTrip = parseDocument(serializeDocument(core.getDocument()));
+    expect(roundTrip.elements[0].id).toBe('copy');
+  });
+});

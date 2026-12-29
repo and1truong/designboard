@@ -1,0 +1,45 @@
+import type { EditorCommand } from './core/EditorCore';
+import { getEditorCore, useEditorStore } from '../stores/editorStore';
+
+export interface WrivenStudioSdk {
+  version: string;
+  execute: (command: EditorCommand) => unknown;
+  transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => unknown;
+  inspect: () => unknown;
+  validate: (checks?: string[]) => unknown;
+  find: (query: { id?: string; type?: string; role?: string; tag?: string; text?: string }) => unknown;
+  getDocument: () => unknown;
+  undo: () => boolean;
+  redo: () => boolean;
+  preview: (width?: number) => Promise<string>;
+  exportPng: (multiplier?: number) => Promise<string>;
+}
+
+export function createStudioSdk(): WrivenStudioSdk {
+  return {
+    version: '0.1.0',
+    execute: (command) => useEditorStore.getState().execute(command),
+    transaction: (name, commands, dryRun = false) => useEditorStore.getState().transaction(name, commands, dryRun),
+    inspect: () => useEditorStore.getState().inspect(),
+    validate: (checks) => getEditorCore().validate(checks),
+    find: (query) => getEditorCore().find(query),
+    getDocument: () => useEditorStore.getState().document,
+    undo: () => getEditorCore().undo(),
+    redo: () => getEditorCore().redo(),
+    preview: (width = 768) => useEditorStore.getState().renderPreview(width),
+    exportPng: (multiplier = 1) => {
+      const state = useEditorStore.getState();
+      return import('./services/ExportService').then(({ exportService }) => exportService.render(state.document, 'png', multiplier));
+    },
+  };
+}
+
+declare global {
+  interface Window {
+    wrivenStudio?: WrivenStudioSdk;
+  }
+}
+
+export function installStudioSdk(): void {
+  window.wrivenStudio = createStudioSdk();
+}

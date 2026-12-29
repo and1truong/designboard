@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react';
+import { Maximize, Minus, Plus, ShieldCheck, X } from 'lucide-react';
+import { FabricRenderer } from '../editor/renderer/FabricRenderer';
+import { installStudioSdk } from '../editor/sdk';
+import { useEditorStore } from '../stores/editorStore';
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
+}
+
+export function Viewport() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const rendererRef = useRef<FabricRenderer | undefined>(undefined);
+  const document = useEditorStore((state) => state.document);
+  const zoom = useEditorStore((state) => state.zoom);
+  const selectedIds = useEditorStore((state) => state.selectedIds);
+  const validateDesign = useEditorStore((state) => state.validateDesign);
+  const renderPreview = useEditorStore((state) => state.renderPreview);
+  const [validation, setValidation] = useState<ReturnType<typeof validateDesign> | undefined>();
+  const [preview, setPreview] = useState<string | undefined>();
+
+  useEffect(() => {
+    installStudioSdk();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const host = hostRef.current;
+    if (!canvas || !host) return;
+
+    const renderer = new FabricRenderer(canvas, {
+      onSelectionChange: (ids) => useEditorStore.getState().setSelectedIds(ids),
+      onObjectCommit: (id, patch) => useEditorStore.getState().commitObject(id, patch),
+      onSceneClick: (point, targetId) => {
+        const state = useEditorStore.getState();
+        if (state.activeTool !== 'select' && !targetId) state.insertAt(point);
+      },
+      onZoomChange: (nextZoom) => useEditorStore.getState().setZoom(nextZoom),
+    });
+    rendererRef.current = renderer;
+    useEditorStore.getState().registerRenderer(renderer);
+
+    let didInitialFit = false;
+    const resizeObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      renderer.resize(Math.max(320, rect.width), Math.max(240, rect.height));
+      if (!didInitialFit && rect.width > 500) {
+        didInitialFit = true;
+        const current = useEditorStore.getState().document;
+        requestAnimationFrame(() => renderer.fit(current.width, current.height));
+      }
+    });
+    resizeObserver.observe(host);
+
+    return () => {
+      resizeObserver.disconnect();
+      useEditorStore.getState().registerRenderer(undefined);
+      renderer.dispose();
+      rendererRef.current = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
+      const state = useEditorStore.getState();
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) state.redo();
+        else state.undo();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === 'y') {
+        event.preventDefault();
+        state.redo();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === 's') {
+        event.preventDefault();
+        void state.saveLocal();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === 'c') {
+        event.preventDefault();
+        state.copySelected();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === 'v') {
+        event.preventDefault();
+        state.pasteClipboard();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === 'd') {
+        event.preventDefault();
+        state.duplicateSelected();
+        return;
+      }
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        state.deleteSelected();
+        return;
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (key === 'v') state.setActiveTool('select');
+        if (key === 't') state.setActiveTool('text');
+        if (key === 'r') state.setActiveTool('rectangle');
+        if (key === 'o') state.setActiveTool('ellipse');
+        if (key === 'l') state.setActiveTool('line');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const zoomBy = (factor: number) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    renderer.setZoom(renderer.getZoom() * factor);
+  };
+
+  const runValidation = () => {
+    const result = validateDesign();
+    setValidation(result);
+    if (!result.issues.length) {
+      void renderPreview(420).then(setPreview).catch(() => setPreview(undefined));
+    }
+  };
+
+  return (
+    <main className="viewport-shell">
+      <div ref={hostRef} className="canvas-host">
+        <canvas ref={canvasRef} />
+      </div>
+
+      <div className="statusbar">
+        <span>{document.width} × {document.height}px</span>
+        <span>Page 1</span>
+        <span>{document.elements.length} objects</span>
+        <span>{selectedIds.length ? `${selectedIds.length} selected` : 'No selection'}</span>
+        <button className="status-button" onClick={runValidation} title="Validate document"><ShieldCheck size={14} /> Validate</button>
+        <div className="status-spacer" />
+        <button className="icon-button small" onClick={() => zoomBy(1 / 1.2)} title="Zoom out"><Minus size={15} /></button>
+        <button className="zoom-value" onClick={() => rendererRef.current?.setZoom(1)}>{Math.round(zoom * 100)}%</button>
+        <button className="icon-button small" onClick={() => zoomBy(1.2)} title="Zoom in"><Plus size={15} /></button>
+        <button className="icon-button small" onClick={() => rendererRef.current?.fit(document.width, document.height)} title="Fit to screen"><Maximize size={15} /></button>
+      </div>
+
+      {validation && (
+        <div className="validation-popover">
+          <div className="popover-title">
+            <strong>{validation.valid ? 'Document hợp lệ' : 'Document có vấn đề'}</strong>
+            <button className="tiny-icon" onClick={() => { setValidation(undefined); setPreview(undefined); }}><X size={14} /></button>
+          </div>
+          {validation.issues.length === 0 && <p>Không phát hiện lỗi P0. Preview visual inspection có sẵn cho Agent.</p>}
+          {validation.issues.length > 0 && (
+            <ul>
+              {validation.issues.slice(0, 8).map((issue, index) => (
+                <li key={`${issue.code}-${issue.elementId ?? index}`} className={issue.severity}>
+                  <code>{issue.code}</code> {issue.message}
+                </li>
+              ))}
+            </ul>
+          )}
+          {preview && <img src={preview} alt="Validation preview" />}
+        </div>
+      )}
+    </main>
+  );
+}

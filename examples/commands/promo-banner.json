@@ -1,0 +1,92 @@
+{
+  "transaction": true,
+  "name": "Create promotional banner",
+  "commands": [
+    {
+      "type": "element.create",
+      "payload": {
+        "id": "background",
+        "type": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 1080,
+        "height": 1080,
+        "fill": "#101828",
+        "stroke": "#101828",
+        "role": "background",
+        "tags": ["promotion"]
+      }
+    },
+    {
+      "type": "element.create",
+      "payload": {
+        "id": "eyebrow",
+        "type": "text",
+        "content": "LIMITED TIME",
+        "x": 390,
+        "y": 315,
+        "width": 300,
+        "height": 40,
+        "fontSize": 24,
+        "fontWeight": 700,
+        "color": "#A5B4FC",
+        "align": "center",
+        "role": "subheadline",
+        "tags": ["promotion"]
+      }
+    },
+    {
+      "type": "element.create",
+      "payload": {
+        "id": "headline",
+        "type": "text",
+        "content": "SUMMER SALE",
+        "x": 100,
+        "y": 405,
+        "width": 880,
+        "height": 125,
+        "fontSize": 88,
+        "fontWeight": 800,
+        "color": "#FFFFFF",
+        "align": "center",
+        "role": "headline",
+        "description": "Primary promotional message",
+        "tags": ["promotion", "discount"]
+      }
+    },
+    {
+      "type": "element.create",
+      "payload": {
+        "id": "cta_background",
+        "type": "rectangle",
+        "x": 420,
+        "y": 590,
+        "width": 240,
+        "height": 72,
+        "fill": "#6366F1",
+        "stroke": "#6366F1",
+        "radius": 36,
+        "role": "cta",
+        "tags": ["button"]
+      }
+    },
+    {
+      "type": "element.create",
+      "payload": {
+        "id": "cta_label",
+        "type": "text",
+        "content": "SHOP NOW",
+        "x": 420,
+        "y": 609,
+        "width": 240,
+        "height": 36,
+        "fontSize": 24,
+        "fontWeight": 800,
+        "color": "#FFFFFF",
+        "align": "center",
+        "role": "cta",
+        "tags": ["button"]
+      }
+    }
+  ]
+}

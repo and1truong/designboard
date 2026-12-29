@@ -1,0 +1,363 @@
+import { create } from 'zustand';
+import { EditorCore, type CommandResult, type EditorCommand, type TransactionResult } from '../editor/core/EditorCore';
+import {
+  cloneDocument,
+  createId,
+  createStarterDocument,
+  parseDocument,
+  serializeDocument,
+  type DesignAsset,
+  type DesignDocument,
+  type DesignElement,
+} from '../editor/models/document';
+import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
+import { exportService, type ExportFormat } from '../editor/services/ExportService';
+import { storageService } from '../editor/services/StorageService';
+
+export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line';
+
+type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
+
+interface EditorState {
+  document: DesignDocument;
+  selectedIds: string[];
+  activeTool: EditorTool;
+  zoom: number;
+  hydrated: boolean;
+  saveState: SaveState;
+  clipboard: DesignElement[];
+  canUndo: boolean;
+  canRedo: boolean;
+  initialize: () => Promise<void>;
+  registerRenderer: (renderer: FabricRenderer | undefined) => void;
+  execute: (command: EditorCommand) => CommandResult;
+  transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => TransactionResult;
+  undo: () => void;
+  redo: () => void;
+  setActiveTool: (tool: EditorTool) => void;
+  setSelectedIds: (ids: string[]) => void;
+  selectElements: (ids: string[]) => void;
+  setZoom: (zoom: number) => void;
+  insertAt: (point: { x: number; y: number }) => void;
+  commitObject: (id: string, patch: Record<string, unknown>) => void;
+  updateElement: (id: string, patch: Record<string, unknown>) => void;
+  updateSelected: (patch: Record<string, unknown>) => void;
+  deleteSelected: () => void;
+  duplicateSelected: () => void;
+  copySelected: () => void;
+  pasteClipboard: () => void;
+  reorderSelected: (direction: 'forward' | 'backward') => void;
+  centerSelected: (axis: 'horizontal' | 'vertical' | 'both') => void;
+  importImage: (file: File) => Promise<void>;
+  newDocument: (width?: number, height?: number) => void;
+  openDocumentJson: (json: string) => boolean;
+  downloadDocument: () => void;
+  saveLocal: () => Promise<void>;
+  exportDesign: (format: ExportFormat, multiplier?: number) => Promise<void>;
+  renderPreview: (width?: number) => Promise<string>;
+  validateDesign: () => ReturnType<EditorCore['validate']>;
+  inspect: () => ReturnType<EditorCore['inspect']>;
+}
+
+const core = new EditorCore(createStarterDocument());
+let renderer: FabricRenderer | undefined;
+let autosaveTimer: number | undefined;
+let initializationStarted = false;
+
+function revisionFlags() {
+  return { canUndo: core.canUndo(), canRedo: core.canRedo() };
+}
+
+function scheduleAutosave(document: DesignDocument) {
+  useEditorStore.setState({ saveState: 'dirty' });
+  if (autosaveTimer !== undefined) window.clearTimeout(autosaveTimer);
+  autosaveTimer = window.setTimeout(() => {
+    useEditorStore.setState({ saveState: 'saving' });
+    storageService.save(document)
+      .then(() => useEditorStore.setState({ saveState: 'saved' }))
+      .catch(() => useEditorStore.setState({ saveState: 'error' }));
+  }, 1000);
+}
+
+function download(filename: string, text: string, type = 'application/json') {
+  const blob = new Blob([text], { type });
+  const url = URL.createObjectURL(blob);
+  const anchor = window.document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function imageDimensions(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error('Could not decode image'));
+    image.src = dataUrl;
+  });
+}
+
+export const useEditorStore = create<EditorState>((set, get) => ({
+  document: core.getDocument(),
+  selectedIds: [],
+  activeTool: 'select',
+  zoom: 0.65,
+  hydrated: false,
+  saveState: 'saved',
+  clipboard: [],
+  ...revisionFlags(),
+
+  initialize: async () => {
+    if (initializationStarted) return;
+    initializationStarted = true;
+    try {
+      const designs = await storageService.list();
+      if (designs[0]) {
+        const stored = await storageService.load(designs[0].id);
+        if (stored) core.replaceDocument(stored, 'storage.restore');
+      }
+    } catch (error) {
+      console.warn('Could not restore local design', error);
+    } finally {
+      set({ hydrated: true, document: core.getDocument(), ...revisionFlags() });
+    }
+  },
+
+  registerRenderer: (nextRenderer) => {
+    renderer = nextRenderer;
+    if (renderer) {
+      void renderer.sync(get().document, get().selectedIds);
+      renderer.fit(get().document.width, get().document.height);
+    }
+  },
+
+  execute: (command) => core.execute(command),
+  transaction: (name, commands, dryRun = false) => core.transaction(name, commands, dryRun),
+
+  undo: () => {
+    core.undo();
+    set(revisionFlags());
+  },
+  redo: () => {
+    core.redo();
+    set(revisionFlags());
+  },
+  setActiveTool: (tool) => set({ activeTool: tool }),
+  setSelectedIds: (ids) => set({ selectedIds: ids }),
+  selectElements: (ids) => {
+    set({ selectedIds: ids });
+    void renderer?.sync(get().document, ids);
+  },
+  setZoom: (zoom) => set({ zoom }),
+
+  insertAt: (point) => {
+    const tool = get().activeTool;
+    if (tool === 'select') return;
+    const defaults: Record<Exclude<EditorTool, 'select'>, Record<string, unknown>> = {
+      text: { width: 360, height: 72, content: 'Double-click to edit', fontSize: 42, fontWeight: 600, role: 'body' },
+      rectangle: { width: 260, height: 180, fill: '#6366F1', stroke: '#4F46E5', strokeWidth: 0, radius: 12, role: 'decoration' },
+      ellipse: { width: 220, height: 220, fill: '#F59E0B', stroke: '#D97706', strokeWidth: 0, role: 'decoration' },
+      line: { width: 260, height: 1, fill: '#111827', stroke: '#111827', strokeWidth: 5, role: 'decoration' },
+    };
+    const size = defaults[tool];
+    const width = Number(size.width);
+    const height = Number(size.height);
+    const id = createId(tool);
+    const result = core.execute({
+      type: 'element.create',
+      payload: {
+        ...size,
+        id,
+        type: tool,
+        x: Math.round(point.x - width / 2),
+        y: Math.round(point.y - height / 2),
+      },
+    });
+    if (result.ok) {
+      set({ selectedIds: [id], activeTool: 'select' });
+    }
+  },
+
+  commitObject: (id, patch) => {
+    const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
+    if (!result.ok) console.warn(result.error);
+  },
+
+  updateElement: (id, patch) => {
+    const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
+    if (!result.ok) console.warn(result.error);
+  },
+
+  updateSelected: (patch) => {
+    const ids = get().selectedIds;
+    if (!ids.length) return;
+    core.transaction('Update selected elements', ids.map((id) => ({
+      type: 'element.update',
+      payload: { id, ...patch },
+    })));
+  },
+
+  deleteSelected: () => {
+    const ids = get().selectedIds;
+    if (!ids.length) return;
+    core.transaction('Delete selection', ids.map((id) => ({ type: 'element.delete', payload: { id } })));
+    set({ selectedIds: [] });
+  },
+
+  duplicateSelected: () => {
+    const ids = get().selectedIds;
+    if (!ids.length) return;
+    const result = core.transaction('Duplicate selection', ids.map((id) => ({ type: 'element.duplicate', payload: { id } })));
+    const created = result.results
+      .map((item) => (item.data as DesignElement | undefined)?.id)
+      .filter((id): id is string => Boolean(id));
+    if (created.length) set({ selectedIds: created });
+  },
+
+  copySelected: () => {
+    const selected = new Set(get().selectedIds);
+    const clipboard = get().document.elements.filter((element) => selected.has(element.id)).map((element) => structuredClone(element));
+    set({ clipboard });
+  },
+
+  pasteClipboard: () => {
+    const clipboard = get().clipboard;
+    if (!clipboard.length) return;
+    const idMap = new Map<string, string>();
+    const commands = clipboard.map((element) => {
+      const next = structuredClone(element);
+      const nextId = createId(element.type);
+      idMap.set(element.id, nextId);
+      next.id = nextId;
+      next.x += 28;
+      next.y += 28;
+      next.locked = false;
+      return { type: 'element.create', payload: next as unknown as Record<string, unknown> };
+    });
+    core.transaction('Paste selection', commands);
+    set({ selectedIds: [...idMap.values()] });
+  },
+
+  reorderSelected: (direction) => {
+    const ids = get().selectedIds;
+    if (!ids.length) return;
+    core.transaction('Reorder selection', ids.map((id) => ({
+      type: direction === 'forward' ? 'layer.forward' : 'layer.backward',
+      payload: { id },
+    })));
+  },
+
+  centerSelected: (axis) => {
+    const ids = get().selectedIds;
+    if (!ids.length) return;
+    core.transaction('Center selection', ids.map((id) => ({ type: 'layout.center', payload: { id, axis } })));
+  },
+
+  importImage: async (file) => {
+    const dataUrl = await readFileAsDataUrl(file);
+    const dimensions = await imageDimensions(dataUrl);
+    const doc = get().document;
+    const maxWidth = doc.width * 0.72;
+    const scale = Math.min(1, maxWidth / dimensions.width);
+    const width = Math.round(dimensions.width * scale);
+    const height = Math.round(dimensions.height * scale);
+    const asset: DesignAsset = {
+      id: createId('asset'),
+      name: file.name,
+      mimeType: file.type,
+      dataUrl,
+      width: dimensions.width,
+      height: dimensions.height,
+    };
+    const elementId = createId('image');
+    const result = core.transaction('Import image', [
+      { type: 'asset.import', payload: { asset } },
+      {
+        type: 'element.create',
+        payload: {
+          id: elementId,
+          type: 'image',
+          assetId: asset.id,
+          x: Math.round((doc.width - width) / 2),
+          y: Math.round((doc.height - height) / 2),
+          width,
+          height,
+          name: file.name,
+          role: 'image',
+        },
+      },
+    ]);
+    if (result.ok) set({ selectedIds: [elementId], activeTool: 'select' });
+  },
+
+  newDocument: (width = 1080, height = 1080) => {
+    core.execute({ type: 'document.create', payload: { width, height, name: 'Untitled Design' } });
+    set({ selectedIds: [], activeTool: 'select' });
+    renderer?.fit(width, height);
+  },
+
+  openDocumentJson: (json) => {
+    try {
+      const document = parseDocument(json);
+      core.replaceDocument(document, 'document.open');
+      set({ selectedIds: [], activeTool: 'select' });
+      renderer?.fit(document.width, document.height);
+      return true;
+    } catch (error) {
+      console.error(error);
+      return false;
+    }
+  },
+
+  downloadDocument: () => {
+    const document = get().document;
+    download(`${document.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase() || 'wriven-design'}.design.json`, serializeDocument(document));
+  },
+
+  saveLocal: async () => {
+    set({ saveState: 'saving' });
+    try {
+      await storageService.save(get().document);
+      set({ saveState: 'saved' });
+    } catch {
+      set({ saveState: 'error' });
+    }
+  },
+
+  exportDesign: async (format, multiplier = 1) => {
+    await exportService.exportFile(get().document, format, multiplier);
+  },
+
+  renderPreview: async (width = 768) => {
+    const document = get().document;
+    return exportService.render(document, 'png', width / document.width);
+  },
+
+  validateDesign: () => core.validate(),
+  inspect: () => core.inspect(),
+}));
+
+core.subscribe((document) => {
+  const state = useEditorStore.getState();
+  useEditorStore.setState({ document, ...revisionFlags() });
+  void renderer?.sync(document, state.selectedIds);
+  scheduleAutosave(document);
+});
+
+export function getEditorCore(): EditorCore {
+  return core;
+}
+
+export function getSerializableDocument(): string {
+  return serializeDocument(cloneDocument(useEditorStore.getState().document));
+}

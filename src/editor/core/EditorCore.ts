@@ -1,0 +1,535 @@
+import {
+  cloneDocument,
+  createEmptyDocument,
+  createId,
+  validateDocument,
+  type DesignAsset,
+  type DesignDocument,
+  type DesignElement,
+  type ElementPatch,
+} from '../models/document';
+
+export type CommandPayload = Record<string, unknown>;
+
+export interface EditorCommand {
+  type: string;
+  payload?: CommandPayload;
+}
+
+export interface CommandResult<T = unknown> {
+  ok: boolean;
+  command?: string;
+  data?: T;
+  error?: string;
+}
+
+export interface TransactionResult {
+  ok: boolean;
+  name: string;
+  revision: number;
+  results: CommandResult[];
+  error?: string;
+}
+
+export interface InspectionElement {
+  id: string;
+  type: DesignElement['type'];
+  name?: string;
+  role?: string;
+  bounds: [number, number, number, number];
+  visible: boolean;
+  locked: boolean;
+  tags: string[];
+}
+
+export interface ValidationIssue {
+  code: 'OUT_OF_BOUNDS' | 'TEXT_OVERFLOW' | 'MISSING_ASSET' | 'LOW_CONTRAST' | 'OVERLAPPING_ELEMENTS';
+  elementId?: string;
+  otherElementId?: string;
+  severity: 'error' | 'warning';
+  message: string;
+  overflowPx?: number;
+}
+
+type Listener = (document: DesignDocument) => void;
+
+type Snapshot = {
+  document: DesignDocument;
+  label: string;
+};
+
+const HISTORY_LIMIT = 50;
+
+function cloneElement(element: DesignElement): DesignElement {
+  return structuredClone(element);
+}
+
+function patchElement(element: DesignElement, patch: ElementPatch): DesignElement {
+  const next = { ...structuredClone(element), ...structuredClone(patch) } as DesignElement;
+  next.width = Math.max(0, Number(next.width) || 0);
+  next.height = Math.max(0, Number(next.height) || 0);
+  next.rotation = Number(next.rotation) || 0;
+  next.opacity = Math.min(1, Math.max(0, Number(next.opacity ?? 1)));
+  return next;
+}
+
+function luminance(hex: string): number {
+  const normalized = hex.replace('#', '').slice(0, 6);
+  const value = normalized.length === 3
+    ? normalized.split('').map((c) => c + c).join('')
+    : normalized.padEnd(6, '0');
+  const channels = [0, 2, 4].map((index) => parseInt(value.slice(index, index + 2), 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function boundsOverlap(a: DesignElement, b: DesignElement): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+export class EditorCore {
+  private document: DesignDocument;
+  private undoStack: Snapshot[] = [];
+  private redoStack: Snapshot[] = [];
+  private listeners = new Set<Listener>();
+
+  constructor(document?: DesignDocument) {
+    this.document = validateDocument(document ?? createEmptyDocument());
+  }
+
+  getDocument(): DesignDocument {
+    return cloneDocument(this.document);
+  }
+
+  get revision(): number {
+    return this.document.revision;
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  replaceDocument(document: DesignDocument, label = 'document.open'): void {
+    this.pushHistory(label);
+    this.document = validateDocument(document);
+    this.bumpRevision();
+    this.redoStack = [];
+    this.emit();
+  }
+
+  execute<T = unknown>(command: EditorCommand): CommandResult<T> {
+    try {
+      this.pushHistory(command.type);
+      const data = this.applyCommand(command) as T;
+      this.bumpRevision();
+      this.redoStack = [];
+      this.emit();
+      return { ok: true, command: command.type, data };
+    } catch (error) {
+      this.undoStack.pop();
+      return {
+        ok: false,
+        command: command.type,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  transaction(name: string, commands: EditorCommand[], dryRun = false): TransactionResult {
+    if (dryRun) {
+      const sandbox = new EditorCore(cloneDocument(this.document));
+      const dryResults = commands.map((command) => sandbox.execute(command));
+      const failed = dryResults.find((result) => !result.ok);
+      return {
+        ok: !failed,
+        name,
+        revision: this.revision,
+        results: dryResults,
+        error: failed?.error,
+      };
+    }
+
+    const before = cloneDocument(this.document);
+    const beforeUndoLength = this.undoStack.length;
+    const results: CommandResult[] = [];
+    try {
+      for (const command of commands) {
+        const result = this.execute(command);
+        results.push(result);
+        if (!result.ok) throw new Error(result.error ?? `Command failed: ${command.type}`);
+      }
+      const snapshots = this.undoStack.splice(beforeUndoLength, commands.length);
+      this.undoStack.push({ document: before, label: name });
+      void snapshots;
+      this.emit();
+      return { ok: true, name, revision: this.revision, results };
+    } catch (error) {
+      this.document = before;
+      this.undoStack.length = beforeUndoLength;
+      this.emit();
+      return {
+        ok: false,
+        name,
+        revision: this.revision,
+        results,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  undo(): boolean {
+    const snapshot = this.undoStack.pop();
+    if (!snapshot) return false;
+    this.redoStack.push({ document: cloneDocument(this.document), label: snapshot.label });
+    this.document = cloneDocument(snapshot.document);
+    this.bumpRevision();
+    this.emit();
+    return true;
+  }
+
+  redo(): boolean {
+    const snapshot = this.redoStack.pop();
+    if (!snapshot) return false;
+    this.undoStack.push({ document: cloneDocument(this.document), label: snapshot.label });
+    this.document = cloneDocument(snapshot.document);
+    this.bumpRevision();
+    this.emit();
+    return true;
+  }
+
+  canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
+  find(query: { id?: string; type?: string; role?: string; tag?: string; text?: string }): DesignElement[] {
+    return this.document.elements.filter((element) => {
+      if (query.id && element.id !== query.id) return false;
+      if (query.type && element.type !== query.type) return false;
+      if (query.role && element.role !== query.role) return false;
+      if (query.tag && !element.tags.includes(query.tag)) return false;
+      if (query.text && (element.type !== 'text' || !element.content.toLowerCase().includes(query.text.toLowerCase()))) return false;
+      return true;
+    }).map(cloneElement);
+  }
+
+  inspect() {
+    return {
+      id: this.document.id,
+      name: this.document.name,
+      width: this.document.width,
+      height: this.document.height,
+      revision: this.document.revision,
+      elementCount: this.document.elements.length,
+      assetCount: this.document.assets.length,
+      elements: this.document.elements.map((element): InspectionElement => ({
+        id: element.id,
+        type: element.type,
+        name: element.name,
+        role: element.role,
+        bounds: [element.x, element.y, element.width, element.height],
+        visible: element.visible,
+        locked: element.locked,
+        tags: [...element.tags],
+      })),
+    };
+  }
+
+  validate(checks: string[] = ['out-of-bounds', 'text-overflow', 'missing-assets', 'low-contrast', 'overlapping-elements']) {
+    const issues: ValidationIssue[] = [];
+    const check = (name: string) => checks.includes(name);
+
+    if (check('out-of-bounds')) {
+      for (const element of this.document.elements) {
+        if (!element.visible) continue;
+        const outside = element.x < 0 || element.y < 0 || element.x + element.width > this.document.width || element.y + element.height > this.document.height;
+        if (outside) {
+          issues.push({
+            code: 'OUT_OF_BOUNDS',
+            elementId: element.id,
+            severity: 'warning',
+            message: `${element.name ?? element.id} extends beyond the artboard`,
+          });
+        }
+      }
+    }
+
+    if (check('text-overflow')) {
+      for (const element of this.document.elements) {
+        if (element.type !== 'text' || !element.visible) continue;
+        const averageGlyphWidth = element.fontSize * 0.56;
+        const charsPerLine = Math.max(1, Math.floor(element.width / averageGlyphWidth));
+        const lines = Math.ceil(element.content.length / charsPerLine);
+        const requiredHeight = lines * element.fontSize * element.lineHeight;
+        if (requiredHeight > element.height + 1) {
+          issues.push({
+            code: 'TEXT_OVERFLOW',
+            elementId: element.id,
+            severity: 'error',
+            overflowPx: Math.ceil(requiredHeight - element.height),
+            message: `${element.name ?? element.id} may overflow vertically by ${Math.ceil(requiredHeight - element.height)}px`,
+          });
+        }
+      }
+    }
+
+    if (check('missing-assets')) {
+      const assets = new Set(this.document.assets.map((asset) => asset.id));
+      for (const element of this.document.elements) {
+        if (element.type === 'image' && !assets.has(element.assetId)) {
+          issues.push({
+            code: 'MISSING_ASSET',
+            elementId: element.id,
+            severity: 'error',
+            message: `${element.id} references missing asset ${element.assetId}`,
+          });
+        }
+      }
+    }
+
+    if (check('low-contrast')) {
+      const backgroundElement = this.document.elements.find((element) =>
+        element.role === 'background'
+        && element.visible
+        && element.type !== 'text'
+        && element.type !== 'image'
+        && element.x <= 0
+        && element.y <= 0
+        && element.x + element.width >= this.document.width
+        && element.y + element.height >= this.document.height,
+      );
+      const effectiveBackground = backgroundElement?.fill ?? this.document.background;
+      const backgroundLuminance = luminance(effectiveBackground);
+      for (const element of this.document.elements) {
+        if (element.type !== 'text' || !element.visible) continue;
+        const textLuminance = luminance(element.color);
+        const contrast = (Math.max(textLuminance, backgroundLuminance) + 0.05) / (Math.min(textLuminance, backgroundLuminance) + 0.05);
+        if (contrast < 3) {
+          issues.push({
+            code: 'LOW_CONTRAST',
+            elementId: element.id,
+            severity: 'warning',
+            message: `${element.name ?? element.id} contrast is ${contrast.toFixed(2)}:1 against the artboard background`,
+          });
+        }
+      }
+    }
+
+    if (check('overlapping-elements')) {
+      const visible = this.document.elements.filter((element) => element.visible && element.role !== 'background');
+      for (let index = 0; index < visible.length; index += 1) {
+        for (let otherIndex = index + 1; otherIndex < visible.length; otherIndex += 1) {
+          const first = visible[index];
+          const second = visible[otherIndex];
+          if (first.type !== 'text' && second.type !== 'text') continue;
+          if (boundsOverlap(first, second)) {
+            issues.push({
+              code: 'OVERLAPPING_ELEMENTS',
+              elementId: first.id,
+              otherElementId: second.id,
+              severity: 'warning',
+              message: `${first.name ?? first.id} overlaps ${second.name ?? second.id}`,
+            });
+          }
+        }
+      }
+    }
+
+    return { valid: !issues.some((issue) => issue.severity === 'error'), issues };
+  }
+
+  private applyCommand(command: EditorCommand): unknown {
+    const payload = command.payload ?? {};
+    switch (command.type) {
+      case 'document.create': {
+        const width = Number(payload.width ?? this.document.width);
+        const height = Number(payload.height ?? this.document.height);
+        const name = String(payload.name ?? 'Untitled Design');
+        this.document = createEmptyDocument(width, height, name);
+        return this.inspect();
+      }
+      case 'document.rename': {
+        this.document.name = String(payload.name ?? this.document.name);
+        return { name: this.document.name };
+      }
+      case 'document.resize': {
+        this.document.width = Number(payload.width);
+        this.document.height = Number(payload.height);
+        validateDocument(this.document);
+        return { width: this.document.width, height: this.document.height };
+      }
+      case 'document.background': {
+        this.document.background = String(payload.color);
+        validateDocument(this.document);
+        return { background: this.document.background };
+      }
+      case 'element.create': {
+        const element = this.createElement(payload);
+        this.document.elements.push(element);
+        return cloneElement(element);
+      }
+      case 'element.update':
+      case 'element.style':
+      case 'transform.move':
+      case 'transform.resize':
+      case 'transform.rotate': {
+        const id = String(payload.id);
+        const patch = { ...payload } as ElementPatch;
+        delete (patch as CommandPayload).id;
+        return this.updateElement(id, patch);
+      }
+      case 'element.delete': {
+        const id = String(payload.id);
+        const before = this.document.elements.length;
+        this.document.elements = this.document.elements.filter((element) => element.id !== id);
+        if (this.document.elements.length === before) throw new Error(`Element not found: ${id}`);
+        return { id };
+      }
+      case 'element.duplicate': {
+        const id = String(payload.id);
+        const source = this.requireElement(id);
+        const copy = cloneElement(source);
+        copy.id = String(payload.newId ?? createId(source.type));
+        copy.x += Number(payload.offsetX ?? 24);
+        copy.y += Number(payload.offsetY ?? 24);
+        copy.name = source.name ? `${source.name} copy` : undefined;
+        this.document.elements.push(copy);
+        return cloneElement(copy);
+      }
+      case 'asset.import': {
+        const asset = structuredClone(payload.asset) as DesignAsset;
+        if (!asset?.id || !asset.dataUrl) throw new Error('asset.import requires an asset object');
+        this.document.assets = [...this.document.assets.filter((item) => item.id !== asset.id), asset];
+        return structuredClone(asset);
+      }
+      case 'layer.forward':
+      case 'layer.backward': {
+        const id = String(payload.id);
+        const index = this.document.elements.findIndex((element) => element.id === id);
+        if (index < 0) throw new Error(`Element not found: ${id}`);
+        const delta = command.type === 'layer.forward' ? 1 : -1;
+        const target = Math.max(0, Math.min(this.document.elements.length - 1, index + delta));
+        const [element] = this.document.elements.splice(index, 1);
+        this.document.elements.splice(target, 0, element);
+        return { id, index: target };
+      }
+      case 'layer.reorder': {
+        const id = String(payload.id);
+        const index = this.document.elements.findIndex((element) => element.id === id);
+        if (index < 0) throw new Error(`Element not found: ${id}`);
+        const target = Math.max(0, Math.min(this.document.elements.length - 1, Number(payload.index)));
+        const [element] = this.document.elements.splice(index, 1);
+        this.document.elements.splice(target, 0, element);
+        return { id, index: target };
+      }
+      case 'layout.center': {
+        const id = String(payload.id);
+        const axis = String(payload.axis ?? 'both');
+        const patch: ElementPatch = {};
+        const element = this.requireElement(id);
+        if (axis === 'horizontal' || axis === 'both') patch.x = (this.document.width - element.width) / 2;
+        if (axis === 'vertical' || axis === 'both') patch.y = (this.document.height - element.height) / 2;
+        return this.updateElement(id, patch);
+      }
+      case 'query.find':
+        return this.find(payload as { id?: string; type?: string; role?: string; tag?: string; text?: string });
+      case 'query.get':
+        return cloneElement(this.requireElement(String(payload.id)));
+      case 'query.list':
+        return this.document.elements.map(cloneElement);
+      case 'document.inspect':
+        return this.inspect();
+      case 'validate.document':
+        return this.validate((payload.checks as string[] | undefined) ?? undefined);
+      default:
+        throw new Error(`Unknown command: ${command.type}`);
+    }
+  }
+
+  private createElement(payload: CommandPayload): DesignElement {
+    const type = String(payload.type ?? 'rectangle');
+    const base = {
+      id: String(payload.id ?? createId(type)),
+      x: Number(payload.x ?? this.document.width / 2 - 150),
+      y: Number(payload.y ?? this.document.height / 2 - 100),
+      width: Number(payload.width ?? 300),
+      height: Number(payload.height ?? 200),
+      rotation: Number(payload.rotation ?? 0),
+      opacity: Number(payload.opacity ?? 1),
+      locked: Boolean(payload.locked ?? false),
+      visible: Boolean(payload.visible ?? true),
+      name: payload.name === undefined ? undefined : String(payload.name),
+      role: payload.role === undefined ? undefined : String(payload.role),
+      description: payload.description === undefined ? undefined : String(payload.description),
+      tags: Array.isArray(payload.tags) ? payload.tags.map(String) : [],
+    };
+    if (this.document.elements.some((element) => element.id === base.id)) {
+      throw new Error(`Duplicate element id: ${base.id}`);
+    }
+    if (type === 'text') {
+      return {
+        ...base,
+        type,
+        content: String(payload.content ?? 'Double-click to edit'),
+        fontFamily: String(payload.fontFamily ?? 'Inter'),
+        fontSize: Number(payload.fontSize ?? 48),
+        fontWeight: Number(payload.fontWeight ?? 500),
+        color: String(payload.color ?? '#111827'),
+        align: (payload.align as 'left' | 'center' | 'right' | undefined) ?? 'left',
+        lineHeight: Number(payload.lineHeight ?? 1.2),
+      };
+    }
+    if (type === 'image') {
+      return {
+        ...base,
+        type,
+        assetId: String(payload.assetId),
+      };
+    }
+    if (type === 'rectangle' || type === 'ellipse' || type === 'line') {
+      return {
+        ...base,
+        type,
+        fill: String(payload.fill ?? (type === 'line' ? '#111827' : '#6366F1')),
+        stroke: String(payload.stroke ?? (type === 'line' ? '#111827' : '#4F46E5')),
+        strokeWidth: Number(payload.strokeWidth ?? (type === 'line' ? 4 : 0)),
+        radius: Number(payload.radius ?? 0),
+      };
+    }
+    throw new Error(`Unsupported element type: ${type}`);
+  }
+
+  private updateElement(id: string, patch: ElementPatch): DesignElement {
+    const index = this.document.elements.findIndex((element) => element.id === id);
+    if (index < 0) throw new Error(`Element not found: ${id}`);
+    const next = patchElement(this.document.elements[index], patch);
+    validateDocument({ ...this.document, elements: this.document.elements.map((element, itemIndex) => itemIndex === index ? next : element) });
+    this.document.elements[index] = next;
+    return cloneElement(next);
+  }
+
+  private requireElement(id: string): DesignElement {
+    const element = this.document.elements.find((item) => item.id === id);
+    if (!element) throw new Error(`Element not found: ${id}`);
+    return element;
+  }
+
+  private pushHistory(label: string): void {
+    this.undoStack.push({ document: cloneDocument(this.document), label });
+    if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
+  }
+
+  private bumpRevision(): void {
+    this.document.revision += 1;
+    this.document.updatedAt = new Date().toISOString();
+  }
+
+  private emit(): void {
+    const snapshot = this.getDocument();
+    for (const listener of this.listeners) listener(snapshot);
+  }
+}
