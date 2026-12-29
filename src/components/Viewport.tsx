@@ -42,7 +42,6 @@ export function Viewport() {
       onZoomChange: (nextZoom) => useEditorStore.getState().setZoom(nextZoom),
     });
     rendererRef.current = renderer;
-    (window as unknown as { __wrivenRenderer?: FabricRenderer }).__wrivenRenderer = renderer;
     useEditorStore.getState().registerRenderer(renderer);
 
     let didInitialFit = false;

@@ -678,3 +678,21 @@ code {
     display: none;
   }
 }
+
+.agent-actions {
+  margin: 8px 0 0;
+}
+
+.agent-output {
+  max-height: 260px;
+  overflow: auto;
+  margin: 10px 0 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #0f172a;
+  color: #dbeafe;
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}

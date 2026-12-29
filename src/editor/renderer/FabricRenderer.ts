@@ -20,17 +20,21 @@ function patchFromObject(object: FabricObject): Record<string, unknown> {
   const fallbackHeight = (object.height ?? 1) * (object.scaleY || 1);
   const width = topLeft && topRight ? distance(topLeft, topRight) : fallbackWidth;
   const height = topLeft && bottomLeft ? distance(topLeft, bottomLeft) : fallbackHeight;
-  const rotation = topLeft && topRight ? Math.atan2(topRight.y - topLeft.y, topRight.x - topLeft.x) * 180 / Math.PI : object.angle ?? 0;
+  const rotation = object.getTotalAngle();
   const objectWithText = object as FabricObject & { text?: string };
+  const xy = object.getXY();
   const patch: Record<string, unknown> = {
-    x: Math.round((topLeft?.x ?? object.left ?? 0) * 100) / 100,
-    y: Math.round((topLeft?.y ?? object.top ?? 0) * 100) / 100,
+    x: Math.round(xy.x * 100) / 100,
+    y: Math.round(xy.y * 100) / 100,
     width: Math.max(1, Math.round(width * 100) / 100),
     height: Math.max(1, Math.round(height * 100) / 100),
     rotation: Math.round(rotation * 100) / 100,
     opacity: object.opacity ?? 1,
   };
-  if (typeof objectWithText.text === 'string') patch.content = objectWithText.text;
+  if (typeof objectWithText.text === 'string') {
+    patch.content = objectWithText.text;
+    delete patch.height;
+  }
   return patch;
 }
 

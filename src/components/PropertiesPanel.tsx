@@ -144,6 +144,13 @@ function SemanticProperties({ element, update }: { element: DesignElement; updat
 function DocumentProperties() {
   const document = useEditorStore((state) => state.document);
   const execute = useEditorStore((state) => state.execute);
+  const [agentOutput, setAgentOutput] = useState('');
+  const showInspection = () => {
+    setAgentOutput(JSON.stringify(useEditorStore.getState().inspect(), null, 2));
+  };
+  const showValidation = () => {
+    setAgentOutput(JSON.stringify(useEditorStore.getState().validateDesign(), null, 2));
+  };
   return (
     <div className="properties-content">
       <h2>Document</h2>
@@ -155,6 +162,11 @@ function DocumentProperties() {
       <div className="hint-card">
         <strong>Agent-first editor</strong>
         <p>Console API: <code>window.wrivenStudio.inspect()</code>, <code>execute()</code>, <code>transaction()</code>, <code>validate()</code>.</p>
+        <div className="quick-row agent-actions">
+          <button className="mini-button" onClick={showInspection}>Inspect</button>
+          <button className="mini-button" onClick={showValidation}>Validate</button>
+        </div>
+        {agentOutput && <pre className="agent-output">{agentOutput}</pre>}
       </div>
     </div>
   );
