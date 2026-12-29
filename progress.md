@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4181`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4183`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -101,7 +101,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 - 2026-12-30: implement multi-page schema/backward migration, page commands trong EditorCore, active-page filtering cho Fabric/SVG/export/layers/copy-paste, page controls trong status bar, asset manager cơ bản trong Document properties, template token substitution + `template.apply`. Targeted checks: lint/build pass; unit multi-page/template pass; MCP page/query test pass; e2e page+asset reuse pass sau khi sửa Zustand selector trả array mới gây infinite render.
 - 2026-12-30: deploy v0.3 production version 6 trên port `4178`, commit `e0c40df`. Full validation pass: lint/build/**23/23 tests**. CLI smoke render PNG pass; CLI multi-page render pixel-verified active page là đỏ `#FF0000`. Production UI recording pass cho add/switch/duplicate page, layer isolation, import asset, Assets Insert, template menu; console sạch. Bổ sung e2e persistence sau reload cho multi-page/assets và unit page.rename. Known product limitations: template apply replace whole document; text template chưa auto-fit nên variable quá dài có thể overlap.
 
-## v0.4 — đang làm
+## v0.4 — đã hoàn thành
 
 Mục tiêu theo roadmap: authentication, backend, cloud storage. Scope MVP chọn cho đợt này:
 
@@ -120,4 +120,5 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 - 2026-12-30: production UI recording phát hiện cloud auto-sync quá aggressive và revision tăng ảo sau load/reload. Đã fix ngay: cloud manual-by-default + checkbox Auto-sync opt-in; `EditorCore.replaceDocument` không bump revision khi chỉ open/load/restore. Targeted tests pass: unit revision regression, cloud API, browser cloud e2e giữ revision ổn định sau load/reload.
 - 2026-12-30: full validation sau fix cloud sync/revision: lint/build pass, **26/26 tests pass**. Deploy production v0.4 fixed lần đầu ở App version 8, port `4181`.
 - 2026-12-30: regression production version 8 phát hiện thêm hai lỗi: reload sau Cloud Load có thể restore local document mới hơn thay vì document vừa load; Auto-sync có thể ghi cloud một lần sau reload dù không có edit. Đã fix phần đầu: startup local ordering dùng `locallySavedAt`, Cloud Load persist local ngay, cloud sync lưu fingerprint document đã upload để skip upload idempotent sau reload. Deploy App version 9/port `4182`; production confirmation xác nhận restore regression đã hết.
-- 2026-12-30: production confirmation version 9 vẫn phát hiện fingerprint miss sau real edit vì fingerprint phụ thuộc object key order/defaults trước khi reload validate canonicalize document. Đã fix bằng canonical stable fingerprint: validate document rồi serialize stable-sorted keys trước khi hash. Full validation: lint/build pass, **27/27 tests pass**, gồm unit fingerprint độc lập key order/defaults và e2e restore sau Cloud Load. Chuẩn bị deploy App version 10.
+- 2026-12-30: production confirmation version 9 vẫn phát hiện fingerprint miss sau real edit vì fingerprint phụ thuộc object key order/defaults trước khi reload validate canonicalize document. Đã fix bằng canonical stable fingerprint: validate document rồi serialize stable-sorted keys trước khi hash. Full validation: lint/build pass, **27/27 tests pass**, gồm unit fingerprint độc lập key order/defaults và e2e restore sau Cloud Load.
+- 2026-12-30: deploy production v0.4 final ở App version 10, port `4183`, commit `ad0981e`. Production UI recording pass với fresh account: manual cloud save không silent sync; Cloud Load + reload restore đúng cloud document thay vì scratch; revision ổn định; Auto-sync sync real edits nhưng unchanged reload giữ nguyên backend revision và `updatedAt` qua hai vòng kiểm tra; console sạch. Đã cleanup server cũ, chỉ còn production port `4183`.
