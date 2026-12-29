@@ -44,7 +44,7 @@ Mục tiêu theo roadmap: layers/grouping, snapping, crop, effects. Snapping đ�
 
 ## v0.3 — đang làm
 
-Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template cơ bản đã có từ v0.1; scope đợt này ưu tiên multi-page + asset manager trước, sau đó mới nâng template engine.
+Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template cơ bản đã có từ v0.1; v0.3 nâng lên template engine tối thiểu với variable substitution qua Agent command.
 
 ### Scope chốt hiện tại cho v0.3
 
@@ -53,17 +53,21 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
    - Agent commands: `page.add`, `page.select`, `page.rename`, `page.duplicate`, `page.delete`.
    - GUI chọn/thêm/duplicate/rename/delete page từ status bar.
    - Canvas, layers, Ctrl+A, copy/paste, export chỉ thao tác active page.
-2. Asset manager cơ bản
+2. Template engine foundation
+   - Template text dùng token `{{headline}}`, `{{subcopy}}`, `{{cta}}`, v.v.
+   - Agent command `template.apply` nhận `variables`, apply atomic/undoable.
+   - GUI vẫn apply template bằng default variables.
+3. Asset manager cơ bản
    - Document properties hiển thị assets đã import với thumbnail/name/dimensions.
    - Nút Insert đưa asset hiện có vào active page mà không import lại file.
-3. Regression/e2e/unit coverage cho multi-page + asset reuse.
-4. Deploy production v0.3 và cập nhật README/progress.
+4. Regression/e2e/unit coverage cho multi-page + asset reuse + template variables.
+5. Deploy production v0.3 và cập nhật README/progress.
 
 ### Giới hạn scope v0.3 hiện tại
 
 - Pages dùng chung width/height/background của document; chưa có kích thước/background riêng từng page.
 - Chưa export batch toàn bộ pages; export hiện là active page.
-- Template engine vẫn là template tĩnh, chưa có variables/data binding.
+- Template engine mới chỉ substitute text token trong template có sẵn; chưa có template editor, data binding theo bảng/CSV hay batch generation.
 
 ### Không đưa vào v0.2
 
@@ -92,4 +96,4 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 
 ## Log v0.3
 
-- 2026-12-30: implement multi-page schema/backward migration, page commands trong EditorCore, active-page filtering cho Fabric/SVG/export/layers/copy-paste, page controls trong status bar, asset manager cơ bản trong Document properties. Targeted checks: lint/build pass; unit multi-page pass; e2e page+asset reuse pass sau khi sửa Zustand selector trả array mới gây infinite render.
+- 2026-12-30: implement multi-page schema/backward migration, page commands trong EditorCore, active-page filtering cho Fabric/SVG/export/layers/copy-paste, page controls trong status bar, asset manager cơ bản trong Document properties, template token substitution + `template.apply`. Targeted checks: lint/build pass; unit multi-page/template pass; MCP page/query test pass; e2e page+asset reuse pass sau khi sửa Zustand selector trả array mới gây infinite render.

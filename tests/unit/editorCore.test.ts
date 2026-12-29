@@ -156,6 +156,22 @@ describe('EditorCore', () => {
     expect(legacy.elements.every((element) => element.pageId === legacy.pages[0].id)).toBe(true);
   });
 
+  it('applies templates with variable substitution as an undoable agent command', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080));
+    const result = core.execute({
+      type: 'template.apply',
+      payload: {
+        template: 'promo',
+        variables: { headline: 'TET SALE', subcopy: 'Giảm giá đầu năm', cta: 'MUA NGAY' },
+      },
+    });
+    expect(result.ok).toBe(true);
+    const texts = core.getDocument().elements.filter((element) => element.type === 'text').map((element) => element.content);
+    expect(texts).toEqual(expect.arrayContaining(['TET SALE', 'Giảm giá đầu năm', 'MUA NGAY']));
+    expect(core.undo()).toBe(true);
+    expect(core.getDocument().elements).toHaveLength(0);
+  });
+
   it('validates overflow, bounds, and document serialization', () => {
     const core = new EditorCore(createEmptyDocument(400, 300));
     core.execute({

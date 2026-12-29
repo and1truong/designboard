@@ -15,7 +15,7 @@ import {
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
 import { storageService } from '../editor/services/StorageService';
-import { createTemplateDocument, type TemplateId } from '../editor/templates';
+import type { TemplateId, TemplateVariables } from '../editor/templates';
 
 export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line';
 
@@ -57,7 +57,7 @@ interface EditorState {
   importImage: (file: File) => Promise<void>;
   insertAsset: (assetId: string) => void;
   newDocument: (width?: number, height?: number) => void;
-  applyTemplate: (template: TemplateId) => void;
+  applyTemplate: (template: TemplateId, variables?: TemplateVariables) => void;
   openDocumentJson: (json: string) => boolean;
   downloadDocument: () => void;
   saveLocal: () => Promise<void>;
@@ -402,10 +402,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     renderer?.fit(width, height);
   },
 
-  applyTemplate: (template) => {
+  applyTemplate: (template, variables = {}) => {
     const current = get().document;
-    const document = createTemplateDocument(template, current.width, current.height);
-    core.replaceDocument(document, `template.${template}`);
+    core.execute({ type: 'template.apply', payload: { template, width: current.width, height: current.height, variables } });
+    const document = get().document;
     set({ selectedIds: [], activeTool: 'select' });
     renderer?.fit(document.width, document.height);
   },

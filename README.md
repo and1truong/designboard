@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.2.
+Agent-native, browser-based 2D design editor v0.3.
 
 The product is built around a shared editor engine for two clients:
 
@@ -43,12 +43,20 @@ The editor installs `window.wrivenStudio` in the browser console:
 
 ```js
 wrivenStudio.inspect()
-wrivenStudio.find({ role: 'headline' })
+wrivenStudio.find({ role: 'headline', pageId: 'page_1' })
 wrivenStudio.execute({
   type: 'element.update',
   payload: { id: 'headline', content: 'Giảm giá 70%' },
 })
 wrivenStudio.transaction('Create banner', commands, true) // dry run
+wrivenStudio.execute({
+  type: 'page.add',
+  payload: { name: 'Version B' },
+})
+wrivenStudio.execute({
+  type: 'template.apply',
+  payload: { template: 'promo', variables: { headline: 'TET SALE', cta: 'MUA NGAY' } },
+})
 wrivenStudio.execute({
   type: 'element.group',
   payload: { ids: ['headline', 'cta'] },
@@ -62,13 +70,15 @@ Every GUI mutation goes through the same command-oriented document model, so age
 
 ## Editor capabilities
 
+- Multi-page documents: page add/select/rename/duplicate/delete, backward-compatible JSON migration, and agent commands `page.add`, `page.select`, `page.rename`, `page.duplicate`, `page.delete`. Pages currently share the document artboard size/background.
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
 - Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
 - Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
 - Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.
 - Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
 - Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
-- Starter templates: blank canvas, promo poster, quote card, product showcase.
+- Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
+- Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
 
 ## CLI
@@ -123,7 +133,7 @@ Exposed tools:
 ## Document principles
 
 - serializable custom JSON schema, validated with Zod;
-- semantic metadata (`name`, `role`, `description`, `tags`, `groupId`) for agent inspection;
+- semantic metadata (`name`, `role`, `description`, `tags`, `groupId`, `pageId`) for agent inspection;
 - commands and transactions instead of renderer-specific mutations;
 - renderer adapter separation: Fabric.js for interaction, SVG/HTML through Chromium for headless rendering;
 - deterministic inspection and validation loops for agent feedback.

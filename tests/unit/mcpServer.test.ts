@@ -59,6 +59,7 @@ describe('Wriven design MCP server', () => {
         documentPath,
         name: 'Create launch poster',
         commands: [
+          { type: 'page.add', payload: { id: 'page_2', name: 'MCP second page' } },
           { type: 'document.background', payload: { color: '#111827' } },
           { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
           { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', role: 'cta', shadow: { color: '#000000', blur: 12, offsetX: 0, offsetY: 6 } } },
@@ -67,16 +68,19 @@ describe('Wriven design MCP server', () => {
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(4);
+    expect(applied.results).toHaveLength(5);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
     expect(inspected.elementCount).toBe(2);
+    expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
 
     const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
     expect(found).toHaveLength(1);
     const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
     expect(foundGroup).toHaveLength(2);
+    const foundPage = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, pageId: 'page_2' } }));
+    expect(foundPage).toHaveLength(2);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);

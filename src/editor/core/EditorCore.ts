@@ -10,6 +10,7 @@ import {
   type DesignElement,
   type ElementPatch,
 } from '../models/document';
+import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 
 export type CommandPayload = Record<string, unknown>;
 
@@ -404,6 +405,15 @@ export class EditorCore {
   private applyCommand(command: EditorCommand): unknown {
     const payload = command.payload ?? {};
     switch (command.type) {
+      case 'template.apply': {
+        const template = String(payload.template ?? 'blank') as TemplateId;
+        const width = Number(payload.width ?? this.document.width);
+        const height = Number(payload.height ?? this.document.height);
+        const rawVariables = (payload.variables ?? {}) as Record<string, unknown>;
+        const variables: TemplateVariables = Object.fromEntries(Object.entries(rawVariables).map(([key, value]) => [key, String(value)]));
+        this.document = createTemplateDocument(template, width, height, variables);
+        return this.inspect();
+      }
       case 'document.create': {
         const width = Number(payload.width ?? this.document.width);
         const height = Number(payload.height ?? this.document.height);
