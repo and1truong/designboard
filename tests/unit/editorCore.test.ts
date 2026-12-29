@@ -46,6 +46,27 @@ describe('EditorCore', () => {
     expect(core.find({ id: 'temporary' })).toHaveLength(0);
   });
 
+  it('keeps inspection commands read-only and rolls back invalid mutations atomically', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080));
+    const revision = core.revision;
+    const undoAvailable = core.canUndo();
+
+    expect(core.execute({ type: 'document.inspect' }).ok).toBe(true);
+    expect(core.execute({ type: 'validate.document' }).ok).toBe(true);
+    expect(core.execute({ type: 'query.list' }).ok).toBe(true);
+    expect(core.revision).toBe(revision);
+    expect(core.canUndo()).toBe(undoAvailable);
+
+    const invalid = core.execute({
+      type: 'element.create',
+      payload: { id: 'bad', type: 'rectangle', fill: 'not-a-color' },
+    });
+    expect(invalid.ok).toBe(false);
+    expect(core.find({ id: 'bad' })).toHaveLength(0);
+    expect(core.revision).toBe(revision);
+    expect(core.canUndo()).toBe(undoAvailable);
+  });
+
   it('validates overflow, bounds, and document serialization', () => {
     const core = new EditorCore(createEmptyDocument(400, 300));
     core.execute({

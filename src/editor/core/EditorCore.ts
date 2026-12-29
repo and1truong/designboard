@@ -59,6 +59,21 @@ type Snapshot = {
 };
 
 const HISTORY_LIMIT = 50;
+const READ_ONLY_COMMANDS = new Set([
+  'asset.inspect',
+  'asset.list',
+  'document.inspect',
+  'document.save',
+  'query.bounds',
+  'query.find',
+  'query.get',
+  'query.list',
+  'validate.document',
+]);
+
+function isReadOnlyCommand(type: string): boolean {
+  return READ_ONLY_COMMANDS.has(type);
+}
 
 function cloneElement(element: DesignElement): DesignElement {
   return structuredClone(element);
@@ -119,14 +134,29 @@ export class EditorCore {
   }
 
   execute<T = unknown>(command: EditorCommand): CommandResult<T> {
+    if (isReadOnlyCommand(command.type)) {
+      try {
+        return { ok: true, command: command.type, data: this.applyCommand(command) as T };
+      } catch (error) {
+        return {
+          ok: false,
+          command: command.type,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+
+    const before = cloneDocument(this.document);
     try {
       this.pushHistory(command.type);
       const data = this.applyCommand(command) as T;
+      validateDocument(this.document);
       this.bumpRevision();
       this.redoStack = [];
       this.emit();
       return { ok: true, command: command.type, data };
     } catch (error) {
+      this.document = before;
       this.undoStack.pop();
       return {
         ok: false,
@@ -151,23 +181,33 @@ export class EditorCore {
     }
 
     const before = cloneDocument(this.document);
-    const beforeUndoLength = this.undoStack.length;
+    const hasMutation = commands.some((command) => !isReadOnlyCommand(command.type));
     const results: CommandResult[] = [];
+    if (hasMutation) this.pushHistory(name);
     try {
       for (const command of commands) {
-        const result = this.execute(command);
-        results.push(result);
-        if (!result.ok) throw new Error(result.error ?? `Command failed: ${command.type}`);
+        try {
+          results.push({ ok: true, command: command.type, data: this.applyCommand(command) });
+        } catch (error) {
+          const failure = {
+            ok: false,
+            command: command.type,
+            error: error instanceof Error ? error.message : String(error),
+          };
+          results.push(failure);
+          throw new Error(failure.error);
+        }
       }
-      const snapshots = this.undoStack.splice(beforeUndoLength, commands.length);
-      this.undoStack.push({ document: before, label: name });
-      void snapshots;
-      this.emit();
+      validateDocument(this.document);
+      if (hasMutation) {
+        this.bumpRevision();
+        this.redoStack = [];
+        this.emit();
+      }
       return { ok: true, name, revision: this.revision, results };
     } catch (error) {
       this.document = before;
-      this.undoStack.length = beforeUndoLength;
-      this.emit();
+      if (hasMutation) this.undoStack.pop();
       return {
         ok: false,
         name,
