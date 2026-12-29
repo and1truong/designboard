@@ -101,12 +101,17 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-function sessionCookie(token: string, expiresAt: number): string {
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${new Date(expiresAt).toUTCString()}`;
+function sessionCookie(token: string, expiresAt: number, secure = false): string {
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${new Date(expiresAt).toUTCString()}${secure ? '; Secure' : ''}`;
 }
 
-function clearSessionCookie(): string {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+function clearSessionCookie(secure = false): string {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`;
+}
+
+function isSecurePublicRequest(request: IncomingMessage): boolean {
+  const host = String(request.headers.host ?? '').toLowerCase();
+  return Boolean(host) && !host.startsWith('localhost') && !host.startsWith('127.0.0.1') && !host.startsWith('[::1]');
 }
 
 function normalizeEmail(value: unknown): string {
@@ -220,7 +225,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const user: CloudUser = { id: createId('user'), email, name };
       database.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(user.id, user.email, user.name, hashPassword(password), new Date().toISOString());
       const session = createSession(user.id);
-      return sendJson(response, 200, { ok: true, user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt) });
+      return sendJson(response, 200, { ok: true, user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt, isSecurePublicRequest(request)) });
     }
 
     if (pathname === '/api/auth/login' && method === 'POST') {
@@ -231,13 +236,13 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       if (!row || !verifyPassword(password, row.passwordHash)) return sendError(response, 401, 'Email hoặc password không đúng');
       const user = { id: row.id, email: row.email, name: row.name };
       const session = createSession(user.id);
-      return sendJson(response, 200, { ok: true, user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt) });
+      return sendJson(response, 200, { ok: true, user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt, isSecurePublicRequest(request)) });
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
       const token = parseCookies(request)[SESSION_COOKIE];
       if (token) database.prepare('DELETE FROM sessions WHERE token = ?').run(token);
-      return sendJson(response, 200, { ok: true }, { 'set-cookie': clearSessionCookie() });
+      return sendJson(response, 200, { ok: true }, { 'set-cookie': clearSessionCookie(isSecurePublicRequest(request)) });
     }
 
     if (pathname === '/api/auth/me' && method === 'GET') {

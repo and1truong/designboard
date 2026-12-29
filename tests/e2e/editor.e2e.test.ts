@@ -1,13 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, serializeDocument } from '../../src/editor/models/document';
+import { startCloudServer, type CloudServerHandle } from '../../src/server/cloudServer';
 
 const PORT = 5199;
 const URL = `http://127.0.0.1:${PORT}`;
 
 let server: ViteDevServer;
+let cloudServer: CloudServerHandle;
+let cloudDirectory: string;
 let browser: Browser;
 
 async function createEditorPage(): Promise<Page> {
@@ -71,6 +77,8 @@ function elementById(doc: any, id: string): any {
 }
 
 beforeAll(async () => {
+  cloudDirectory = await mkdtemp(join(tmpdir(), 'wriven-e2e-cloud-'));
+  cloudServer = await startCloudServer({ port: 4179, dataDir: cloudDirectory });
   server = await createServer({ server: { port: PORT, strictPort: true } });
   await server.listen();
   browser = await chromium.launch({ headless: true });
@@ -79,6 +87,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   await server?.close();
+  await cloudServer?.close();
+  await rm(cloudDirectory, { recursive: true, force: true });
 });
 
 describe('Wriven Studio browser regression', () => {
@@ -214,6 +224,37 @@ describe('Wriven Studio browser regression', () => {
         && doc.assets.length === 1
         && doc.elements.filter((element: any) => element.pageId === pageId).length === 3;
     }, secondPage);
+    await page.close();
+  }, 30000);
+
+  it('signs up, saves to cloud, and reloads a cloud document through the GUI', async () => {
+    const page = await createEditorPage();
+    const email = `e2e-${Date.now()}@example.com`;
+    await page.getByLabel('Email').fill(email);
+    await page.getByText('Need account?').click();
+    await page.getByLabel('Name', { exact: true }).fill('E2E Designer');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.waitForSelector('text=Save current to cloud');
+
+    await page.getByRole('button', { name: 'Save current to cloud' }).click();
+    await page.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Untitled Design'));
+    expect(await page.locator('.cloud-design-row').count()).toBe(1);
+
+    await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Cloud E2E Design' } }));
+    await page.getByRole('button', { name: 'Save current to cloud' }).click();
+    await page.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Cloud E2E Design'));
+
+    await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 1080, height: 1080, name: 'Different Local Design' } }));
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Different Local Design');
+    await page.locator('.cloud-design-row button').first().click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Cloud E2E Design');
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForSelector('text=Save current to cloud');
+    expect(await page.locator('.cloud-design-row').count()).toBe(1);
     await page.close();
   }, 30000);
 
