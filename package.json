@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "design": "tsx src/cli/design.ts",
     "mcp": "tsx src/mcp/designServer.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "server": "tsx src/server/cloudServer.ts",
+    "start": "tsx src/server/cloudServer.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
