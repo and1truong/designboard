@@ -122,3 +122,15 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 - 2026-12-30: regression production version 8 phát hiện thêm hai lỗi: reload sau Cloud Load có thể restore local document mới hơn thay vì document vừa load; Auto-sync có thể ghi cloud một lần sau reload dù không có edit. Đã fix phần đầu: startup local ordering dùng `locallySavedAt`, Cloud Load persist local ngay, cloud sync lưu fingerprint document đã upload để skip upload idempotent sau reload. Deploy App version 9/port `4182`; production confirmation xác nhận restore regression đã hết.
 - 2026-12-30: production confirmation version 9 vẫn phát hiện fingerprint miss sau real edit vì fingerprint phụ thuộc object key order/defaults trước khi reload validate canonicalize document. Đã fix bằng canonical stable fingerprint: validate document rồi serialize stable-sorted keys trước khi hash. Full validation: lint/build pass, **27/27 tests pass**, gồm unit fingerprint độc lập key order/defaults và e2e restore sau Cloud Load.
 - 2026-12-30: deploy production v0.4 final ở App version 10, port `4183`, commit `ad0981e`. Production UI recording pass với fresh account: manual cloud save không silent sync; Cloud Load + reload restore đúng cloud document thay vì scratch; revision ổn định; Auto-sync sync real edits nhưng unchanged reload giữ nguyên backend revision và `updatedAt` qua hai vòng kiểm tra; console sạch. Đã cleanup server cũ, chỉ còn production port `4183`.
+
+## v0.5 — đang làm
+
+Mục tiêu theo roadmap: AI-assisted design, editable generation. Scope MVP chọn cho đợt này:
+
+1. Provider-agnostic design generation service trong editor core, không hard-code vào UI.
+2. Local heuristic provider chạy offline không cần API key: prompt → document semantic gồm text/shape editable, roles/tags rõ ràng.
+3. Agent command `design.generate` atomic/undoable; document tạo ra vẫn edit được hoàn toàn bằng GUI/API.
+4. UI Generate panel nhập prompt, chọn kích thước/palette nếu cần, generate vào document hiện tại.
+5. Unit/e2e coverage rồi deploy production.
+
+Giới hạn MVP: chưa gọi external LLM vì chưa có provider API key; heuristic generation là nền editable generation, chưa phải model generative thật. Chưa generate ảnh bitmap, chưa brand kit, chưa iterative chat refinement.
