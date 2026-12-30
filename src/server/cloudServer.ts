@@ -28,6 +28,7 @@ interface StoredDesignRow {
   id: string;
   user_id: string;
   workspace_id: string | null;
+  name: string;
   created_at: string;
   revision: number;
 }
@@ -394,6 +395,18 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       accepted_at TEXT
     );
     CREATE INDEX IF NOT EXISTS workspace_invites_workspace ON workspace_invites(workspace_id);
+    CREATE TABLE IF NOT EXISTS workspace_audit_logs (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      actor_user_id TEXT,
+      actor_email TEXT,
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id TEXT,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS workspace_audit_workspace ON workspace_audit_logs(workspace_id, created_at DESC);
   `);
 
   ensureColumn(database, 'users', 'plan', "plan TEXT NOT NULL DEFAULT 'free'");
@@ -541,13 +554,14 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
   }
 
   function listWorkspacesForUser(userId: string) {
-    return database.prepare(`
+    const rows = database.prepare(`
       SELECT w.id, w.name, w.owner_id as ownerId, w.created_at as createdAt, wm.role,
         (SELECT COUNT(*) FROM workspace_members count_members WHERE count_members.workspace_id = w.id) as memberCount
       FROM workspaces w
       JOIN workspace_members wm ON wm.workspace_id = w.id AND wm.user_id = ?
       ORDER BY w.created_at ASC
     `).all(userId) as unknown as Array<WorkspaceRow & { role: WorkspaceRole; memberCount: number }>;
+    return rows.map((row) => ({ ...row, usage: workspaceUsagePayload(row.id) }));
   }
 
   function workspaceMembers(workspaceId: string) {
@@ -566,13 +580,71 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     `).all(workspaceId) as Array<Record<string, unknown>>;
   }
 
+  function workspacePlanLimits(plan: BillingPlanId): { ownedWorkspaces: number; seatsPerWorkspace: number } {
+    return plan === 'pro' ? { ownedWorkspaces: 10, seatsPerWorkspace: 20 } : { ownedWorkspaces: 1, seatsPerWorkspace: 3 };
+  }
+
+  function workspaceSeatUsage(workspaceId: string): number {
+    const members = database.prepare('SELECT COUNT(*) as count FROM workspace_members WHERE workspace_id = ?').get(workspaceId) as { count: number };
+    const pendingInvites = database.prepare(`
+      SELECT COUNT(*) as count FROM workspace_invites invite
+      WHERE invite.workspace_id = ? AND invite.accepted_at IS NULL AND invite.expires_at >= ?
+        AND NOT EXISTS (
+          SELECT 1 FROM workspace_members member
+          JOIN users member_user ON member_user.id = member.user_id
+          WHERE member.workspace_id = invite.workspace_id AND lower(member_user.email) = lower(invite.email)
+        )
+    `).get(workspaceId, Date.now()) as { count: number };
+    return members.count + pendingInvites.count;
+  }
+
+  function workspaceOwnerPlan(workspaceId: string): BillingPlanId {
+    const row = database.prepare(`
+      SELECT owner.plan FROM workspaces workspace JOIN users owner ON owner.id = workspace.owner_id WHERE workspace.id = ?
+    `).get(workspaceId) as { plan?: BillingPlanId } | undefined;
+    return row?.plan === 'pro' ? 'pro' : 'free';
+  }
+
+  function workspaceUsagePayload(workspaceId: string) {
+    const limits = workspacePlanLimits(workspaceOwnerPlan(workspaceId));
+    return { seats: workspaceSeatUsage(workspaceId), limits };
+  }
+
+  function auditWorkspace(
+    workspaceId: string,
+    actor: CloudUser,
+    action: string,
+    targetType?: string,
+    targetId?: string,
+    metadata: Record<string, unknown> = {},
+  ): void {
+    database.prepare(`
+      INSERT INTO workspace_audit_logs (id, workspace_id, actor_user_id, actor_email, action, target_type, target_id, metadata_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(createId('audit'), workspaceId, actor.id, actor.email, action, targetType ?? null, targetId ?? null, JSON.stringify(metadata), new Date().toISOString());
+    database.prepare(`
+      DELETE FROM workspace_audit_logs
+      WHERE workspace_id = ? AND id NOT IN (
+        SELECT id FROM workspace_audit_logs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 500
+      )
+    `).run(workspaceId, workspaceId);
+  }
+
+  function workspaceAuditLogs(workspaceId: string) {
+    return database.prepare(`
+      SELECT id, actor_user_id as actorUserId, actor_email as actorEmail, action, target_type as targetType, target_id as targetId,
+             metadata_json as metadataJson, created_at as createdAt
+      FROM workspace_audit_logs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 100
+    `).all(workspaceId) as Array<Record<string, unknown>>;
+  }
+
   function personalDesignRow(id: string, userId: string): StoredDesignRow | undefined {
-    return database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, created_at, revision FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL')
+    return database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, name, created_at, revision FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL')
       .get(id, userId) as StoredDesignRow | undefined;
   }
 
   function workspaceDesignRow(id: string, workspaceId: string): StoredDesignRow | undefined {
-    return database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, created_at, revision FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1')
+    return database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, name, created_at, revision FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1')
       .get(id, workspaceId) as StoredDesignRow | undefined;
   }
 
@@ -584,7 +656,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
   function findAccessibleDesign(id: string, user: CloudUser): { row: StoredDesignRow; role: WorkspaceRole } | undefined {
     const personal = personalDesignRow(id, user.id);
     if (personal) return { row: personal, role: 'owner' };
-    const rows = database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, created_at, revision FROM designs WHERE id = ? AND workspace_id IS NOT NULL')
+    const rows = database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, name, created_at, revision FROM designs WHERE id = ? AND workspace_id IS NOT NULL')
       .all(id) as unknown as StoredDesignRow[];
     for (const row of rows) {
       const role = designRoleFor(row, user);
@@ -973,14 +1045,28 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const body = await readBody(request) as Record<string, unknown>;
       const name = String(body.name ?? '').trim();
       if (name.length < 2 || name.length > 80) return sendError(response, 400, 'Workspace name needs 2-80 characters');
+      const billing = billingUser(user.id);
+      const plan: BillingPlanId = billing?.plan === 'pro' ? 'pro' : 'free';
+      const ownedCount = database.prepare('SELECT COUNT(*) as count FROM workspaces WHERE owner_id = ?').get(user.id) as { count: number };
+      const workspaceLimits = workspacePlanLimits(plan);
+      if (ownedCount.count >= workspaceLimits.ownedWorkspaces) {
+        return sendJson(response, 403, {
+          ok: false,
+          error: `${plan === 'free' ? 'Free' : 'Pro'} plan workspace limit reached`,
+          code: 'workspace_plan_limit_reached',
+          usage: { ownedWorkspaces: ownedCount.count },
+          limits: workspaceLimits,
+        });
+      }
       const workspace = { id: createId('workspace'), name, ownerId: user.id, createdAt: new Date().toISOString() };
       transaction(() => {
         database.prepare('INSERT INTO workspaces (id, name, owner_id, created_at) VALUES (?, ?, ?, ?)')
           .run(workspace.id, workspace.name, workspace.ownerId, workspace.createdAt);
         database.prepare('INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)')
           .run(workspace.id, user.id, 'owner', workspace.createdAt);
+        auditWorkspace(workspace.id, user, 'workspace.create', 'workspace', workspace.id, { name });
       });
-      return sendJson(response, 200, { ok: true, workspace: { ...workspace, role: 'owner', memberCount: 1 } });
+      return sendJson(response, 200, { ok: true, workspace: { ...workspace, role: 'owner', memberCount: 1, usage: workspaceUsagePayload(workspace.id) } });
     }
 
     if (pathname === '/api/workspaces/accept-invite' && method === 'POST') {
@@ -1004,6 +1090,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = excluded.role
         `).run(invite.workspaceId, user.id, role, new Date().toISOString());
         database.prepare('UPDATE workspace_invites SET accepted_at = ? WHERE token = ?').run(new Date().toISOString(), token);
+        auditWorkspace(invite.workspaceId, user, 'invite.accept', 'workspace_invite', token, { role, email: invite.email });
         return role;
       });
       const workspace = database.prepare('SELECT id, name, owner_id as ownerId, created_at as createdAt FROM workspaces WHERE id = ?').get(invite.workspaceId) as WorkspaceRow | undefined;
@@ -1022,6 +1109,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         workspace: { ...workspace, role },
         members: workspaceMembers(workspaceId),
         invites: role === 'owner' ? workspaceInvites(workspaceId) : [],
+        usage: workspaceUsagePayload(workspaceId),
+        auditLogs: role === 'owner' ? workspaceAuditLogs(workspaceId) : [],
       });
     }
 
@@ -1034,6 +1123,21 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const email = normalizeEmail(body.email);
       const role = body.role === 'viewer' ? 'viewer' : 'editor';
       if (!/^\S+@\S+\.\S+$/.test(email)) return sendError(response, 400, 'Invite email không hợp lệ');
+      const existingMemberForEmail = database.prepare(`
+        SELECT member.user_id as userId FROM workspace_members member
+        JOIN users member_user ON member_user.id = member.user_id
+        WHERE member.workspace_id = ? AND lower(member_user.email) = ?
+      `).get(workspaceId, email) as { userId: string } | undefined;
+      const usage = workspaceUsagePayload(workspaceId);
+      if (!existingMemberForEmail && usage.seats >= usage.limits.seatsPerWorkspace) {
+        return sendJson(response, 403, {
+          ok: false,
+          error: 'Workspace seat limit reached',
+          code: 'workspace_seat_limit_reached',
+          usage: { seats: usage.seats },
+          limits: usage.limits,
+        });
+      }
       const invite = {
         token: randomBytes(24).toString('base64url'),
         workspaceId,
@@ -1046,7 +1150,74 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         INSERT INTO workspace_invites (token, workspace_id, email, role, inviter_id, created_at, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(invite.token, workspaceId, email, role, user.id, invite.createdAt, invite.expiresAt);
+      auditWorkspace(workspaceId, user, 'invite.create', 'workspace_invite', invite.token, { email, role });
       return sendJson(response, 200, { ok: true, invite });
+    }
+
+    const workspaceRenameMatch = pathname.match(/^\/api\/workspaces\/([^/]+)\/rename$/);
+    if (workspaceRenameMatch && method === 'POST') {
+      const workspaceId = decodeURIComponent(workspaceRenameMatch[1]);
+      if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can rename workspaces');
+      const body = await readBody(request) as Record<string, unknown>;
+      const name = String(body.name ?? '').trim();
+      if (name.length < 2 || name.length > 80) return sendError(response, 400, 'Workspace name needs 2-80 characters');
+      const workspace = database.prepare('SELECT name FROM workspaces WHERE id = ?').get(workspaceId) as { name: string } | undefined;
+      if (!workspace) return sendError(response, 404, 'Workspace not found');
+      database.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(name, workspaceId);
+      auditWorkspace(workspaceId, user, 'workspace.rename', 'workspace', workspaceId, { previousName: workspace.name, name });
+      return sendJson(response, 200, { ok: true, workspace: { id: workspaceId, name } });
+    }
+
+    const workspaceTransferMatch = pathname.match(/^\/api\/workspaces\/([^/]+)\/transfer$/);
+    if (workspaceTransferMatch && method === 'POST') {
+      const workspaceId = decodeURIComponent(workspaceTransferMatch[1]);
+      if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can transfer ownership');
+      const body = await readBody(request) as Record<string, unknown>;
+      const targetUserId = String(body.userId ?? '').trim();
+      if (!targetUserId) return sendError(response, 400, 'Target member is required');
+      const workspace = database.prepare('SELECT owner_id as ownerId, name FROM workspaces WHERE id = ?').get(workspaceId) as { ownerId: string; name: string } | undefined;
+      if (!workspace) return sendError(response, 404, 'Workspace not found');
+      if (workspace.ownerId !== user.id) return sendError(response, 403, 'Only the current workspace owner can transfer ownership');
+      if (targetUserId === workspace.ownerId) return sendError(response, 400, 'Target is already the workspace owner');
+      const target = database.prepare(`
+        SELECT u.id, u.email, u.name, wm.role FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE wm.workspace_id = ? AND wm.user_id = ?
+      `).get(workspaceId, targetUserId) as { id: string; email: string; name: string; role: WorkspaceRole } | undefined;
+      if (!target) return sendError(response, 404, 'Target must be an existing workspace member');
+      const targetBilling = billingUser(targetUserId);
+      const targetPlan: BillingPlanId = targetBilling?.plan === 'pro' ? 'pro' : 'free';
+      const targetLimits = workspacePlanLimits(targetPlan);
+      const targetOwnedCount = database.prepare('SELECT COUNT(*) as count FROM workspaces WHERE owner_id = ?').get(targetUserId) as { count: number };
+      if (targetOwnedCount.count >= targetLimits.ownedWorkspaces) {
+        return sendJson(response, 403, {
+          ok: false,
+          error: 'Target member workspace ownership limit reached',
+          code: 'workspace_plan_limit_reached',
+          usage: { ownedWorkspaces: targetOwnedCount.count },
+          limits: targetLimits,
+        });
+      }
+      const now = new Date().toISOString();
+      transaction(() => {
+        database.prepare('UPDATE workspaces SET owner_id = ? WHERE id = ?').run(targetUserId, workspaceId);
+        database.prepare(`
+          INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = excluded.role
+        `).run(workspaceId, workspace.ownerId, 'editor', now);
+        database.prepare(`
+          INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = excluded.role
+        `).run(workspaceId, targetUserId, 'owner', now);
+        auditWorkspace(workspaceId, user, 'workspace.transfer', 'workspace', workspaceId, {
+          previousOwnerId: workspace.ownerId,
+          newOwnerId: targetUserId,
+          newOwnerEmail: target.email,
+        });
+      });
+      return sendJson(response, 200, {
+        ok: true,
+        workspace: { id: workspaceId, name: workspace.name, ownerId: targetUserId },
+        members: workspaceMembers(workspaceId),
+      });
     }
 
     const workspaceMemberMatch = pathname.match(/^\/api\/workspaces\/([^/]+)\/members\/([^/]+)$/);
@@ -1057,8 +1228,11 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const workspace = database.prepare('SELECT owner_id as ownerId FROM workspaces WHERE id = ?').get(workspaceId) as { ownerId: string } | undefined;
       if (!workspace) return sendError(response, 404, 'Workspace not found');
       if (memberId === workspace.ownerId) return sendError(response, 400, 'Workspace owner cannot be removed');
+      const member = database.prepare('SELECT u.email, u.name, wm.role FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE wm.workspace_id = ? AND wm.user_id = ?')
+        .get(workspaceId, memberId) as { email: string; name: string; role: WorkspaceRole } | undefined;
       const result = database.prepare('DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?').run(workspaceId, memberId);
       if (!result.changes) return sendError(response, 404, 'Workspace member not found');
+      auditWorkspace(workspaceId, user, 'member.remove', 'workspace_member', memberId, { email: member?.email, role: member?.role });
       return sendJson(response, 200, { ok: true });
     }
 
@@ -1131,6 +1305,12 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(document.id, user.id, workspaceId, document.name, document.width, document.height, serverRevision, JSON.stringify(document), now, now);
       }
+      if (workspaceId) {
+        auditWorkspace(workspaceId, user, existing ? 'design.update' : 'design.create', 'design', document.id, {
+          name: document.name,
+          revision: serverRevision,
+        });
+      }
       return sendJson(response, 200, { ok: true, design: { id: document.id, name: document.name, width: document.width, height: document.height, revision: serverRevision, updatedAt: now, workspaceId } });
     }
 
@@ -1156,6 +1336,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const share = { token: randomBytes(24).toString('base64url'), role, createdAt: new Date().toISOString() };
       database.prepare('INSERT INTO shares (token, design_id, owner_id, role, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(share.token, id, access.row.user_id, share.role, share.createdAt);
+      if (access.row.workspace_id) auditWorkspace(access.row.workspace_id, user, 'share.create', 'share', share.token, { designId: id, role });
       return sendJson(response, 200, { ok: true, share });
     }
 
@@ -1168,6 +1349,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const result = database.prepare('UPDATE shares SET revoked_at = ? WHERE token = ? AND design_id = ? AND owner_id = ? AND revoked_at IS NULL')
         .run(new Date().toISOString(), decodeURIComponent(revokeShareMatch[2]), designId, access.row.user_id);
       if (!result.changes) return sendError(response, 404, 'Share not found');
+      if (access.row.workspace_id) auditWorkspace(access.row.workspace_id, user, 'share.revoke', 'share', decodeURIComponent(revokeShareMatch[2]), { designId });
       return sendJson(response, 200, { ok: true });
     }
 
@@ -1209,6 +1391,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         return deleted;
       });
       if (!result.changes) return sendError(response, 404, 'Design not found');
+      if (access.row.workspace_id) auditWorkspace(access.row.workspace_id, user, 'design.delete', 'design', id, { name: access.row.name });
       return sendJson(response, 200, { ok: true });
     }
 

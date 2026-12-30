@@ -516,6 +516,96 @@ describe('cloud server', () => {
     expect(ownerDelete.status).toBe(200);
   });
 
+  it('enforces workspace commercial entitlements and audits rename transfer design and share operations', async () => {
+    const signupUser = async (email: string, name: string) => api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email, password: 'password123', name }) });
+    const ownerSignup = await signupUser('commercial-owner@example.com', 'Owner');
+    const editorSignup = await signupUser('commercial-editor@example.com', 'Editor');
+    const viewerSignup = await signupUser('commercial-viewer@example.com', 'Viewer');
+    const ownerCookie = ownerSignup.cookie;
+    const editorCookie = editorSignup.cookie;
+    const viewerCookie = viewerSignup.cookie;
+
+    const created = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Commercial Team' }) }, ownerCookie);
+    expect(created.status).toBe(200);
+    const workspace = created.body.workspace;
+    expect(workspace.usage).toMatchObject({ seats: 1, limits: { ownedWorkspaces: 1, seatsPerWorkspace: 3 } });
+
+    const secondWorkspace = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Second Team' }) }, ownerCookie);
+    expect(secondWorkspace.status).toBe(403);
+    expect(secondWorkspace.body.code).toBe('workspace_plan_limit_reached');
+
+    const editorInvite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'commercial-editor@example.com', role: 'editor' }) }, ownerCookie);
+    const viewerInvite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'commercial-viewer@example.com', role: 'viewer' }) }, ownerCookie);
+    expect(editorInvite.status).toBe(200);
+    expect(viewerInvite.status).toBe(200);
+    const overSeatInvite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'commercial-extra@example.com', role: 'viewer' }) }, ownerCookie);
+    expect(overSeatInvite.status).toBe(403);
+    expect(overSeatInvite.body.code).toBe('workspace_seat_limit_reached');
+
+    expect((await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: editorInvite.body.invite.token }) }, editorCookie)).status).toBe(200);
+    expect((await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: viewerInvite.body.invite.token }) }, viewerCookie)).status).toBe(200);
+
+    const upgrade = await api('/api/billing/sandbox-plan', { method: 'POST', body: JSON.stringify({ plan: 'pro' }) }, ownerCookie);
+    expect(upgrade.status).toBe(200);
+    const proSecondWorkspace = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Second Team' }) }, ownerCookie);
+    expect(proSecondWorkspace.status).toBe(200);
+
+    const document = createEmptyDocument(640, 480, 'Commercial workspace design');
+    const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, workspaceId: workspace.id }) }, ownerCookie);
+    expect(saved.status).toBe(200);
+    const share = await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'viewer' }) }, ownerCookie);
+    expect(share.status).toBe(200);
+    expect((await api(`/api/designs/${document.id}/shares/${share.body.share.token}`, { method: 'DELETE' }, ownerCookie)).status).toBe(200);
+
+    const renamed = await api(`/api/workspaces/${workspace.id}/rename`, { method: 'POST', body: JSON.stringify({ name: 'Commercial Team Renamed' }) }, ownerCookie);
+    expect(renamed.status).toBe(200);
+
+    const transferred = await api(`/api/workspaces/${workspace.id}/transfer`, { method: 'POST', body: JSON.stringify({ userId: editorSignup.body.user.id }) }, ownerCookie);
+    expect(transferred.status).toBe(200);
+    expect(transferred.body.workspace.ownerId).toBe(editorSignup.body.user.id);
+    expect(transferred.body.members.find((member: any) => member.id === ownerSignup.body.user.id)?.role).toBe('editor');
+    expect(transferred.body.members.find((member: any) => member.id === editorSignup.body.user.id)?.role).toBe('owner');
+
+    expect((await api(`/api/workspaces/${workspace.id}/rename`, { method: 'POST', body: JSON.stringify({ name: 'Old owner cannot rename' }) }, ownerCookie)).status).toBe(403);
+    const renamedByNewOwner = await api(`/api/workspaces/${workspace.id}/rename`, { method: 'POST', body: JSON.stringify({ name: 'Editor Owned Team' }) }, editorCookie);
+    expect(renamedByNewOwner.status).toBe(200);
+
+    const details = await api(`/api/workspaces/${workspace.id}`, {}, editorCookie);
+    expect(details.status).toBe(200);
+    expect(details.body.workspace.role).toBe('owner');
+    expect(details.body.usage.seats).toBe(3);
+    const actions = details.body.auditLogs.map((entry: any) => entry.action);
+    expect(actions).toEqual(expect.arrayContaining([
+      'workspace.create',
+      'invite.create',
+      'invite.accept',
+      'design.create',
+      'share.create',
+      'share.revoke',
+      'workspace.rename',
+      'workspace.transfer',
+    ]));
+    const transferEntry = details.body.auditLogs.find((entry: any) => entry.action === 'workspace.transfer');
+    expect(JSON.parse(transferEntry.metadataJson ?? transferEntry.metadata_json ?? '{}')).toMatchObject({ newOwnerEmail: 'commercial-editor@example.com' });
+  });
+
+  it('prevents transfering ownership to a member at their workspace ownership limit', async () => {
+    const ownerSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'transfer-owner@example.com', password: 'password123', name: 'Owner' }) });
+    const targetSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'transfer-target@example.com', password: 'password123', name: 'Target' }) });
+    const ownerCookie = ownerSignup.cookie;
+    const targetCookie = targetSignup.cookie;
+    const ownerWorkspace = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Source Team' }) }, ownerCookie);
+    const targetWorkspace = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Target Team' }) }, targetCookie);
+    expect(ownerWorkspace.status).toBe(200);
+    expect(targetWorkspace.status).toBe(200);
+
+    const invite = await api(`/api/workspaces/${ownerWorkspace.body.workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'transfer-target@example.com', role: 'editor' }) }, ownerCookie);
+    expect((await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: invite.body.invite.token }) }, targetCookie)).status).toBe(200);
+    const transferred = await api(`/api/workspaces/${ownerWorkspace.body.workspace.id}/transfer`, { method: 'POST', body: JSON.stringify({ userId: targetSignup.body.user.id }) }, ownerCookie);
+    expect(transferred.status).toBe(403);
+    expect(transferred.body.code).toBe('workspace_plan_limit_reached');
+  });
+
   it('serves the production shell with restrictive security headers', async () => {
     const staticDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-'));
     const dataDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-data-'));
