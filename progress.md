@@ -6,7 +6,7 @@ Cập nhật gần nhất: 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `0ad38f6 fix: skip cloud listing for anonymous bootstrap`
+- Commit production đang chạy: `751f03a fix: avoid duplicate cloud errors in sharing panel`
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4190`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4197`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -303,6 +303,13 @@ Mục tiêu tiếp theo của commercial SaaS là hoàn thiện team/workspace o
 5. Regression tests backend/GUI, production deploy và recording evidence.
 
 Giới hạn phase 3: vẫn chưa Stripe thật/email invite thật, chưa workspace delete/export retention policy, chưa audit tamper-proof shipping ra external log, chưa granular per-document roles hay realtime CRDT.
+
+## Log v1.0 phase 4
+
+- 2026-12-31: chốt scope workspace lifecycle/data governance: role updates, redacted export backup, exact-name workspace delete cascade.
+- 2026-12-31: implement backend lifecycle: owner-only `POST /api/workspaces/:id/members/:userId/role`, redacted owner-only backup export, exact-name transactional workspace delete cascade cho workspace/members/invites/audit/designs/shares/comments/presence. Audit export che token targets của share/invite. Unit regression 15/15 cloud tests pass. Commit `1a9d0d8`.
+- 2026-12-31: implement UI lifecycle: role select per member, Export backup download JSON, Delete workspace exact-name confirmation, refresh audit/workspace state sau thao tác. E2E GUI targeted pass cho role change/export/delete. Commit `c51220b`; docs/version `1.0.0-alpha.4` commit `2aed5c8`.
+- 2026-12-31: full validation trước deploy: lint/build pass, **56/56 tests pass**. Production deploy/recording đang làm.
 
 ## Log v1.0 phase 3
 
