@@ -135,7 +135,7 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/shared/:token/comments/:commentId/resolve`
 - `POST /api/shared/:token/presence`
 
-Cloud document `revision` values returned by the API are server-side sync revisions. Shared editor saves require the current `baseRevision`; stale writes return HTTP 409 with the server document instead of silently overwriting another collaborator.
+Cloud document `revision` values returned by the API are server-side sync revisions. Shared editor saves require the current `baseRevision`; owner cloud saves also send their known base revision. Stale writes return HTTP 409 instead of silently overwriting another collaborator.
 
 v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, team permissions, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope.
 

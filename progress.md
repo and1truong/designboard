@@ -6,7 +6,7 @@ Cập nhật gần nhất: 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `8014edd feat: expose bulk generation across UI CLI MCP`
+- Commit production đang chạy: `6173d4b fix: protect collaborative saves and expose collaboration panel`
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -166,7 +166,7 @@ Giới hạn MVP: chưa connect Google Sheets/database/API data source; chưa ba
 
 Ghi chú UX v0.6: `page.select` hiện vẫn nằm trong undo history, nên sau khi chuyển page cần undo các bước select trước khi undo bulk generation; textarea Bulk panel là component-local nên reload không giữ nội dung paste, nhưng document đã generate vẫn persist.
 
-## v0.7 — đang làm
+## v0.7 — đã hoàn thành
 
 Mục tiêu theo roadmap: collaboration, sharing, comments. Scope MVP chọn cho đợt này:
 
@@ -186,3 +186,9 @@ Giới hạn MVP: chưa realtime co-editing từng operation/CRDT/websocket, ch�
 - 2026-12-30: implement backend v0.7: `shares`, `comments`, `presence` SQLite tables; owner share create/list/revoke routes; public shared load/document save/comment/resolve/presence routes; server-managed cloud sync revisions và stale write HTTP 409.
 - 2026-12-30: implement editor collaboration client: shared link initialize/load, read-only viewer guards, editor autosync qua shared token, polling + presence heartbeat, clean auto-reload, dirty conflict state, reload/overwrite recovery, Share panel, Collaboration panel comments/presence, SDK `wrivenStudio.collaboration`; package/SDK/MCP version `0.7.0`.
 - 2026-12-30: targeted validation trước full suite: lint/build pass, cloud unit **3/3** pass, collaboration e2e targeted pass cho editor link sync, presence/comment propagation và viewer read-only guard. Commit implementation `b4ced95` đã push.
+- 2026-12-30: full validation sau implementation: lint/build pass, **37/37 tests pass**. Deploy production v0.7 App version 13 port `4186`, commit `b4ced95`.
+- 2026-12-30: production testing v13 phát hiện 2 bug thật: tạo viewer link từ owner stale có thể overwrite collaborative edit; Collaboration panel biến mất khi select element nên không attach/comment/xử lý conflict được qua GUI. Đã fix bằng strict server revision cho `/api/designs`, share creation không implicit re-save document đã tồn tại, render Collaboration panel cả trong element Properties, thêm view-only banner.
+- 2026-12-30: validation sau fix: lint/build pass, **37/37 tests pass**; thêm regression strict cloud revision + GUI collaboration visible/no-revert viewer-link. Deploy production App version 14 port `4187`, commit `6173d4b`; server cũ đã cleanup, chỉ còn `4187`.
+- 2026-12-30: production retest App version 14 pass: owner signup/cloud save/editor link; hai unauthenticated editors sync rename qua polling; presence Alpha/Beta; GUI element-attached comment khi element đang selected; tạo viewer link không revert collaboration edit; viewer banner/read-only client+server 403; conflict controls visible khi selected và Reload server version hoạt động; stale `/api/designs` write trả 409; revoke links trả 404; production test data cleanup xong. Evidence: `/home/ubuntu/screencasts/rec-d39abab4-7bb3-4028-9461-0ce00d58351d/rec-d39abab4-7bb3-4028-9461-0ce00d58351d-edited.mp4`, `/home/ubuntu/screenshots/wriven_v14_collab_element_evidence.png`, `/home/ubuntu/screenshots/wriven_v14_viewer_conflict_cleanup_evidence.png`.
+
+Giới hạn v0.7 hiện tại: collaboration vẫn polling/snapshot-based, chưa realtime CRDT/operation merge, cursor/selection sync, threaded replies/mentions/notifications hay team permissions. `Overwrite server` đã hiển thị nhưng chưa được production-test end-to-end; overwrite là thao tác destructive explicit. Viewer vẫn thấy editing controls nhưng có banner rõ và mutation bị chặn client+server.
