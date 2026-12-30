@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.6.
+Agent-native, browser-based 2D design editor v0.7.
 
 The product is built around a shared editor engine for two clients:
 
@@ -74,6 +74,12 @@ wrivenStudio.execute({
 wrivenStudio.validate()
 await wrivenStudio.preview(768)
 await wrivenStudio.exportPng(2)
+
+// Collaboration/share workflows
+await wrivenStudio.collaboration.createShareLink('editor')
+wrivenStudio.collaboration.state()
+await wrivenStudio.collaboration.addComment('Please tighten this headline', 'headline')
+await wrivenStudio.collaboration.syncNow()
 ```
 
 Every GUI mutation goes through the same command-oriented document model, so agent-created documents remain editable by humans.
@@ -92,6 +98,7 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Bulk generation/data binding MVP: CSV or JSON rows bind into `{{field}}` tokens through `data.apply` and `bulk.generate`; active page acts as the template, each row becomes an editable page, the Bulk generation panel supports paste-and-generate, and CLI/MCP expose the same workflow.
 - Editable generation MVP: prompt-to-document generation through `design.generate`, `wrivenStudio.generate()`, the Generate design panel, CLI `generate`, and MCP `generate_design`. The current provider is deterministic/local heuristic generation, so it works offline without an API key; generated objects are semantic text/shape layers humans can keep editing.
 - Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, manual cloud save by default, explicit opt-in Auto-sync after local autosave while signed in, local-first offline fallback.
+- Collaboration foundation: owner-created viewer/editor share links, public shared-document loading by unguessable token, comments attached to the current page or selected element, resolve/reopen workflow, lightweight presence heartbeats, polling sync, server-revision conflict detection, explicit reload/overwrite recovery, and view-only client/server enforcement. This is not CRDT realtime co-editing yet.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
 
 ## CLI
@@ -119,8 +126,18 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `GET /api/auth/me`
 - `GET|POST /api/designs`
 - `GET|DELETE /api/designs/:id`
+- `GET|POST /api/designs/:id/shares`
+- `DELETE /api/designs/:id/shares/:token`
+- `GET /api/designs/:id/comments`
+- `GET /api/shared/:token`
+- `POST /api/shared/:token/document`
+- `POST /api/shared/:token/comments`
+- `POST /api/shared/:token/comments/:commentId/resolve`
+- `POST /api/shared/:token/presence`
 
-v0.4/v0.5 cloud storage is single-node, not yet a managed multi-region backend. Email verification, password reset, OAuth, sharing, team permissions and realtime collaboration are intentionally out of scope.
+Cloud document `revision` values returned by the API are server-side sync revisions. Shared editor saves require the current `baseRevision`; stale writes return HTTP 409 with the server document instead of silently overwriting another collaborator.
+
+v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, team permissions, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope.
 
 ## MCP server
 

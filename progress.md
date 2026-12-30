@@ -183,3 +183,6 @@ Giới hạn MVP: chưa realtime co-editing từng operation/CRDT/websocket, ch�
 ## Log v0.7
 
 - 2026-12-30: chốt scope v0.7 collaboration/sharing/comments và bắt đầu implement backend share/comment/presence foundation.
+- 2026-12-30: implement backend v0.7: `shares`, `comments`, `presence` SQLite tables; owner share create/list/revoke routes; public shared load/document save/comment/resolve/presence routes; server-managed cloud sync revisions và stale write HTTP 409.
+- 2026-12-30: implement editor collaboration client: shared link initialize/load, read-only viewer guards, editor autosync qua shared token, polling + presence heartbeat, clean auto-reload, dirty conflict state, reload/overwrite recovery, Share panel, Collaboration panel comments/presence, SDK `wrivenStudio.collaboration`; package/SDK/MCP version `0.7.0`.
+- 2026-12-30: targeted validation trước full suite: lint/build pass, cloud unit **3/3** pass, collaboration e2e targeted pass cho editor link sync, presence/comment propagation và viewer read-only guard. Commit implementation `b4ced95` đã push.
