@@ -10,6 +10,7 @@ import {
   type DesignElement,
   type ElementPatch,
 } from '../models/document';
+import { applyDataRowToDocument, generateBulkDocument, parseDataRows } from '../dataBinding';
 import { generateEditableDesign } from '../generation';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 
@@ -405,6 +406,17 @@ export class EditorCore {
   private applyCommand(command: EditorCommand): unknown {
     const payload = command.payload ?? {};
     switch (command.type) {
+      case 'data.apply': {
+        const rows = parseDataRows(payload.row ?? payload.values ?? payload.rows ?? payload.data);
+        if (!rows.length) throw new Error('data.apply requires one data row');
+        this.document = applyDataRowToDocument(this.document, rows[0], payload.pageId === undefined ? undefined : String(payload.pageId));
+        return { row: rows[0], inspection: this.inspect() };
+      }
+      case 'bulk.generate': {
+        const rows = parseDataRows(payload.rows ?? payload.data ?? payload.csv);
+        this.document = generateBulkDocument(this.document, rows);
+        return { rowCount: rows.length, inspection: this.inspect() };
+      }
       case 'design.generate': {
         const generated = generateEditableDesign({
           prompt: String(payload.prompt ?? ''),
