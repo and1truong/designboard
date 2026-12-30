@@ -288,6 +288,32 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('bulk-generates data-bound pages through the GUI', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => (window as any).wrivenStudio.execute({
+      type: 'element.create',
+      payload: { id: 'binding_headline', type: 'text', content: '{{headline}}', x: 120, y: 120, width: 700, height: 90, role: 'headline' },
+    }));
+    await page.getByLabel('Data rows').fill('headline,page\nFirst Bulk Title,First bulk\nSecond Bulk Title,Second bulk\nThird Bulk Title,Third bulk');
+    await page.getByRole('button', { name: 'Generate pages' }).click();
+    await page.waitForSelector('text=Generated 3 data-bound pages');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 3);
+
+    const generated = await page.evaluate(() => (window as any).wrivenStudio.getDocument());
+    expect(generated.pages.map((item: any) => item.name)).toEqual(['First bulk', 'Second bulk', 'Third bulk']);
+    expect(generated.elements.filter((element: any) => element.pageId === 'page_1').some((element: any) => element.content === 'First Bulk Title')).toBe(true);
+    expect(generated.elements.filter((element: any) => element.pageId === 'page_2').some((element: any) => element.content === 'Second Bulk Title')).toBe(true);
+
+    await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'page.select', payload: { id: 'page_3' } }));
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().activePageId === 'page_3');
+    expect(await page.locator('.layer-row').count()).toBe(generated.elements.filter((element: any) => element.pageId === 'page_3').length);
+
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 1);
+    await page.close();
+  }, 30000);
+
   it('keeps Agent inspection read-only and returns a visual PNG preview', async () => {
     const page = await createEditorPage();
     const result = await page.evaluate(async () => {

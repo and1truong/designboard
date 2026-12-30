@@ -41,6 +41,7 @@ describe('Wriven design MCP server', () => {
     expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
       'create_document',
       'generate_design',
+      'bulk_generate',
       'apply_transaction',
       'inspect_document',
       'validate_design',
@@ -115,6 +116,15 @@ describe('Wriven design MCP server', () => {
     expect(exported.ok).toBe(true);
     expect((await stat(pngPath)).size).toBeGreaterThan(1000);
     expect((await readFile(pngPath)).subarray(1, 4).toString()).toBe('PNG');
+
+    const bulked = payload(await client.callTool({
+      name: 'bulk_generate',
+      arguments: { documentPath, rows: 'headline,page\nBulk One,First bulk\nBulk Two,Second bulk' },
+    }));
+    expect(bulked.ok).toBe(true);
+    expect(bulked.data.rowCount).toBe(2);
+    const bulkDocument = JSON.parse(await readFile(documentPath, 'utf8'));
+    expect(bulkDocument.pages).toHaveLength(2);
   }, 30000);
 
   it('dry-runs transactions without writing them to disk', async () => {

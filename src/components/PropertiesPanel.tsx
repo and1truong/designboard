@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } from 'lucide-react';
+import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -255,6 +256,63 @@ function GenerateSection() {
   );
 }
 
+
+function BulkSection() {
+  const execute = useEditorStore((state) => state.execute);
+  const [dataText, setDataText] = useState('headline,cta,page\nAurora Coffee,SHOP NOW,First variant\nSolar Lamp,LEARN MORE,Second variant');
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  const rows = () => parseDataRows(dataText);
+  const showError = (cause: unknown) => {
+    setStatus('');
+    setError(cause instanceof Error ? cause.message : String(cause));
+  };
+
+  const applyFirst = () => {
+    try {
+      const first = rows()[0];
+      if (!first) throw new Error('Chưa có data row nào');
+      const result = execute({ type: 'data.apply', payload: { row: first } });
+      if (!result.ok) throw new Error(result.error);
+      setError('');
+      setStatus('Applied first row to active page. Undo để quay lại template token.');
+    } catch (cause) {
+      showError(cause);
+    }
+  };
+
+  const generatePages = () => {
+    try {
+      const parsed = rows();
+      if (!parsed.length) throw new Error('Chưa có data row nào');
+      const result = execute({ type: 'bulk.generate', payload: { rows: parsed } });
+      if (!result.ok) throw new Error(result.error);
+      setError('');
+      setStatus(`Generated ${parsed.length} data-bound pages from active page template.`);
+    } catch (cause) {
+      showError(cause);
+    }
+  };
+
+  return (
+    <section className="bulk-panel">
+      <h3>Bulk generation</h3>
+      <p className="muted-copy">Dùng active page làm template với token <code>{'{{field}}'}</code>. Paste CSV có header hoặc JSON array.</p>
+      <label className="field">
+        <span>Data rows</span>
+        <textarea rows={5} value={dataText} onChange={(event) => setDataText(event.target.value)} />
+      </label>
+      {error && <p className="cloud-error">{error}</p>}
+      {status && <p className="generation-status">{status}</p>}
+      <div className="quick-row">
+        <button className="mini-button" onClick={applyFirst}>Preview first row</button>
+        <button className="mini-button primary" onClick={generatePages}>Generate pages</button>
+      </div>
+    </section>
+  );
+}
+
 function CloudSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const designs = useEditorStore((state) => state.cloudDesigns);
@@ -361,6 +419,7 @@ function DocumentProperties() {
       </div>
       <ColorField label="Background" value={document.background} onCommit={(color) => execute({ type: 'document.background', payload: { color } })} />
       <GenerateSection />
+      <BulkSection />
       <section>
         <h3>Assets</h3>
         {document.assets.length === 0 && <p className="muted-copy">Chưa có asset nào. Import image để tái sử dụng ở nhiều page.</p>}

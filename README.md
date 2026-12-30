@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.5.
+Agent-native, browser-based 2D design editor v0.6.
 
 The product is built around a shared editor engine for two clients:
 
@@ -61,6 +61,8 @@ wrivenStudio.execute({
   payload: { name: 'Version B' },
 })
 wrivenStudio.generate('Create a luxury poster for Aurora Coffee launch', 1080, 1080)
+wrivenStudio.dataApply({ headline: 'AURORA LAUNCH', cta: 'SHOP NOW' })
+wrivenStudio.bulkGenerate([{ headline: 'First', cta: 'BUY' }, { headline: 'Second', cta: 'LEARN' }])
 wrivenStudio.execute({
   type: 'template.apply',
   payload: { template: 'promo', variables: { headline: 'TET SALE', cta: 'MUA NGAY' } },
@@ -87,6 +89,7 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
 - Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.
+- Bulk generation/data binding MVP: CSV or JSON rows bind into `{{field}}` tokens through `data.apply` and `bulk.generate`; active page acts as the template, each row becomes an editable page, the Bulk generation panel supports paste-and-generate, and CLI/MCP expose the same workflow.
 - Editable generation MVP: prompt-to-document generation through `design.generate`, `wrivenStudio.generate()`, the Generate design panel, CLI `generate`, and MCP `generate_design`. The current provider is deterministic/local heuristic generation, so it works offline without an API key; generated objects are semantic text/shape layers humans can keep editing.
 - Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, manual cloud save by default, explicit opt-in Auto-sync after local autosave while signed in, local-first offline fallback.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
@@ -96,6 +99,8 @@ Every GUI mutation goes through the same command-oriented document model, so age
 ```bash
 npm run design -- create --width 1080 --height 1080 --name "Poster" --output poster.design.json
 npm run design -- generate --prompt "Create a minimal product poster for Solar Lamp" --output generated.design.json
+npm run design -- bulk generated.design.json rows.csv --output bulk.design.json
+npm run design -- render bulk.design.json --all-pages --output-dir exports/pages
 npm run design -- apply poster.design.json examples/commands/promo-banner.json --output poster.design.json
 npm run design -- inspect poster.design.json
 npm run design -- validate poster.design.json
@@ -143,6 +148,7 @@ Exposed tools:
 
 - `create_document`
 - `generate_design`
+- `bulk_generate`
 - `get_document`
 - `find_elements`
 - `apply_transaction`

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
 import { createEmptyDocument } from '../editor/models/document';
-import { hydrateAssetPaths, loadDocument, renderDocumentFile, saveDocument } from '../editor/services/HeadlessDesignService';
+import { hydrateAssetPaths, loadDocument, renderDocumentFile, renderDocumentImage, saveDocument } from '../editor/services/HeadlessDesignService';
 
 interface CliOptions {
   [key: string]: string | boolean | undefined;
@@ -38,7 +39,10 @@ Usage:
   design inspect poster.design.json
   design validate poster.design.json
   design apply poster.design.json commands.json --output poster.design.json
+  design bulk poster.design.json rows.csv --output bulk.design.json
+  design bind poster.design.json rows.csv --output bound.design.json
   design render poster.design.json --output poster.png [--format png|jpeg] [--scale 1]
+  design render bulk.design.json --all-pages --output-dir exports/pages [--scale 1]
 
 commands.json can be either an array of commands or:
   { "transaction": true, "name": "Create banner", "commands": [...] }
@@ -91,6 +95,24 @@ async function main(): Promise<void> {
   const document = await loadDocument(input);
   const core = new EditorCore(document);
 
+  if (command === 'bulk' || command === 'bind') {
+    const dataPath = positional[1] ?? (typeof options.data === 'string' ? options.data : undefined);
+    if (!dataPath) throw new Error(`Missing CSV/JSON data path for command "${command}"`);
+    const rows = await readFile(dataPath, 'utf8');
+    const result = core.execute({
+      type: command === 'bulk' ? 'bulk.generate' : 'data.apply',
+      payload: { rows },
+    });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 2;
+      return;
+    }
+    const output = String(options.output ?? input);
+    await saveDocument(output, core);
+    return;
+  }
+
   if (command === 'inspect') {
     console.log(JSON.stringify(core.inspect(), null, 2));
     return;
@@ -139,6 +161,23 @@ async function main(): Promise<void> {
     const formatOption = String(options.format ?? (output.endsWith('.jpg') || output.endsWith('.jpeg') ? 'jpeg' : 'png'));
     if (formatOption !== 'png' && formatOption !== 'jpeg') throw new Error('--format must be png or jpeg');
     const scale = numberOption(options, 'scale', 1);
+    if (options['all-pages']) {
+      const outputDir = String(options['output-dir'] ?? `${input.replace(/\.(design\.)?json$/i, '')}-pages`);
+      await mkdir(outputDir, { recursive: true });
+      const extension = formatOption === 'jpeg' ? 'jpg' : 'png';
+      const outputs: string[] = [];
+      for (let index = 0; index < document.pages.length; index += 1) {
+        const pageInfo = document.pages[index];
+        const pageDocument = structuredClone(document);
+        pageDocument.activePageId = pageInfo.id;
+        const safeName = pageInfo.name.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '') || 'page';
+        const pageOutput = join(outputDir, `${String(index + 1).padStart(2, '0')}-${safeName}.${extension}`);
+        await renderDocumentImage(pageDocument, formatOption, scale, pageOutput);
+        outputs.push(pageOutput);
+      }
+      console.log(JSON.stringify({ ok: true, outputDir, format: formatOption, scale, pages: outputs.length, outputs }, null, 2));
+      return;
+    }
     await renderDocumentFile(input, output, formatOption, scale);
     console.log(JSON.stringify({ ok: true, output, format: formatOption, scale }, null, 2));
     return;

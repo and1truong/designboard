@@ -48,7 +48,7 @@ function documentWithoutAssetPayloads(document: DesignDocument): DocumentWithout
 export function createDesignMcpServer(): McpServer {
   const server = new McpServer({
     name: 'wriven-design',
-    version: '0.5.0',
+    version: '0.6.0',
   });
   const cores = new Map<string, { core: EditorCore; mtimeMs: number }>();
 
@@ -105,6 +105,25 @@ export function createDesignMcpServer(): McpServer {
       if (!result.ok) return jsonResult(result);
       await persistCore(outputPath, core);
       return jsonResult({ ...result, outputPath });
+    },
+  );
+
+  server.registerTool(
+    'bulk_generate',
+    {
+      title: 'Bulk generate data-bound pages',
+      description: 'Use the active page of an existing document as a token template and generate one page per CSV/JSON data row.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        rows: z.string().min(1).describe('CSV with header row or JSON array of row objects'),
+        outputPath: z.string().optional().describe('Defaults to overwriting documentPath'),
+      },
+    },
+    async ({ documentPath, rows, outputPath }) => {
+      const core = await coreFor(documentPath);
+      const result = core.execute({ type: 'bulk.generate', payload: { rows } });
+      if (result.ok) await persistCore(outputPath ?? documentPath, core);
+      return jsonResult({ ...result, outputPath: result.ok ? outputPath ?? documentPath : undefined });
     },
   );
 
