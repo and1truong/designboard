@@ -630,4 +630,47 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+
+  it('reuses unchanged renderer objects and avoids full syncs for selection changes', async () => {
+    const page = await createEditorPage();
+    const initialSyncs = await page.evaluate(() => ((window as any).wrivenStudio.performance()?.documentSyncs ?? 0));
+    await page.evaluate(() => {
+      const commands = Array.from({ length: 80 }, (_, index) => ({
+        type: 'element.create',
+        payload: {
+          id: `perf_shape_${index}`,
+          type: 'rectangle',
+          x: 40 + (index % 10) * 80,
+          y: 40 + Math.floor(index / 10) * 80,
+          width: 48,
+          height: 42,
+          fill: '#6366F1',
+          strokeWidth: 0,
+          name: `Perf shape ${index}`,
+        },
+      }));
+      (window as any).wrivenStudio.transaction('Renderer performance fixture', commands);
+    });
+    await page.waitForFunction((count) => (window as any).wrivenStudio.performance()?.documentSyncs > count, initialSyncs);
+    await page.waitForTimeout(120);
+
+    const beforeSelection = await page.evaluate(() => (window as any).wrivenStudio.performance());
+    await page.locator('.layer-row').filter({ hasText: 'Perf shape 0' }).first().locator('.layer-label').click();
+    await page.waitForFunction((count) => (window as any).wrivenStudio.performance()?.selectionSyncs > count, beforeSelection.selectionSyncs);
+    const afterSelection = await page.evaluate(() => (window as any).wrivenStudio.performance());
+    expect(afterSelection.documentSyncs).toBe(beforeSelection.documentSyncs);
+    expect(afterSelection.selectionSyncs).toBe(beforeSelection.selectionSyncs + 1);
+
+    const beforeUpdate = await page.evaluate(() => (window as any).wrivenStudio.performance());
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'perf_shape_0', x: 45 } });
+    });
+    await page.waitForFunction((count) => (window as any).wrivenStudio.performance()?.documentSyncs > count, beforeUpdate.documentSyncs);
+    const afterUpdate = await page.evaluate(() => (window as any).wrivenStudio.performance());
+    expect(afterUpdate.lastObjectsReused).toBeGreaterThanOrEqual(75);
+    expect(afterUpdate.lastObjectsCreated).toBeLessThanOrEqual(8);
+    console.log('renderer-performance-stats', JSON.stringify(afterUpdate));
+    await page.close();
+  }, 30000);
+
 });

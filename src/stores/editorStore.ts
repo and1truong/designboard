@@ -105,6 +105,7 @@ interface EditorState {
   setSharedGuestName: (name: string) => void;
   validateDesign: () => ReturnType<EditorCore['validate']>;
   inspect: () => ReturnType<EditorCore['inspect']>;
+  rendererPerformance: () => ReturnType<FabricRenderer['getPerformanceStats']> | undefined;
 }
 
 const core = new EditorCore(createStarterDocument());
@@ -418,7 +419,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   selectElements: (ids) => {
     const expanded = expandIdsToGroups(get().document, ids);
     set({ selectedIds: expanded });
-    void renderer?.sync(get().document, expanded);
+    if (!renderer?.selectObjects(expanded)) void renderer?.sync(get().document, expanded);
   },
   setZoom: (zoom) => set({ zoom }),
 
@@ -937,6 +938,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   validateDesign: () => core.validate(),
   inspect: () => core.inspect(),
+  rendererPerformance: () => renderer?.getPerformanceStats(),
 }));
 
 core.subscribe((document) => {

@@ -13,6 +13,7 @@ export interface WrivenStudioSdk {
   clearAnimation: (id: string) => unknown;
   transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => unknown;
   inspect: () => unknown;
+  performance: () => unknown;
   validate: (checks?: string[]) => unknown;
   find: (query: { id?: string; type?: string; role?: string; groupId?: string; pageId?: string; tag?: string; text?: string }) => unknown;
   getDocument: () => unknown;
@@ -43,6 +44,7 @@ export function createStudioSdk(): WrivenStudioSdk {
     clearAnimation: (id) => useEditorStore.getState().execute({ type: 'animation.clear', payload: { id } }),
     transaction: (name, commands, dryRun = false) => useEditorStore.getState().transaction(name, commands, dryRun),
     inspect: () => useEditorStore.getState().inspect(),
+    performance: () => useEditorStore.getState().rendererPerformance(),
     validate: (checks) => getEditorCore().validate(checks),
     find: (query) => getEditorCore().find(query),
     getDocument: () => useEditorStore.getState().document,

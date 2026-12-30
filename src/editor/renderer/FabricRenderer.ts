@@ -1,6 +1,6 @@
 import { ActiveSelection, Canvas, Point, Rect, util, type FabricObject, type TPointerEventInfo } from 'fabric';
 import { getPageElements, type DesignDocument } from '../models/document';
-import { createFabricObject, elementIdOf, isViewportOnly, type WrivenFabricObject } from './fabricObjects';
+import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, type WrivenFabricObject } from './fabricObjects';
 import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
 
 interface FabricRendererCallbacks {
@@ -41,6 +41,74 @@ function patchFromObject(object: FabricObject): Record<string, unknown> {
   return patch;
 }
 
+export interface RendererPerformanceStats {
+  documentSyncs: number;
+  selectionSyncs: number;
+  lastDocumentSyncMs: number;
+  lastSelectionSyncMs: number;
+  lastObjectsCreated: number;
+  lastObjectsReused: number;
+  totalObjectsCreated: number;
+  totalObjectsReused: number;
+}
+
+function stableSerialize(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => item === undefined ? 'null' : stableSerialize(item)).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableSerialize(item)}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const assetFingerprintCache = new Map<string, string>();
+
+function hashAssetDataUrl(dataUrl: string): string {
+  const cached = assetFingerprintCache.get(dataUrl);
+  if (cached) return cached;
+  let hash = 2166136261;
+  for (let index = 0; index < dataUrl.length; index += 1) {
+    hash ^= dataUrl.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  const fingerprint = `${dataUrl.length}:${(hash >>> 0).toString(36)}`;
+  if (assetFingerprintCache.size >= 100) {
+    const oldestKey = assetFingerprintCache.keys().next().value;
+    if (oldestKey) assetFingerprintCache.delete(oldestKey);
+  }
+  assetFingerprintCache.set(dataUrl, fingerprint);
+  return fingerprint;
+}
+
+function elementFingerprint(element: DesignDocument['elements'][number], document: DesignDocument): string {
+  const asset = element.type === 'image' ? document.assets.find((item) => item.id === element.assetId) : undefined;
+  return stableSerialize({
+    element,
+    asset: asset ? {
+      id: asset.id,
+      width: asset.width,
+      height: asset.height,
+      mimeType: asset.mimeType,
+      fingerprint: hashAssetDataUrl(asset.dataUrl),
+    } : undefined,
+  });
+}
+
+function closeEnough(left: unknown, right: unknown, tolerance = 0.76): boolean {
+  return Math.abs(Number(left ?? 0) - Number(right ?? 0)) <= tolerance;
+}
+
+function objectGeometryMatches(object: FabricObject, element: DesignDocument['elements'][number]): boolean {
+  const patch = fabricObjectToPatch(object);
+  if (!closeEnough(patch.x, element.x) || !closeEnough(patch.y, element.y) || !closeEnough(patch.width, element.width)) return false;
+  if (element.type !== 'text' && !closeEnough(patch.height, element.height)) return false;
+  if (!closeEnough(patch.rotation, element.rotation) || !closeEnough(patch.opacity, element.opacity, 0.01)) return false;
+  return Boolean(patch.flipX) === Boolean(element.flipX) && Boolean(patch.flipY) === Boolean(element.flipY);
+}
+
 export class FabricRenderer {
   readonly canvas: Canvas;
   private callbacks: FabricRendererCallbacks;
@@ -58,6 +126,17 @@ export class FabricRenderer {
   private expandingSelection = false;
   private animationPlaybackToken = 0;
   private animationRestore: Array<{ object: FabricObject; state: ReturnType<typeof captureFabricState> }> = [];
+  private objectCache = new Map<string, { fingerprint: string; object: WrivenFabricObject }>();
+  private performanceStats: RendererPerformanceStats = {
+    documentSyncs: 0,
+    selectionSyncs: 0,
+    lastDocumentSyncMs: 0,
+    lastSelectionSyncMs: 0,
+    lastObjectsCreated: 0,
+    lastObjectsReused: 0,
+    totalObjectsCreated: 0,
+    totalObjectsReused: 0,
+  };
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = true;
   };
@@ -134,9 +213,33 @@ export class FabricRenderer {
         { position: element.y + element.height, elementId: element.id },
       );
     }
+    const startedAt = performance.now();
+    const activeIds = new Set(pageElements.map((element) => element.id));
+    for (const id of this.objectCache.keys()) {
+      if (!activeIds.has(id)) this.objectCache.delete(id);
+    }
     const objects = [] as FabricObject[];
+    let objectsCreated = 0;
+    let objectsReused = 0;
     for (const element of pageElements) {
-      objects.push(await createFabricObject(element, document));
+      const fingerprint = elementFingerprint(element, document);
+      const cached = this.objectCache.get(element.id);
+      let object: WrivenFabricObject;
+      if (cached && cached.fingerprint === fingerprint && objectGeometryMatches(cached.object, element)) {
+        object = cached.object;
+        object.set({
+          visible: element.visible,
+          selectable: !element.locked,
+          evented: !element.locked,
+          hasControls: !element.locked,
+        });
+        objectsReused += 1;
+      } else {
+        object = await createFabricObject(element, document);
+        objectsCreated += 1;
+      }
+      this.objectCache.set(element.id, { fingerprint, object });
+      objects.push(object);
     }
     if (this.disposed || token !== this.syncToken) return;
 
@@ -163,6 +266,12 @@ export class FabricRenderer {
     this.canvas.add(artboard);
     this.canvas.add(...objects);
 
+    this.performanceStats.documentSyncs += 1;
+    this.performanceStats.lastDocumentSyncMs = performance.now() - startedAt;
+    this.performanceStats.lastObjectsCreated = objectsCreated;
+    this.performanceStats.lastObjectsReused = objectsReused;
+    this.performanceStats.totalObjectsCreated += objectsCreated;
+    this.performanceStats.totalObjectsReused += objectsReused;
     this.canvas.requestRenderAll();
     requestAnimationFrame(() => {
       if (token !== this.syncToken || this.disposed) return;
@@ -175,6 +284,37 @@ export class FabricRenderer {
       this.canvas.requestRenderAll();
       this.isSyncing = false;
     });
+  }
+
+  selectObjects(selectedIds: string[]): boolean {
+    if (this.isSyncing || this.disposed) return false;
+    const startedAt = performance.now();
+    const objectsById = new Map<string, FabricObject>();
+    for (const object of this.canvas.getObjects()) {
+      const id = elementIdOf(object);
+      if (id) objectsById.set(id, object);
+    }
+    if (selectedIds.some((id) => !objectsById.has(id))) return false;
+    const selectedObjects = selectedIds.map((id) => objectsById.get(id)!).filter(Boolean);
+    this.isSyncing = true;
+    if (selectedObjects.length === 1) {
+      this.canvas.setActiveObject(selectedObjects[0]);
+    } else if (selectedObjects.length > 1) {
+      this.canvas.setActiveObject(new ActiveSelection(selectedObjects, { canvas: this.canvas }));
+    } else {
+      this.canvas.discardActiveObject();
+    }
+    this.performanceStats.selectionSyncs += 1;
+    this.performanceStats.lastSelectionSyncMs = performance.now() - startedAt;
+    this.canvas.requestRenderAll();
+    requestAnimationFrame(() => {
+      this.isSyncing = false;
+    });
+    return true;
+  }
+
+  getPerformanceStats(): RendererPerformanceStats {
+    return { ...this.performanceStats };
   }
 
   playAnimations(ids?: string[]): number {
@@ -239,6 +379,7 @@ export class FabricRenderer {
 
   dispose(): void {
     this.animationPlaybackToken += 1;
+    this.objectCache.clear();
     this.disposed = true;
     window.removeEventListener('keydown', this.keyDown);
     window.removeEventListener('keyup', this.keyUp);
