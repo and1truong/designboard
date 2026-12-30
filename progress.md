@@ -240,3 +240,19 @@ Giới hạn MVP: chưa chuyển sang CRDT/websocket, chưa WASM/WebGL renderer,
 - 2026-12-30: sau fixes, validation local final: `npm run build` pass, `npm run lint` pass, `npm test` **45/45 pass** trên Fabric 6.x + self-hosted font + share guard.
 
 - 2026-12-30: deploy production App version 19 trên port `4192`, commit `84fbf45`; cleanup server v17/v18, chỉ còn port `4192`. Production retest recording pass: fresh anonymous load usable, console/page errors clean, không CSP/font violation, không external Google Fonts, anonymous bootstrap chỉ `/api/auth/me` 200, không `/shares` 404 trước save, cloud signup/save/reload/restore/delete pass, health/security headers/origin 400/403 smoke pass. Renderer production quick stats: selection +1/document sync +0 (~0.3ms); update một object reuse 3/4 objects, create 1 (~5.3ms). Evidence: `/home/ubuntu/screencasts/rec-40fc8253-b1d3-4064-b5c1-4d5b6fb1acf6/rec-40fc8253-b1d3-4064-b5c1-4d5b6fb1acf6-edited.mp4`, `/home/ubuntu/screenshots/wriven_v19_load_performance_evidence.png`, `/home/ubuntu/screenshots/wriven_v19_cloud_flow_evidence.png`.
+
+## v1.0 phase 1 — đang làm
+
+Mục tiêu roadmap v1.0 là Commercial SaaS. Vì đây là phạm vi lớn, phase 1 chọn nền monetization/account entitlements trước khi mở rộng tiếp:
+
+1. Plan model rõ ràng: Free/Pro, subscription status, billing metadata và migration SQLite an toàn cho existing users.
+2. Entitlement enforcement đầu tiên: giới hạn số cloud designs theo plan, enforce server-side khi tạo cloud document mới; response lỗi có thông tin upgrade.
+3. Stripe-ready billing foundation: endpoints status/checkout/portal/webhook, verify webhook signature, cập nhật plan từ Stripe events. Sandbox self-upgrade chỉ bật khi `WRIVEN_BILLING_SANDBOX=true`; production không bật nếu chưa cấu hình rõ.
+4. Billing UI tối thiểu trong editor: plan hiện tại, usage/limit, upgrade/manage status, lỗi limit dễ hiểu.
+5. Regression tests, docs, deploy production và recording evidence.
+
+Giới hạn phase 1: chưa thu tiền thật nếu chưa có Stripe secret/price/webhook env; chưa team/workspace roles, invoice history, tax/currency localization, email verification/password reset/OAuth hay enterprise SSO. Phase này không tự cấu hình Stripe production vì cần secrets từ chú.
+
+## Log v1.0
+
+- 2026-12-30: chốt scope v1.0 phase 1 commercial SaaS billing/plans/entitlements.
