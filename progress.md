@@ -143,3 +143,16 @@ Giới hạn MVP: chưa gọi external LLM vì chưa có provider API key; heuri
 - 2026-12-30: deploy production v0.5 App version 11, port `4184`, commit `ec04165`. Production UI recording pass: Generate panel tạo Aurora Coffee luxury promo 8 objects, layers semantic, không clip; edit headline qua Properties; undo/redo edit và undo/redo generation đúng; SDK `wrivenStudio.generate` tạo Solar Lamp 800×800 7 objects có `editable-generation`; reload persist local; console sạch. Đã cleanup server cũ, chỉ còn port `4184`.
 
 Giới hạn v0.5 hiện tại: generation provider là deterministic/local heuristic, chưa phải external generative LLM vì chưa có provider API key; chưa generate ảnh bitmap, brand kit, iterative chat refinement hay layout critique nâng cao. Text Properties textarea commit khi blur/Tab, không live-update từng keystroke.
+
+## v0.6 — đang làm
+
+Mục tiêu theo roadmap: bulk generation, data binding. Scope MVP chọn cho đợt này:
+
+1. Data rows từ CSV hoặc JSON array, field là string; parser thuần TypeScript không dependency mới.
+2. Token binding `{{field}}` vào text content/name/description; command `data.apply` apply row đầu vào active page.
+3. Command `bulk.generate` dùng active page hiện tại làm template, tạo một page cho mỗi row, remap element/group/page ids, atomic/undoable.
+4. UI Bulk panel paste CSV/JSON, apply first row hoặc generate pages.
+5. CLI hỗ trợ bulk generation và render batch pages nếu implementation giữ được đơn giản/đáng tin.
+6. Unit/e2e coverage rồi deploy production.
+
+Giới hạn MVP: chưa connect Google Sheets/database/API data source; chưa batch export zip trong browser; chưa conditional logic/layout adaptation theo độ dài field ngoài validation hiện có; pages vẫn dùng chung width/height/background.
