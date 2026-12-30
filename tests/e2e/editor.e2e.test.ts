@@ -97,9 +97,14 @@ describe('Wriven Studio browser regression', () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     const cloudResponses: Array<{ path: string; status: number }> = [];
+    const externalFontRequests: string[] = [];
     page.on('response', (response) => {
       const path = new globalThis.URL(response.url()).pathname;
       if (path.startsWith('/api/')) cloudResponses.push({ path, status: response.status() });
+    });
+    page.on('request', (request) => {
+      const host = new globalThis.URL(request.url()).host;
+      if (host === 'fonts.googleapis.com' || host === 'fonts.gstatic.com') externalFontRequests.push(request.url());
     });
     await page.goto(URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('.upper-canvas');
@@ -108,6 +113,7 @@ describe('Wriven Studio browser regression', () => {
     expect(cloudResponses.find((item) => item.path === '/api/auth/me')).toMatchObject({ status: 200 });
     expect(cloudResponses.filter((item) => item.path === '/api/designs')).toHaveLength(0);
     expect(cloudResponses.filter((item) => item.status === 401)).toHaveLength(0);
+    expect(externalFontRequests).toHaveLength(0);
     await context.close();
   });
 
@@ -248,6 +254,10 @@ describe('Wriven Studio browser regression', () => {
 
   it('signs up, saves to cloud, and reloads a cloud document through the GUI', async () => {
     const page = await createEditorPage();
+    const shareStatuses: number[] = [];
+    page.on('response', (response) => {
+      if (new globalThis.URL(response.url()).pathname.includes('/shares')) shareStatuses.push(response.status());
+    });
     const email = `e2e-${Date.now()}@example.com`;
     await page.getByLabel('Email').fill(email);
     await page.getByText('Need account?').click();
@@ -280,6 +290,7 @@ describe('Wriven Studio browser regression', () => {
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Cloud E2E Design');
     expect(await page.locator('.cloud-design-row').count()).toBe(1);
     expect((await page.locator('.cloud-design-row').first().textContent()) ?? '').toContain(`r${savedRevision}`);
+    expect(shareStatuses).not.toContain(404);
     await page.close();
   }, 30000);
 

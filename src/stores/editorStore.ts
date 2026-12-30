@@ -811,6 +811,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
   refreshShareLinks: async () => {
     if (!get().cloudUser) return;
+    const existsInCloud = get().cloudDesigns.some((design) => design.id === get().document.id);
+    if (!existsInCloud) {
+      set({ cloudShares: [] });
+      return;
+    }
     try {
       const shares = await cloudService.listShares(get().document.id);
       set({ cloudShares: shares });
