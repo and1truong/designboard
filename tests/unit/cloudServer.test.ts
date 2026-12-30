@@ -438,6 +438,79 @@ describe('cloud server', () => {
     }
   });
 
+  it('enforces workspace invite and owner/editor/viewer design permissions', async () => {
+    const ownerSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'workspace-owner@example.com', password: 'password123', name: 'Owner' }) });
+    const editorSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'workspace-editor@example.com', password: 'password123', name: 'Editor' }) });
+    const viewerSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'workspace-viewer@example.com', password: 'password123', name: 'Viewer' }) });
+    const outsiderSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'workspace-outsider@example.com', password: 'password123', name: 'Outsider' }) });
+    const ownerCookie = ownerSignup.cookie;
+    const editorCookie = editorSignup.cookie;
+    const viewerCookie = viewerSignup.cookie;
+    const outsiderCookie = outsiderSignup.cookie;
+
+    const created = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Launch Team' }) }, ownerCookie);
+    expect(created.status).toBe(200);
+    const workspace = created.body.workspace;
+    expect(workspace).toMatchObject({ name: 'Launch Team', role: 'owner', memberCount: 1 });
+
+    const editorInvite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'workspace-editor@example.com', role: 'editor' }) }, ownerCookie);
+    expect(editorInvite.status).toBe(200);
+    const viewerInvite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'workspace-viewer@example.com', role: 'viewer' }) }, ownerCookie);
+    expect(viewerInvite.status).toBe(200);
+
+    const wrongEmail = await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: editorInvite.body.invite.token }) }, viewerCookie);
+    expect(wrongEmail.status).toBe(403);
+    const acceptedEditor = await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: editorInvite.body.invite.token }) }, editorCookie);
+    expect(acceptedEditor.status).toBe(200);
+    expect(acceptedEditor.body.workspace).toMatchObject({ id: workspace.id, role: 'editor' });
+    const acceptedViewer = await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: viewerInvite.body.invite.token }) }, viewerCookie);
+    expect(acceptedViewer.status).toBe(200);
+
+    const details = await api(`/api/workspaces/${workspace.id}`, {}, editorCookie);
+    expect(details.status).toBe(200);
+    expect(details.body.members).toHaveLength(3);
+    expect(details.body.invites).toHaveLength(0);
+
+    const document = createEmptyDocument(640, 480, 'Workspace design');
+    const ownerSave = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, workspaceId: workspace.id }) }, ownerCookie);
+    expect(ownerSave.status).toBe(200);
+    expect(ownerSave.body.design.workspaceId).toBe(workspace.id);
+
+    const editorList = await api('/api/designs', {}, editorCookie);
+    expect(editorList.status).toBe(200);
+    expect(editorList.body.designs).toHaveLength(1);
+    expect(editorList.body.designs[0]).toMatchObject({ id: document.id, workspaceId: workspace.id, workspaceName: 'Launch Team', workspaceRole: 'editor' });
+
+    const editorLoad = await api(`/api/designs/${document.id}`, {}, editorCookie);
+    expect(editorLoad.status).toBe(200);
+    expect(editorLoad.body.access).toMatchObject({ role: 'editor', workspaceId: workspace.id });
+
+    const edited = structuredClone(document);
+    edited.name = 'Edited by workspace editor';
+    const stale = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: edited, workspaceId: workspace.id, baseRevision: 999 }) }, editorCookie);
+    expect(stale.status).toBe(409);
+    const editorSave = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: edited, workspaceId: workspace.id, baseRevision: ownerSave.body.design.revision }) }, editorCookie);
+    expect(editorSave.status).toBe(200);
+    expect(editorSave.body.design.revision).toBe(ownerSave.body.design.revision + 1);
+
+    expect((await api(`/api/designs/${document.id}`, {}, viewerCookie)).status).toBe(200);
+    const viewerSave = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: edited, workspaceId: workspace.id, baseRevision: editorSave.body.design.revision }) }, viewerCookie);
+    expect(viewerSave.status).toBe(403);
+    expect((await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'viewer' }) }, editorCookie)).status).toBe(403);
+    expect((await api(`/api/designs/${document.id}`, { method: 'DELETE' }, editorCookie)).status).toBe(403);
+
+    const outsiderLoad = await api(`/api/designs/${document.id}`, {}, outsiderCookie);
+    expect(outsiderLoad.status).toBe(404);
+    expect((await api('/api/designs', {}, outsiderCookie)).body.designs).toHaveLength(0);
+
+    const removed = await api(`/api/workspaces/${workspace.id}/members/${viewerSignup.body.user.id}`, { method: 'DELETE' }, ownerCookie);
+    expect(removed.status).toBe(200);
+    expect((await api(`/api/designs/${document.id}`, {}, viewerCookie)).status).toBe(404);
+
+    const ownerDelete = await api(`/api/designs/${document.id}`, { method: 'DELETE' }, ownerCookie);
+    expect(ownerDelete.status).toBe(200);
+  });
+
   it('serves the production shell with restrictive security headers', async () => {
     const staticDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-'));
     const dataDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-data-'));

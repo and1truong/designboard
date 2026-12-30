@@ -14,6 +14,23 @@ export interface CloudUser {
 }
 
 export type BillingPlanId = 'free' | 'pro';
+export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
+
+interface WorkspaceRow {
+  id: string;
+  name: string;
+  ownerId: string;
+  createdAt: string;
+}
+
+interface StoredDesignRow {
+  rowId: number;
+  id: string;
+  user_id: string;
+  workspace_id: string | null;
+  created_at: string;
+  revision: number;
+}
 
 type BillingSubscriptionStatus = 'none' | 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete';
 
@@ -251,6 +268,10 @@ function designSummary(row: Record<string, unknown>) {
     revision: row.revision,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ownerId: row.user_id,
+    workspaceId: row.workspace_id ?? null,
+    workspaceName: row.workspace_name ?? null,
+    workspaceRole: row.workspace_role ?? (row.workspace_id ? undefined : 'owner'),
   };
 }
 
@@ -348,6 +369,31 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (design_id, owner_id, client_id)
     );
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS workspace_members (
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK(role IN ('owner', 'editor', 'viewer')),
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (workspace_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS workspace_members_user ON workspace_members(user_id);
+    CREATE TABLE IF NOT EXISTS workspace_invites (
+      token TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('editor', 'viewer')),
+      inviter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      accepted_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS workspace_invites_workspace ON workspace_invites(workspace_id);
   `);
 
   ensureColumn(database, 'users', 'plan', "plan TEXT NOT NULL DEFAULT 'free'");
@@ -356,6 +402,9 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
   ensureColumn(database, 'users', 'stripe_subscription_id', 'stripe_subscription_id TEXT');
   ensureColumn(database, 'users', 'current_period_end', 'current_period_end TEXT');
   ensureColumn(database, 'users', 'cancel_at_period_end', 'cancel_at_period_end INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(database, 'designs', 'workspace_id', 'workspace_id TEXT');
+  database.exec('CREATE INDEX IF NOT EXISTS designs_workspace ON designs(workspace_id)');
+
 
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY ?? '';
   const stripeProPriceId = process.env.STRIPE_PRICE_PRO ?? '';
@@ -482,6 +531,70 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     const expiresAt = Date.now() + SESSION_TTL_MS;
     database.prepare('INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(token, userId, expiresAt, new Date().toISOString());
     return { token, expiresAt };
+  }
+
+  function workspaceRoleFor(userId: string, workspaceId: string): WorkspaceRole | undefined {
+    const member = database.prepare('SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?').get(workspaceId, userId) as { role: WorkspaceRole } | undefined;
+    if (member) return member.role;
+    const workspace = database.prepare('SELECT owner_id as ownerId FROM workspaces WHERE id = ?').get(workspaceId) as { ownerId: string } | undefined;
+    return workspace?.ownerId === userId ? 'owner' : undefined;
+  }
+
+  function listWorkspacesForUser(userId: string) {
+    return database.prepare(`
+      SELECT w.id, w.name, w.owner_id as ownerId, w.created_at as createdAt, wm.role,
+        (SELECT COUNT(*) FROM workspace_members count_members WHERE count_members.workspace_id = w.id) as memberCount
+      FROM workspaces w
+      JOIN workspace_members wm ON wm.workspace_id = w.id AND wm.user_id = ?
+      ORDER BY w.created_at ASC
+    `).all(userId) as unknown as Array<WorkspaceRow & { role: WorkspaceRole; memberCount: number }>;
+  }
+
+  function workspaceMembers(workspaceId: string) {
+    return database.prepare(`
+      SELECT u.id, u.email, u.name, wm.role, wm.created_at as createdAt
+      FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+      WHERE wm.workspace_id = ? ORDER BY wm.created_at ASC
+    `).all(workspaceId) as Array<Record<string, unknown>>;
+  }
+
+  function workspaceInvites(workspaceId: string) {
+    database.prepare('DELETE FROM workspace_invites WHERE expires_at < ? AND accepted_at IS NULL').run(Date.now());
+    return database.prepare(`
+      SELECT token, email, role, created_at as createdAt, expires_at as expiresAt, accepted_at as acceptedAt
+      FROM workspace_invites WHERE workspace_id = ? ORDER BY created_at DESC
+    `).all(workspaceId) as Array<Record<string, unknown>>;
+  }
+
+  function personalDesignRow(id: string, userId: string): StoredDesignRow | undefined {
+    return database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, created_at, revision FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL')
+      .get(id, userId) as StoredDesignRow | undefined;
+  }
+
+  function workspaceDesignRow(id: string, workspaceId: string): StoredDesignRow | undefined {
+    return database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, created_at, revision FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1')
+      .get(id, workspaceId) as StoredDesignRow | undefined;
+  }
+
+  function designRoleFor(row: StoredDesignRow, user: CloudUser): WorkspaceRole | undefined {
+    if (!row.workspace_id) return row.user_id === user.id ? 'owner' : undefined;
+    return workspaceRoleFor(user.id, row.workspace_id);
+  }
+
+  function findAccessibleDesign(id: string, user: CloudUser): { row: StoredDesignRow; role: WorkspaceRole } | undefined {
+    const personal = personalDesignRow(id, user.id);
+    if (personal) return { row: personal, role: 'owner' };
+    const rows = database.prepare('SELECT rowid as rowId, id, user_id, workspace_id, created_at, revision FROM designs WHERE id = ? AND workspace_id IS NOT NULL')
+      .all(id) as unknown as StoredDesignRow[];
+    for (const row of rows) {
+      const role = designRoleFor(row, user);
+      if (role) return { row, role };
+    }
+    return undefined;
+  }
+
+  function canWriteWorkspaceDesign(role: WorkspaceRole | undefined): boolean {
+    return role === 'owner' || role === 'editor';
   }
 
   function billingUser(userId: string): BillingUserRow | undefined {
@@ -851,22 +964,141 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       }
     }
 
+    if (pathname === '/api/workspaces' && method === 'GET') {
+      return sendJson(response, 200, { ok: true, workspaces: listWorkspacesForUser(user.id) });
+    }
+
+    if (pathname === '/api/workspaces' && method === 'POST') {
+      if (rateLimited(response, clientRateLimitKey(request, 'create-workspace', user.id), 20)) return;
+      const body = await readBody(request) as Record<string, unknown>;
+      const name = String(body.name ?? '').trim();
+      if (name.length < 2 || name.length > 80) return sendError(response, 400, 'Workspace name needs 2-80 characters');
+      const workspace = { id: createId('workspace'), name, ownerId: user.id, createdAt: new Date().toISOString() };
+      transaction(() => {
+        database.prepare('INSERT INTO workspaces (id, name, owner_id, created_at) VALUES (?, ?, ?, ?)')
+          .run(workspace.id, workspace.name, workspace.ownerId, workspace.createdAt);
+        database.prepare('INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)')
+          .run(workspace.id, user.id, 'owner', workspace.createdAt);
+      });
+      return sendJson(response, 200, { ok: true, workspace: { ...workspace, role: 'owner', memberCount: 1 } });
+    }
+
+    if (pathname === '/api/workspaces/accept-invite' && method === 'POST') {
+      if (rateLimited(response, clientRateLimitKey(request, 'accept-invite', user.id), 30)) return;
+      const body = await readBody(request) as Record<string, unknown>;
+      const token = String(body.token ?? '').trim();
+      if (!token || token.length > 200) return sendError(response, 400, 'Invite token is required');
+      const invite = database.prepare(`
+        SELECT token, workspace_id as workspaceId, email, role, expires_at as expiresAt, accepted_at as acceptedAt
+        FROM workspace_invites WHERE token = ?
+      `).get(token) as { token: string; workspaceId: string; email: string; role: Exclude<WorkspaceRole, 'owner'>; expiresAt: number; acceptedAt?: string | null } | undefined;
+      if (!invite || invite.acceptedAt) return sendError(response, 404, 'Invite not found or already accepted');
+      if (invite.expiresAt < Date.now()) return sendError(response, 410, 'Invite expired');
+      if (normalizeEmail(invite.email) !== normalizeEmail(user.email)) return sendError(response, 403, 'Invite belongs to a different email');
+      const membership = transaction(() => {
+        const existing = database.prepare('SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?').get(invite.workspaceId, user.id) as { role: WorkspaceRole } | undefined;
+        const role = existing?.role === 'owner' ? 'owner' : invite.role;
+        database.prepare(`
+          INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = excluded.role
+        `).run(invite.workspaceId, user.id, role, new Date().toISOString());
+        database.prepare('UPDATE workspace_invites SET accepted_at = ? WHERE token = ?').run(new Date().toISOString(), token);
+        return role;
+      });
+      const workspace = database.prepare('SELECT id, name, owner_id as ownerId, created_at as createdAt FROM workspaces WHERE id = ?').get(invite.workspaceId) as WorkspaceRow | undefined;
+      return sendJson(response, 200, { ok: true, workspace: workspace ? { ...workspace, role: membership } : undefined });
+    }
+
+    const workspaceMatch = pathname.match(/^\/api\/workspaces\/([^/]+)$/);
+    if (workspaceMatch && method === 'GET') {
+      const workspaceId = decodeURIComponent(workspaceMatch[1]);
+      const role = workspaceRoleFor(user.id, workspaceId);
+      if (!role) return sendError(response, 404, 'Workspace not found');
+      const workspace = database.prepare('SELECT id, name, owner_id as ownerId, created_at as createdAt FROM workspaces WHERE id = ?').get(workspaceId) as WorkspaceRow | undefined;
+      if (!workspace) return sendError(response, 404, 'Workspace not found');
+      return sendJson(response, 200, {
+        ok: true,
+        workspace: { ...workspace, role },
+        members: workspaceMembers(workspaceId),
+        invites: role === 'owner' ? workspaceInvites(workspaceId) : [],
+      });
+    }
+
+    const workspaceInvitesMatch = pathname.match(/^\/api\/workspaces\/([^/]+)\/invites$/);
+    if (workspaceInvitesMatch && method === 'POST') {
+      const workspaceId = decodeURIComponent(workspaceInvitesMatch[1]);
+      if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can invite members');
+      if (rateLimited(response, clientRateLimitKey(request, 'workspace-invite', user.id), 40)) return;
+      const body = await readBody(request) as Record<string, unknown>;
+      const email = normalizeEmail(body.email);
+      const role = body.role === 'viewer' ? 'viewer' : 'editor';
+      if (!/^\S+@\S+\.\S+$/.test(email)) return sendError(response, 400, 'Invite email không hợp lệ');
+      const invite = {
+        token: randomBytes(24).toString('base64url'),
+        workspaceId,
+        email,
+        role,
+        createdAt: new Date().toISOString(),
+        expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      };
+      database.prepare(`
+        INSERT INTO workspace_invites (token, workspace_id, email, role, inviter_id, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(invite.token, workspaceId, email, role, user.id, invite.createdAt, invite.expiresAt);
+      return sendJson(response, 200, { ok: true, invite });
+    }
+
+    const workspaceMemberMatch = pathname.match(/^\/api\/workspaces\/([^/]+)\/members\/([^/]+)$/);
+    if (workspaceMemberMatch && method === 'DELETE') {
+      const workspaceId = decodeURIComponent(workspaceMemberMatch[1]);
+      const memberId = decodeURIComponent(workspaceMemberMatch[2]);
+      if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can remove members');
+      const workspace = database.prepare('SELECT owner_id as ownerId FROM workspaces WHERE id = ?').get(workspaceId) as { ownerId: string } | undefined;
+      if (!workspace) return sendError(response, 404, 'Workspace not found');
+      if (memberId === workspace.ownerId) return sendError(response, 400, 'Workspace owner cannot be removed');
+      const result = database.prepare('DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?').run(workspaceId, memberId);
+      if (!result.changes) return sendError(response, 404, 'Workspace member not found');
+      return sendJson(response, 200, { ok: true });
+    }
+
     if (pathname === '/api/designs' && method === 'GET') {
-      const rows = database.prepare('SELECT id, name, width, height, revision, created_at, updated_at FROM designs WHERE user_id = ? ORDER BY updated_at DESC').all(user.id) as Array<Record<string, unknown>>;
+      const personalRows = database.prepare(`
+        SELECT id, user_id, workspace_id, name, width, height, revision, created_at, updated_at
+        FROM designs WHERE user_id = ? AND workspace_id IS NULL
+      `).all(user.id) as Array<Record<string, unknown>>;
+      const workspaceRows = database.prepare(`
+        SELECT d.id, d.user_id, d.workspace_id, d.name, d.width, d.height, d.revision, d.created_at, d.updated_at,
+               w.name as workspace_name, wm.role as workspace_role
+        FROM designs d
+        JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ?
+        JOIN workspaces w ON w.id = d.workspace_id
+      `).all(user.id) as Array<Record<string, unknown>>;
+      const rows = [...personalRows, ...workspaceRows]
+        .sort((left, right) => String(right.updated_at).localeCompare(String(left.updated_at)));
       return sendJson(response, 200, { ok: true, designs: rows.map(designSummary) });
     }
 
     if (pathname === '/api/designs' && method === 'POST') {
       if (rateLimited(response, clientRateLimitKey(request, 'cloud-save', user.id), 180)) return;
-      const body = await readBody(request) as { document?: unknown; baseRevision?: unknown };
+      const body = await readBody(request) as { document?: unknown; baseRevision?: unknown; workspaceId?: unknown };
       let document: DesignDocument;
       try {
         document = validateDocument(body.document);
       } catch (error) {
         return sendError(response, 400, `Document không hợp lệ: ${error instanceof Error ? error.message : String(error)}`);
       }
+      const workspaceId = typeof body.workspaceId === 'string' && body.workspaceId.trim() ? body.workspaceId.trim() : null;
+      let role: WorkspaceRole = 'owner';
+      if (workspaceId) {
+        const workspaceRole = workspaceRoleFor(user.id, workspaceId);
+        if (!workspaceRole) return sendError(response, 404, 'Workspace not found');
+        role = workspaceRole;
+        if (!canWriteWorkspaceDesign(role)) return sendError(response, 403, 'Workspace role is read-only');
+      }
       const now = new Date().toISOString();
-      const existing = database.prepare('SELECT created_at, revision FROM designs WHERE id = ? AND user_id = ?').get(document.id, user.id) as { created_at: string; revision: number } | undefined;
+      const existing = workspaceId
+        ? workspaceDesignRow(document.id, workspaceId)
+        : personalDesignRow(document.id, user.id);
       if (!existing) {
         const billing = billingPayload(user);
         if (billing.usage.cloudDesigns >= billing.limits.cloudDesigns) {
@@ -877,50 +1109,63 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
             billing,
           });
         }
+        const conflictingOwnRow = database.prepare('SELECT workspace_id as workspaceId FROM designs WHERE id = ? AND user_id = ? LIMIT 1')
+          .get(document.id, user.id) as { workspaceId: string | null } | undefined;
+        if (conflictingOwnRow) {
+          return sendError(response, 409, 'Document id already exists in another cloud scope');
+        }
       }
       if (existing && Number(body.baseRevision) !== existing.revision) {
         return sendJson(response, 409, { ok: false, error: 'Cloud document changed on server', serverRevision: existing.revision });
       }
       const serverRevision = existing ? existing.revision + 1 : document.revision;
-      database.prepare(`
-        INSERT INTO designs (id, user_id, name, width, height, revision, document_json, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id, user_id) DO UPDATE SET
-          name = excluded.name,
-          width = excluded.width,
-          height = excluded.height,
-          revision = excluded.revision,
-          document_json = excluded.document_json,
-          updated_at = excluded.updated_at
-      `).run(document.id, user.id, document.name, document.width, document.height, serverRevision, JSON.stringify(document), existing?.created_at ?? now, now);
-      return sendJson(response, 200, { ok: true, design: { id: document.id, name: document.name, width: document.width, height: document.height, revision: serverRevision, updatedAt: now } });
+      if (existing) {
+        database.prepare(`
+          UPDATE designs SET name = ?, width = ?, height = ?, revision = ?, document_json = ?, updated_at = ?
+          WHERE rowid = ?
+        `).run(document.name, document.width, document.height, serverRevision, JSON.stringify(document), now, existing.rowId);
+      } else {
+        database.prepare(`
+          INSERT INTO designs (id, user_id, workspace_id, name, width, height, revision, document_json, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(document.id, user.id, workspaceId, document.name, document.width, document.height, serverRevision, JSON.stringify(document), now, now);
+      }
+      return sendJson(response, 200, { ok: true, design: { id: document.id, name: document.name, width: document.width, height: document.height, revision: serverRevision, updatedAt: now, workspaceId } });
     }
 
     const sharesMatch = pathname.match(/^\/api\/designs\/([^/]+)\/shares$/);
     if (sharesMatch && method === 'GET') {
       const id = decodeURIComponent(sharesMatch[1]);
-      if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
+      const access = findAccessibleDesign(id, user);
+      if (!access) return sendError(response, 404, 'Design not found');
+      if (access.role !== 'owner') return sendError(response, 403, 'Only workspace owners can manage share links');
       const rows = database.prepare('SELECT token, role, created_at as createdAt FROM shares WHERE design_id = ? AND owner_id = ? AND revoked_at IS NULL ORDER BY created_at DESC')
-        .all(id, user.id) as Array<Record<string, unknown>>;
+        .all(id, access.row.user_id) as Array<Record<string, unknown>>;
       return sendJson(response, 200, { ok: true, shares: rows });
     }
 
     if (sharesMatch && method === 'POST') {
       if (rateLimited(response, clientRateLimitKey(request, 'create-share', user.id), 30)) return;
       const id = decodeURIComponent(sharesMatch[1]);
-      if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
+      const access = findAccessibleDesign(id, user);
+      if (!access) return sendError(response, 404, 'Design not found');
+      if (access.role !== 'owner') return sendError(response, 403, 'Only workspace owners can manage share links');
       const body = await readBody(request) as Record<string, unknown>;
       const role = body.role === 'editor' ? 'editor' : 'viewer';
       const share = { token: randomBytes(24).toString('base64url'), role, createdAt: new Date().toISOString() };
       database.prepare('INSERT INTO shares (token, design_id, owner_id, role, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(share.token, id, user.id, share.role, share.createdAt);
+        .run(share.token, id, access.row.user_id, share.role, share.createdAt);
       return sendJson(response, 200, { ok: true, share });
     }
 
     const revokeShareMatch = pathname.match(/^\/api\/designs\/([^/]+)\/shares\/([^/]+)$/);
     if (revokeShareMatch && method === 'DELETE') {
+      const designId = decodeURIComponent(revokeShareMatch[1]);
+      const access = findAccessibleDesign(designId, user);
+      if (!access) return sendError(response, 404, 'Design not found');
+      if (access.role !== 'owner') return sendError(response, 403, 'Only workspace owners can manage share links');
       const result = database.prepare('UPDATE shares SET revoked_at = ? WHERE token = ? AND design_id = ? AND owner_id = ? AND revoked_at IS NULL')
-        .run(new Date().toISOString(), decodeURIComponent(revokeShareMatch[2]), decodeURIComponent(revokeShareMatch[1]), user.id);
+        .run(new Date().toISOString(), decodeURIComponent(revokeShareMatch[2]), designId, access.row.user_id);
       if (!result.changes) return sendError(response, 404, 'Share not found');
       return sendJson(response, 200, { ok: true });
     }
@@ -928,26 +1173,37 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     const ownerCommentsMatch = pathname.match(/^\/api\/designs\/([^/]+)\/comments$/);
     if (ownerCommentsMatch && method === 'GET') {
       const id = decodeURIComponent(ownerCommentsMatch[1]);
-      if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
-      return sendJson(response, 200, { ok: true, comments: listComments(id, user.id), presence: listPresence(id, user.id) });
+      const access = findAccessibleDesign(id, user);
+      if (!access) return sendError(response, 404, 'Design not found');
+      return sendJson(response, 200, { ok: true, comments: listComments(id, access.row.user_id), presence: listPresence(id, access.row.user_id) });
     }
 
     const designMatch = pathname.match(/^\/api\/designs\/([^/]+)$/);
     if (designMatch && method === 'GET') {
       const id = decodeURIComponent(designMatch[1]);
-      const row = database.prepare('SELECT document_json FROM designs WHERE id = ? AND user_id = ?').get(id, user.id) as { document_json: string } | undefined;
+      const access = findAccessibleDesign(id, user);
+      if (!access) return sendError(response, 404, 'Design not found');
+      const row = database.prepare('SELECT document_json FROM designs WHERE rowid = ?').get(access.row.rowId) as { document_json: string } | undefined;
       if (!row) return sendError(response, 404, 'Design not found');
-      return sendJson(response, 200, { ok: true, document: JSON.parse(row.document_json) });
+      return sendJson(response, 200, {
+        ok: true,
+        document: JSON.parse(row.document_json),
+        access: { role: access.role, workspaceId: access.row.workspace_id, ownerId: access.row.user_id },
+      });
     }
 
     if (designMatch && method === 'DELETE') {
       const id = decodeURIComponent(designMatch[1]);
+      const access = findAccessibleDesign(id, user);
+      if (!access) return sendError(response, 404, 'Design not found');
+      if (access.role !== 'owner') return sendError(response, 403, 'Only workspace owners can delete cloud designs');
+      const designOwnerId = access.row.user_id;
       const result = transaction(() => {
-        const deleted = database.prepare('DELETE FROM designs WHERE id = ? AND user_id = ?').run(id, user.id);
+        const deleted = database.prepare('DELETE FROM designs WHERE rowid = ?').run(access.row.rowId);
         if (deleted.changes) {
-          database.prepare('DELETE FROM shares WHERE design_id = ? AND owner_id = ?').run(id, user.id);
-          database.prepare('DELETE FROM comments WHERE design_id = ? AND owner_id = ?').run(id, user.id);
-          database.prepare('DELETE FROM presence WHERE design_id = ? AND owner_id = ?').run(id, user.id);
+          database.prepare('DELETE FROM shares WHERE design_id = ? AND owner_id = ?').run(id, designOwnerId);
+          database.prepare('DELETE FROM comments WHERE design_id = ? AND owner_id = ?').run(id, designOwnerId);
+          database.prepare('DELETE FROM presence WHERE design_id = ? AND owner_id = ?').run(id, designOwnerId);
         }
         return deleted;
       });
