@@ -280,6 +280,18 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 - 2026-12-30: deploy production App version 21 port `4194`; production recording phát hiện một UI/console regression thật: editor/viewer load workspace design thì Sharing panel tự gọi owner-only `/shares` và browser log 403, đồng thời vẫn hiển thị share buttons dù server deny. Không có permission bypass; editor save revision `r1→r2`, viewer direct save đúng 403.
 - 2026-12-30: fix regression bằng cách skip `/shares` cho workspace non-owner và hiển thị owner-only note thay share controls. Commit `a59afeb`; metadata lock commit `4dbc3be`. Deploy production App version 22 port `4195`; focused recording pass: anonymous/editor/viewer/owner console đều sạch, editor/viewer không phát sinh `/shares` request, chỉ thấy owner-only note, viewer Save disabled và direct save 403, owner vẫn thấy share controls và `/shares` 200. Disposable production users/workspace/design đã cleanup; remaining rows kiểm tra = 0. Final validation sau fix: lint/build pass, **51/51 tests pass**. Evidence v22: `/home/ubuntu/screencasts/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298-edited.mp4`, `/home/ubuntu/screenshots/wriven_v22_editor_viewer_sharing_readonly_composite.png`, `/home/ubuntu/screenshots/wriven_v22_owner_share_controls.png`; evidence workflow đầy đủ v21: `/home/ubuntu/screencasts/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87-edited.mp4`, `/home/ubuntu/screenshots/wriven_v21_owner_workspace_evidence.png`, `/home/ubuntu/screenshots/wriven_v21_editor_viewer_permission_evidence.png`.
 
+## v1.0 phase 4 — đang làm
+
+Mục tiêu tiếp theo của commercial SaaS là workspace lifecycle/data governance sau khi entitlements/transfer/audit đã có:
+
+1. Owner-only member role management: owner có thể đổi member giữa `editor`/`viewer` sau khi invite đã accept; không đổi owner hiện tại; audit `member.role` rõ previous/new role.
+2. Owner-only workspace export backup JSON: metadata workspace, usage/entitlements, members, invites với token redacted, cloud designs + document JSON, comments, share metadata với token redacted, audit logs; export event được audit.
+3. Owner-only workspace delete bằng explicit confirmation đúng tên workspace; xóa transactional workspace, members, invites, audit, cloud designs trong workspace và shares/comments/presence liên quan. Không hard-delete user accounts.
+4. UI trong Cloud panel: role controls, Export backup download JSON, Delete workspace có nhập exact-name confirmation; lỗi quyền/confirmation dễ hiểu.
+5. Regression tests backend/GUI, production deploy và recording evidence.
+
+Giới hạn phase 4: export là backup/data portability một chiều, chưa có import/restore workspace; delete là destructive hard-delete sau confirmation, chưa có retention/grace period hoặc archive/undelete; chưa external audit shipping; vẫn chưa Stripe thật/email invite thật/realtime CRDT.
+
 ## v1.0 phase 3 — hoàn thành
 
 Mục tiêu tiếp theo của commercial SaaS là hoàn thiện team/workspace operations mà không cần Stripe thật:
