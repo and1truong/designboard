@@ -36,6 +36,7 @@ export interface CloudServerOptions {
   port?: number;
   dataDir?: string;
   staticDir?: string;
+  jsonLimitBytes?: number;
 }
 
 export interface CloudServerHandle {
@@ -47,6 +48,36 @@ export interface CloudServerHandle {
 const SESSION_COOKIE = 'wriven_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const JSON_LIMIT_BYTES = 30 * 1024 * 1024;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+
+class RequestBodyError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const baseSecurityHeaders: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'cross-origin-opener-policy': 'same-origin',
+};
+
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self' https://app.devin.ai",
+].join('; ');
 
 const mimeTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -83,6 +114,7 @@ function sendJson(response: ServerResponse, status: number, value: unknown, head
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
+    ...baseSecurityHeaders,
     ...headers,
   });
   response.end(JSON.stringify(value));
@@ -101,18 +133,52 @@ function parseCookies(request: IncomingMessage): Record<string, string> {
   }).filter(([key]) => key));
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(request: IncomingMessage, maxBytes = JSON_LIMIT_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > JSON_LIMIT_BYTES) throw new Error('JSON body is too large');
+    if (size > maxBytes) throw new RequestBodyError('JSON body is too large', 413);
     chunks.push(buffer);
   }
   if (!chunks.length) return {};
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new RequestBodyError('Malformed JSON body', 400);
+  }
 }
+
+function mutationRejectedByOrigin(request: IncomingMessage): boolean {
+  const method = request.method ?? 'GET';
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+  if (request.headers['sec-fetch-site'] === 'cross-site') return true;
+  const originHeader = request.headers.origin;
+  if (!originHeader) return false;
+  try {
+    const originHost = new URL(originHeader).host.toLowerCase();
+    const forwardedHosts = String(request.headers['x-forwarded-host'] ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
+    const requestHost = String(request.headers.host ?? '').toLowerCase();
+    const allowedHosts = new Set([requestHost, ...forwardedHosts].filter(Boolean));
+    if (allowedHosts.has(originHost)) return false;
+    return !(isLoopbackHost(originHost) && isLoopbackHost(requestHost));
+  } catch {
+    return true;
+  }
+}
+
+function isLoopbackHost(host: string): boolean {
+  const hostname = host.replace(/^\[/, '').replace(/\](?::\d+)?$/, '').replace(/:\d+$/, '').toLowerCase();
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname.endsWith('.localhost');
+}
+
+function clientRateLimitKey(request: IncomingMessage, scope: string, identity = ''): string {
+  const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim();
+  const remote = forwarded || request.socket.remoteAddress || 'unknown';
+  return `${scope}:${remote}:${identity}`;
+}
+
 
 function sessionCookie(token: string, expiresAt: number, secure = false): string {
   return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${new Date(expiresAt).toUTCString()}${secure ? '; Secure' : ''}`;
@@ -164,6 +230,8 @@ async function serveStatic(response: ServerResponse, staticDir: string, pathname
       'content-type': mimeTypes[extname(filePath).toLowerCase()] ?? 'application/octet-stream',
       'content-length': info.size,
       'cache-control': filePath.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable',
+      ...baseSecurityHeaders,
+      ...(filePath.endsWith('index.html') ? { 'content-security-policy': contentSecurityPolicy } : {}),
     });
     createReadStream(filePath).pipe(response);
   } catch {
@@ -236,6 +304,51 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       PRIMARY KEY (design_id, owner_id, client_id)
     );
   `);
+
+  const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+  const serverStartedAt = Date.now();
+
+  function rateLimitExceeded(key: string, limit: number, windowMs = RATE_LIMIT_WINDOW_MS): boolean {
+    const now = Date.now();
+    if (rateLimitBuckets.size > 5000) {
+      for (const [bucketKey, bucket] of rateLimitBuckets) {
+        if (bucket.resetAt <= now) rateLimitBuckets.delete(bucketKey);
+      }
+    }
+    const bucket = rateLimitBuckets.get(key) ?? { count: 0, resetAt: now + windowMs };
+    if (bucket.resetAt <= now) {
+      bucket.count = 0;
+      bucket.resetAt = now + windowMs;
+    }
+    bucket.count += 1;
+    rateLimitBuckets.set(key, bucket);
+    return bucket.count > limit;
+  }
+
+  function rateLimited(response: ServerResponse, key: string, limit: number, windowMs = RATE_LIMIT_WINDOW_MS): boolean {
+    if (!rateLimitExceeded(key, limit, windowMs)) return false;
+    sendError(response, 429, 'Too many requests, please retry later');
+    return true;
+  }
+
+  function cleanupExpiredSessions(): void {
+    database.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  }
+
+  function transaction<T>(work: () => T): T {
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      database.exec('COMMIT');
+      return result;
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  const sessionCleanupTimer = setInterval(cleanupExpiredSessions, 60 * 60 * 1000);
+  sessionCleanupTimer.unref();
 
   function shareAccess(token: string): ShareAccess | undefined {
     const row = database.prepare(`
@@ -314,11 +427,21 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     return { token, expiresAt };
   }
 
+  const readBody = (request: IncomingMessage) => readJsonBody(request, options.jsonLimitBytes ?? JSON_LIMIT_BYTES);
+
   async function handleApi(request: IncomingMessage, response: ServerResponse, pathname: string): Promise<void> {
     const method = request.method ?? 'GET';
 
+    if (pathname === '/api/health' && method === 'GET') {
+      database.prepare('SELECT 1').get();
+      return sendJson(response, 200, { ok: true, status: 'ok', uptimeSeconds: Math.floor((Date.now() - serverStartedAt) / 1000) });
+    }
+
+    if (mutationRejectedByOrigin(request)) return sendError(response, 403, 'Cross-site mutation rejected');
+
     if (pathname === '/api/auth/signup' && method === 'POST') {
-      const body = await readJsonBody(request) as Record<string, unknown>;
+      if (rateLimited(response, clientRateLimitKey(request, 'signup'), 5, 10 * 60 * 1000)) return;
+      const body = await readBody(request) as Record<string, unknown>;
       const email = normalizeEmail(body.email);
       const password = String(body.password ?? '');
       const name = String(body.name ?? '').trim() || email.split('@')[0] || 'Designer';
@@ -326,14 +449,19 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       if (password.length < 8) return sendError(response, 400, 'Password cần ít nhất 8 ký tự');
       if (database.prepare('SELECT id FROM users WHERE email = ?').get(email)) return sendError(response, 409, 'Email đã được đăng ký');
       const user: CloudUser = { id: createId('user'), email, name };
-      database.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(user.id, user.email, user.name, hashPassword(password), new Date().toISOString());
-      const session = createSession(user.id);
+      const session = transaction(() => {
+        database.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(user.id, user.email, user.name, hashPassword(password), new Date().toISOString());
+        return createSession(user.id);
+      });
       return sendJson(response, 200, { ok: true, user }, { 'set-cookie': sessionCookie(session.token, session.expiresAt, isSecurePublicRequest(request)) });
     }
 
     if (pathname === '/api/auth/login' && method === 'POST') {
-      const body = await readJsonBody(request) as Record<string, unknown>;
-      const email = normalizeEmail(body.email);
+      const bodyForLimit = await readBody(request) as Record<string, unknown>;
+      const emailForLimit = normalizeEmail(bodyForLimit.email);
+      if (rateLimited(response, clientRateLimitKey(request, 'login', emailForLimit), 10, 5 * 60 * 1000)) return;
+      const body = bodyForLimit;
+      const email = emailForLimit;
       const password = String(body.password ?? '');
       const row = database.prepare('SELECT id, email, name, password_hash as passwordHash FROM users WHERE email = ?').get(email) as (CloudUser & { passwordHash: string }) | undefined;
       if (!row || !verifyPassword(password, row.passwordHash)) return sendError(response, 401, 'Email hoặc password không đúng');
@@ -365,7 +493,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const access = shareAccess(decodeURIComponent(sharedDocumentMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
       if (access.role !== 'editor') return sendError(response, 403, 'Share link is view-only');
-      const body = await readJsonBody(request) as { document?: unknown; baseRevision?: unknown };
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-document', access.token), 180)) return;
+      const body = await readBody(request) as { document?: unknown; baseRevision?: unknown };
       let document: DesignDocument;
       try {
         document = validateDocument(body.document);
@@ -390,10 +519,14 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (sharedCommentsMatch && method === 'POST') {
       const access = shareAccess(decodeURIComponent(sharedCommentsMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
-      const body = await readJsonBody(request) as Record<string, unknown>;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-comment', access.token), 40)) return;
+      const body = await readBody(request) as Record<string, unknown>;
       const text = String(body.body ?? '').trim();
       if (!text) return sendError(response, 400, 'Comment body is required');
       if (text.length > 2000) return sendError(response, 400, 'Comment is too long');
+      if (String(body.pageId ?? '').length > 120 || String(body.elementId ?? '').length > 120 || String(body.clientId ?? '').length > 120 || String(body.authorName ?? '').length > 120) {
+        return sendError(response, 400, 'Comment metadata is too long');
+      }
       const requestUser = userForRequest(request);
       const comment = {
         id: createId('comment'),
@@ -418,7 +551,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (sharedResolveMatch && method === 'POST') {
       const access = shareAccess(decodeURIComponent(sharedResolveMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
-      const body = await readJsonBody(request) as Record<string, unknown>;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-resolve', access.token), 80)) return;
+      const body = await readBody(request) as Record<string, unknown>;
       const resolvedAt = body.resolved === false ? null : new Date().toISOString();
       const result = database.prepare('UPDATE comments SET resolved_at = ? WHERE id = ? AND design_id = ? AND owner_id = ?')
         .run(resolvedAt, decodeURIComponent(sharedResolveMatch[2]), access.designId, access.ownerId);
@@ -430,9 +564,13 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (sharedPresenceMatch && method === 'POST') {
       const access = shareAccess(decodeURIComponent(sharedPresenceMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
-      const body = await readJsonBody(request) as Record<string, unknown>;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-presence', access.token), 120)) return;
+      const body = await readBody(request) as Record<string, unknown>;
       const clientId = String(body.clientId ?? '').trim();
       if (!clientId) return sendError(response, 400, 'clientId is required');
+      if (clientId.length > 120 || String(body.name ?? '').length > 120 || String(body.pageId ?? '').length > 120) {
+        return sendError(response, 400, 'Presence payload is too long');
+      }
       const requestUser = userForRequest(request);
       const name = requestUser?.name ?? (String(body.name ?? '').trim() || 'Guest');
       database.prepare(`
@@ -455,7 +593,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/designs' && method === 'POST') {
-      const body = await readJsonBody(request) as { document?: unknown; baseRevision?: unknown };
+      if (rateLimited(response, clientRateLimitKey(request, 'cloud-save', user.id), 180)) return;
+      const body = await readBody(request) as { document?: unknown; baseRevision?: unknown };
       let document: DesignDocument;
       try {
         document = validateDocument(body.document);
@@ -492,9 +631,10 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (sharesMatch && method === 'POST') {
+      if (rateLimited(response, clientRateLimitKey(request, 'create-share', user.id), 30)) return;
       const id = decodeURIComponent(sharesMatch[1]);
       if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
-      const body = await readJsonBody(request) as Record<string, unknown>;
+      const body = await readBody(request) as Record<string, unknown>;
       const role = body.role === 'editor' ? 'editor' : 'viewer';
       const share = { token: randomBytes(24).toString('base64url'), role, createdAt: new Date().toISOString() };
       database.prepare('INSERT INTO shares (token, design_id, owner_id, role, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -527,7 +667,15 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
 
     if (designMatch && method === 'DELETE') {
       const id = decodeURIComponent(designMatch[1]);
-      const result = database.prepare('DELETE FROM designs WHERE id = ? AND user_id = ?').run(id, user.id);
+      const result = transaction(() => {
+        const deleted = database.prepare('DELETE FROM designs WHERE id = ? AND user_id = ?').run(id, user.id);
+        if (deleted.changes) {
+          database.prepare('DELETE FROM shares WHERE design_id = ? AND owner_id = ?').run(id, user.id);
+          database.prepare('DELETE FROM comments WHERE design_id = ? AND owner_id = ?').run(id, user.id);
+          database.prepare('DELETE FROM presence WHERE design_id = ? AND owner_id = ?').run(id, user.id);
+        }
+        return deleted;
+      });
       if (!result.changes) return sendError(response, 404, 'Design not found');
       return sendJson(response, 200, { ok: true });
     }
@@ -549,8 +697,10 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         }
         await serveStatic(response, options.staticDir, url.pathname);
       } catch (error) {
-        if (!response.headersSent) sendError(response, 500, error instanceof Error ? error.message : String(error));
-        else response.end();
+        if (!response.headersSent) {
+          if (error instanceof RequestBodyError) sendError(response, error.status, error.message);
+          else sendError(response, 500, error instanceof Error ? error.message : String(error));
+        } else response.end();
       }
     })();
   });
@@ -565,6 +715,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     server,
     port,
     close: () => new Promise((resolveClose, rejectClose) => {
+      clearInterval(sessionCleanupTimer);
       database.close();
       server.close((error) => error ? rejectClose(error) : resolveClose());
     }),

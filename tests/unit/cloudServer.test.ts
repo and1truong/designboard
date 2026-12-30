@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -182,6 +182,91 @@ describe('cloud server', () => {
     expect(revoked.status).toBe(200);
     expect((await api(`/api/shared/${viewerToken}`)).status).toBe(404);
     expect((await api(`/api/shared/${editorToken}`)).status).toBe(200);
+  });
+
+
+  it('exposes health, request-body error semantics, security headers, origin guard, and rate limits', async () => {
+    const health = await api('/api/health');
+    expect(health.status).toBe(200);
+    expect(health.body).toMatchObject({ ok: true, status: 'ok' });
+
+    const malformed = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"email":',
+    });
+    expect(malformed.status).toBe(400);
+    expect(malformed.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const crossSite = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'nobody@example.com', password: 'password123' }),
+      headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+    });
+    expect(crossSite.status).toBe(403);
+    const mismatchedOrigin = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'nobody@example.com', password: 'password123' }),
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(mismatchedOrigin.status).toBe(403);
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const wrong = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'missing-rate@example.com', password: 'wrong-password' }) });
+      expect(wrong.status).toBe(401);
+    }
+    const limited = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'missing-rate@example.com', password: 'wrong-password' }) });
+    expect(limited.status).toBe(429);
+  });
+
+  it('rejects oversized JSON bodies with 413 instead of a generic server error', async () => {
+    const smallDirectory = await mkdtemp(join(tmpdir(), 'wriven-cloud-small-limit-'));
+    const smallServer = await startCloudServer({ port: 0, dataDir: smallDirectory, jsonLimitBytes: 1024 });
+    try {
+      const response = await fetch(`http://127.0.0.1:${smallServer.port}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: `{"email":"oversized@example.com","password":"password123","name":"${'x'.repeat(2048)}"}`,
+      });
+      expect(response.status).toBe(413);
+    } finally {
+      await smallServer.close();
+      await rm(smallDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('deletes share access permanently when a cloud design is deleted and recreated', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'cleanup@example.com', password: 'password123' }) });
+    const cookie = signup.cookie;
+    const document = createEmptyDocument(640, 480, 'Delete cleanup');
+    expect((await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, cookie)).status).toBe(200);
+    const share = await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'editor' }) }, cookie);
+    expect(share.status).toBe(200);
+    expect((await api(`/api/shared/${share.body.share.token}`)).status).toBe(200);
+
+    expect((await api(`/api/designs/${document.id}`, { method: 'DELETE' }, cookie)).status).toBe(200);
+    expect((await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, cookie)).status).toBe(200);
+    expect((await api(`/api/shared/${share.body.share.token}`)).status).toBe(404);
+  });
+
+
+  it('serves the production shell with restrictive security headers', async () => {
+    const staticDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-'));
+    const dataDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-data-'));
+    await writeFile(join(staticDirectory, 'index.html'), '<!doctype html><title>Wriven</title>');
+    const staticServer = await startCloudServer({ port: 0, dataDir: dataDirectory, staticDir: staticDirectory });
+    try {
+      const response = await fetch(`http://127.0.0.1:${staticServer.port}/`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(response.headers.get('content-security-policy')).toContain("object-src 'none'");
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    } finally {
+      await staticServer.close();
+      await rm(staticDirectory, { recursive: true, force: true });
+      await rm(dataDirectory, { recursive: true, force: true });
+    }
   });
 
 });
