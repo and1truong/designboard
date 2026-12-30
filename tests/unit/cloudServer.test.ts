@@ -381,6 +381,63 @@ describe('cloud server', () => {
     }
   });
 
+  it('creates Stripe checkout sessions with user metadata when configured', async () => {
+    const previousSecret = process.env.STRIPE_SECRET_KEY;
+    const previousPrice = process.env.STRIPE_PRICE_PRO;
+    process.env.STRIPE_SECRET_KEY = 'sk_test_123';
+    process.env.STRIPE_PRICE_PRO = 'price_pro_123';
+    const stripeDirectory = await mkdtemp(join(tmpdir(), 'wriven-cloud-stripe-checkout-'));
+    const stripeServer = await startCloudServer({ port: 0, dataDir: stripeDirectory });
+    const stripeBase = `http://127.0.0.1:${stripeServer.port}`;
+    const originalFetch = globalThis.fetch;
+    const stripeRequests: Array<{ path: string; body: string }> = [];
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('https://api.stripe.com/v1')) {
+        stripeRequests.push({ path: url.replace('https://api.stripe.com/v1', ''), body: String(init?.body ?? '') });
+        return new Response(JSON.stringify({ url: 'https://checkout.stripe.com/session-test' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return originalFetch(input, init);
+    };
+    try {
+      const signupResponse = await originalFetch(`${stripeBase}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'checkout@example.com', password: 'password123' }),
+      });
+      const signupBody = await signupResponse.json();
+      const cookie = signupResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
+
+      const checkoutResponse = await originalFetch(`${stripeBase}/api/billing/checkout`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({ plan: 'pro' }),
+      });
+      const checkoutBody = await checkoutResponse.json();
+      expect(checkoutResponse.status).toBe(200);
+      expect(checkoutBody.url).toBe('https://checkout.stripe.com/session-test');
+      expect(stripeRequests).toHaveLength(1);
+      expect(stripeRequests[0].path).toBe('/checkout/sessions');
+      const params = new URLSearchParams(stripeRequests[0].body);
+      expect(params.get('mode')).toBe('subscription');
+      expect(params.get('line_items[0][price]')).toBe('price_pro_123');
+      expect(params.get('customer_email')).toBe('checkout@example.com');
+      expect(params.get('metadata[user_id]')).toBe(signupBody.user.id);
+      expect(params.get('subscription_data[metadata][user_id]')).toBe(signupBody.user.id);
+    } finally {
+      globalThis.fetch = originalFetch;
+      await stripeServer.close();
+      await rm(stripeDirectory, { recursive: true, force: true });
+      if (previousSecret === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = previousSecret;
+      if (previousPrice === undefined) delete process.env.STRIPE_PRICE_PRO;
+      else process.env.STRIPE_PRICE_PRO = previousPrice;
+    }
+  });
+
   it('serves the production shell with restrictive security headers', async () => {
     const staticDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-'));
     const dataDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-data-'));

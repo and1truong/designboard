@@ -555,6 +555,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         'content-type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams(params).toString(),
+      signal: AbortSignal.timeout(10_000),
     });
     const payload = asRecord(await response.json().catch(() => ({})));
     if (!response.ok) {
