@@ -466,7 +466,10 @@ describe('Wriven Studio browser regression', () => {
     expect(backup).toMatchObject({ format: 'wriven-workspace-backup', version: 1 });
     expect(backup.workspace).toMatchObject({ name: 'Lifecycle GUI Team' });
     expect(backup.designs[0]).toMatchObject({ name: 'Lifecycle GUI Design' });
-    expect(JSON.stringify(backup)).not.toContain('token":');
+    expect(backup.invites[0].token).toBeUndefined();
+    const inviteToken = new globalThis.URL(editorInvite).searchParams.get('invite');
+    expect(inviteToken).toBeTruthy();
+    expect(JSON.stringify(backup)).not.toContain(String(inviteToken));
     expect(backup.auditLogs.some((entry: any) => entry.action === 'workspace.export')).toBe(true);
 
     await ownerPage.getByLabel('Delete workspace confirmation').fill('Lifecycle GUI Team');
