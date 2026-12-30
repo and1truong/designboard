@@ -279,3 +279,19 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 - 2026-12-30: full validation trước deploy: lint/build pass, **51/51 tests pass** gồm backend workspace matrix và GUI invite acceptance/editor save/viewer read-only. Version bump `1.0.0-alpha.2`; production deploy/recording đang làm.
 - 2026-12-30: deploy production App version 21 port `4194`; production recording phát hiện một UI/console regression thật: editor/viewer load workspace design thì Sharing panel tự gọi owner-only `/shares` và browser log 403, đồng thời vẫn hiển thị share buttons dù server deny. Không có permission bypass; editor save revision `r1→r2`, viewer direct save đúng 403.
 - 2026-12-30: fix regression bằng cách skip `/shares` cho workspace non-owner và hiển thị owner-only note thay share controls. Commit `a59afeb`; metadata lock commit `4dbc3be`. Deploy production App version 22 port `4195`; focused recording pass: anonymous/editor/viewer/owner console đều sạch, editor/viewer không phát sinh `/shares` request, chỉ thấy owner-only note, viewer Save disabled và direct save 403, owner vẫn thấy share controls và `/shares` 200. Disposable production users/workspace/design đã cleanup; remaining rows kiểm tra = 0. Final validation sau fix: lint/build pass, **51/51 tests pass**. Evidence v22: `/home/ubuntu/screencasts/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298-edited.mp4`, `/home/ubuntu/screenshots/wriven_v22_editor_viewer_sharing_readonly_composite.png`, `/home/ubuntu/screenshots/wriven_v22_owner_share_controls.png`; evidence workflow đầy đủ v21: `/home/ubuntu/screencasts/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87-edited.mp4`, `/home/ubuntu/screenshots/wriven_v21_owner_workspace_evidence.png`, `/home/ubuntu/screenshots/wriven_v21_editor_viewer_permission_evidence.png`.
+
+## v1.0 phase 3 — đang làm
+
+Mục tiêu tiếp theo của commercial SaaS là hoàn thiện team/workspace operations mà không cần Stripe thật:
+
+1. Workspace-level entitlements theo plan owner: Free tối đa 1 owned workspace và 3 seats/workspace; Pro tối đa 10 owned workspaces và 20 seats/workspace. Seat usage tính members hiện tại + pending invites để tránh vượt limit qua invite chờ accept. Dữ liệu đã tạo trước khi đổi plan vẫn hoạt động, nhưng không tạo/invite thêm khi đã chạm limit.
+2. Workspace operations: owner rename workspace, transfer ownership cho một member hiện có; transfer transactional, target thành owner và owner cũ thành editor.
+3. Audit log tối thiểu theo workspace: workspace create/rename/transfer, invite create/accept, member remove, design save/delete, share create/revoke. Owner xem audit qua API/UI; actor/timestamp/action/metadata rõ ràng.
+4. UI trong Cloud panel: usage/seat limits, rename workspace, transfer ownership, audit activity list; lỗi limit/quyền dễ hiểu.
+5. Regression tests backend/GUI, production deploy và recording evidence.
+
+Giới hạn phase 3: vẫn chưa Stripe thật/email invite thật, chưa workspace delete/export retention policy, chưa audit tamper-proof shipping ra external log, chưa granular per-document roles hay realtime CRDT.
+
+## Log v1.0 phase 3
+
+- 2026-12-31: chốt scope workspace commercial operations.
