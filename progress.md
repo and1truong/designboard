@@ -218,3 +218,18 @@ Giới hạn MVP: chưa timeline editor/keyframe tracks nâng cao, chưa motion 
 - Evidence v0.8: recording final `/home/ubuntu/screencasts/rec-8c7753f3-32f3-4297-8417-ad0e8420931a/rec-8c7753f3-32f3-4297-8417-ad0e8420931a-edited.mp4`; screenshot final `/home/ubuntu/screenshots/wriven_v17_final_confirmation.png`; detailed recording `/home/ubuntu/screencasts/rec-e61ef7d7-6207-49b6-a8c9-bf495989555f/rec-e61ef7d7-6207-49b6-a8c9-bf495989555f-edited.mp4`; exported WebM `/home/ubuntu/screencasts/wriven_v08_gui_animation_1.webm`, `/home/ubuntu/screencasts/wriven_v08_sdk_animation.webm`; frame evidence `/home/ubuntu/screenshots/wriven_v08_exported_video_frames_grid.png`, `/home/ubuntu/screenshots/wriven_v08_animation_ui_evidence.png`, `/home/ubuntu/screenshots/wriven_v08_preview_motion_comparison.png`.
 
 Giới hạn v0.8 hiện tại: animation là metadata playback hữu hạn theo object, chưa timeline/keyframe editor nâng cao, motion path/vector animation, animated SVG/public player hay MP4/GIF muxing; loop export bị cap quanh 5 giây để tránh video vô hạn; WebM export phụ thuộc Chromium/MediaRecorder. PNG/JPEG vẫn export static document/frame cuối. Image cache cải thiện decode nhưng renderer vẫn rebuild Fabric objects khi document sync; chưa có incremental scene graph diffing.
+
+## v0.9 — đang làm
+
+Mục tiêu theo roadmap: performance, security, reliability. Scope MVP chọn cho đợt này:
+
+1. Renderer performance đo được: không full rebuild canvas khi chỉ đổi selection; reuse Fabric objects cho elements không đổi trong document sync nếu giữ được behavior hiện tại; benchmark tài liệu nhiều objects trước/sau hoặc ít nhất benchmark thao tác đã tối ưu.
+2. Backend security hardening: security headers/CSP phù hợp production static+API, Origin/Fetch-Site guard cho authenticated mutating routes, rate limit in-memory cho login/signup và các shared mutation endpoints dễ bị abuse, cleanup expired sessions.
+3. Reliability: `/api/health`, malformed JSON trả 400 thay vì 500, body quá lớn trả 413, giới hạn rõ ràng cho comment/presence/share payload, transaction cho auth signup/session creation nếu implementation an toàn với `node:sqlite`.
+4. Regression tests cho security/reliability và renderer behavior; cập nhật README/progress, deploy production, record evidence.
+
+Giới hạn MVP: chưa chuyển sang CRDT/websocket, chưa WASM/WebGL renderer, chưa distributed rate limit/session store, chưa external secrets manager hay managed backup; backend vẫn single-node SQLite. Security scan chuyên sâu bằng Devin Security không tự động chạy nếu chưa có approval riêng.
+
+## Log v0.9
+
+- 2026-12-30: chốt scope v0.9 performance/security/reliability và bắt đầu phân tích renderer sync + backend hardening.
