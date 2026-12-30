@@ -965,6 +965,32 @@ code {
   min-width: 0;
 }
 
+.workspace-member-actions {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.workspace-member-actions select {
+  max-width: 82px;
+}
+
+.workspace-delete-control {
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.workspace-delete-control small,
+.workspace-owner-tools small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 .workspace-invite-link {
   margin-top: 6px;
 }

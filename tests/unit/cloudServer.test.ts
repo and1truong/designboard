@@ -685,6 +685,10 @@ describe('cloud server', () => {
     expect(backup.designs[0].presenceExported).toBe(false);
     const auditActions = backup.auditLogs.map((entry: any) => entry.action);
     expect(auditActions).toEqual(expect.arrayContaining(['workspace.export', 'member.role', 'workspace.create']));
+    const serializedBackup = JSON.stringify(backup);
+    expect(serializedBackup).not.toContain(shareToken);
+    expect(serializedBackup).not.toContain(invite.body.invite.token);
+    expect(backup.auditLogs.find((entry: any) => entry.action === 'share.create')).toMatchObject({ targetId: null, targetTokenRedacted: true });
 
     expect((await api(`/api/workspaces/${workspace.id}/delete`, { method: 'POST', body: JSON.stringify({ confirmation: 'wrong name' }) }, ownerCookie)).status).toBe(400);
     expect((await api(`/api/workspaces/${workspace.id}/delete`, { method: 'POST', body: JSON.stringify({ confirmation: 'Lifecycle Team' }) }, editorCookie)).status).toBe(403);

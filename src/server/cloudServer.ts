@@ -684,7 +684,14 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           presenceExported: false,
         };
       }),
-      auditLogs: workspaceAuditLogs(workspaceId),
+      auditLogs: workspaceAuditLogs(workspaceId).map((entry) => {
+        const tokenTarget = entry.targetType === 'share' || entry.targetType === 'workspace_invite';
+        return {
+          ...entry,
+          targetId: tokenTarget ? null : entry.targetId,
+          targetTokenRedacted: tokenTarget,
+        };
+      }),
     };
   }
 

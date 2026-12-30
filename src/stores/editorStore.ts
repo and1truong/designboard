@@ -97,6 +97,9 @@ interface EditorState {
   createWorkspace: (name: string) => Promise<boolean>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<boolean>;
   transferWorkspaceOwnership: (workspaceId: string, userId: string) => Promise<boolean>;
+  updateWorkspaceMemberRole: (workspaceId: string, userId: string, role: 'editor' | 'viewer') => Promise<boolean>;
+  exportWorkspaceBackup: (workspaceId: string) => Promise<Record<string, unknown> | undefined>;
+  deleteWorkspace: (workspaceId: string, confirmation: string) => Promise<boolean>;
   createWorkspaceInvite: (workspaceId: string, email: string, role: 'editor' | 'viewer') => Promise<string | undefined>;
   acceptWorkspaceInvite: (token: string) => Promise<boolean>;
   openBillingCheckout: () => Promise<boolean>;
@@ -850,6 +853,38 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       await cloudService.transferWorkspaceOwnership(workspaceId, userId);
       await get().refreshWorkspaces();
+      set({ cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  updateWorkspaceMemberRole: async (workspaceId, userId, role) => {
+    try {
+      await cloudService.updateWorkspaceMemberRole(workspaceId, userId, role);
+      await get().refreshWorkspaces();
+      set({ cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  exportWorkspaceBackup: async (workspaceId) => {
+    try {
+      const backup = await cloudService.exportWorkspaceBackup(workspaceId);
+      set({ cloudError: undefined });
+      return backup;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
+  },
+  deleteWorkspace: async (workspaceId, confirmation) => {
+    try {
+      await cloudService.deleteWorkspace(workspaceId, confirmation);
+      await Promise.all([get().refreshWorkspaces(), get().refreshCloudDesigns()]);
       set({ cloudError: undefined });
       return true;
     } catch (error) {

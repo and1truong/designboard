@@ -225,6 +225,20 @@ export const cloudService = {
   async transferWorkspaceOwnership(workspaceId: string, userId: string): Promise<void> {
     await request(`/api/workspaces/${encodeURIComponent(workspaceId)}/transfer`, { method: 'POST', body: JSON.stringify({ userId }) });
   },
+  async updateWorkspaceMemberRole(workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<CloudWorkspaceMember[]> {
+    const result = await request<{ members: CloudWorkspaceMember[] }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}/role`, {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    });
+    return result.members;
+  },
+  async exportWorkspaceBackup(workspaceId: string): Promise<Record<string, unknown>> {
+    const result = await request<{ backup: Record<string, unknown> }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/export`, { method: 'POST', body: JSON.stringify({}) });
+    return result.backup;
+  },
+  async deleteWorkspace(workspaceId: string, confirmation: string): Promise<void> {
+    await request(`/api/workspaces/${encodeURIComponent(workspaceId)}/delete`, { method: 'POST', body: JSON.stringify({ confirmation }) });
+  },
   async createWorkspaceInvite(workspaceId: string, email: string, role: 'editor' | 'viewer'): Promise<CloudWorkspaceInvite> {
     const result = await request<{ invite: CloudWorkspaceInvite }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
       method: 'POST',

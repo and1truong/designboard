@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -17,7 +17,7 @@ let cloudDirectory: string;
 let browser: Browser;
 
 async function createEditorPage(targetUrl = URL): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -417,6 +417,67 @@ describe('Wriven Studio browser regression', () => {
     await ownerPage.close();
   }, 45000);
 
+  it('updates member roles, exports a redacted backup, and deletes a workspace through the GUI', async () => {
+    const suffix = Date.now();
+    const ownerEmail = `lifecycle-owner-${suffix}@example.com`;
+    const editorEmail = `lifecycle-editor-${suffix}@example.com`;
+    const ownerPage = await createEditorPage();
+    await ownerPage.getByLabel('Email').fill(ownerEmail);
+    await ownerPage.getByText('Need account?').click();
+    await ownerPage.getByLabel('Name', { exact: true }).fill('Lifecycle Owner');
+    await ownerPage.getByLabel('Password').fill('password123');
+    await ownerPage.getByRole('button', { name: 'Create account' }).click();
+    await ownerPage.waitForSelector('text=Scope for new saves');
+
+    await ownerPage.getByPlaceholder('New team workspace').fill('Lifecycle GUI Team');
+    await ownerPage.getByRole('button', { name: 'Create', exact: true }).click();
+    await ownerPage.waitForSelector('text=Members');
+    await ownerPage.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Lifecycle GUI Design' } }));
+    await ownerPage.getByRole('button', { name: 'Save current to cloud' }).click();
+    await ownerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Lifecycle GUI Team · owner'));
+
+    await ownerPage.locator('.workspace-invite-form input').fill(editorEmail);
+    await ownerPage.locator('.workspace-invite-form button').click();
+    await ownerPage.waitForSelector('.workspace-invite-link input');
+    const editorInvite = await ownerPage.locator('.workspace-invite-link input').inputValue();
+
+    const editorPage = await createEditorPage(editorInvite);
+    await editorPage.getByLabel('Email').fill(editorEmail);
+    await editorPage.getByText('Need account?').click();
+    await editorPage.getByLabel('Name', { exact: true }).fill('Lifecycle Editor');
+    await editorPage.getByLabel('Password').fill('password123');
+    await editorPage.getByRole('button', { name: 'Create account' }).click();
+    await editorPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Lifecycle GUI Team (editor)'));
+    await editorPage.close();
+
+    await ownerPage.reload({ waitUntil: 'networkidle' });
+    await ownerPage.waitForSelector('.upper-canvas');
+    await ownerPage.waitForSelector('text=2/3 seats');
+    await ownerPage.getByLabel(`Role for ${editorEmail}`).selectOption('viewer');
+    await ownerPage.waitForFunction((email) => document.querySelector('.workspace-panel')?.textContent?.includes(`${email} · viewer`), editorEmail);
+    await ownerPage.waitForSelector('text=member role');
+
+    const downloadPromise = ownerPage.waitForEvent('download');
+    await ownerPage.getByRole('button', { name: 'Export backup' }).click();
+    const download = await downloadPromise;
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const backup = JSON.parse(await readFile(downloadPath ?? '', 'utf8'));
+    expect(backup).toMatchObject({ format: 'wriven-workspace-backup', version: 1 });
+    expect(backup.workspace).toMatchObject({ name: 'Lifecycle GUI Team' });
+    expect(backup.designs[0]).toMatchObject({ name: 'Lifecycle GUI Design' });
+    expect(JSON.stringify(backup)).not.toContain('token":');
+    expect(backup.auditLogs.some((entry: any) => entry.action === 'workspace.export')).toBe(true);
+
+    await ownerPage.getByLabel('Delete workspace confirmation').fill('Lifecycle GUI Team');
+    await ownerPage.getByRole('button', { name: 'Delete workspace' }).click();
+    await ownerPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('personal only'));
+    expect(await ownerPage.locator('.workspace-member-row').count()).toBe(0);
+    expect(await ownerPage.locator('.cloud-design-row').count()).toBe(0);
+    expect(await ownerPage.getByRole('button', { name: 'Delete workspace' }).count()).toBe(0);
+    await ownerPage.close();
+  }, 45000);
+
   it('generates an editable design through the GUI and keeps it undoable', async () => {
     const page = await createEditorPage();
     await page.getByLabel('Prompt').fill('Create a luxury poster for Aurora Coffee launch. Small batch roasted beans.');
@@ -681,7 +742,7 @@ describe('Wriven Studio browser regression', () => {
     expect(editorLink).toContain('?share=');
 
     const openShared = async (link: string) => {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
       const shared = await context.newPage();
       await shared.goto(link, { waitUntil: 'networkidle' });
       await shared.waitForSelector('.upper-canvas');

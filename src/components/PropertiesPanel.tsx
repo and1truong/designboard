@@ -420,6 +420,46 @@ function WorkspaceTransferControl({ workspaceId, members, onDone }: { workspaceI
   );
 }
 
+function WorkspaceExportControl({ workspaceId, name, onDone }: { workspaceId: string; name: string; onDone: () => void }) {
+  const exportWorkspaceBackup = useEditorStore((state) => state.exportWorkspaceBackup);
+  return (
+    <div className="workspace-operation-row">
+      <small>Export workspace data as a redacted JSON backup.</small>
+      <button className="mini-button" onClick={() => {
+        void exportWorkspaceBackup(workspaceId).then((backup) => {
+          if (!backup) return;
+          const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace'}-backup.json`;
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          onDone();
+        });
+      }}>Export backup</button>
+    </div>
+  );
+}
+
+function WorkspaceDeleteControl({ workspaceId, name }: { workspaceId: string; name: string }) {
+  const deleteWorkspace = useEditorStore((state) => state.deleteWorkspace);
+  const [confirmation, setConfirmation] = useState('');
+  return (
+    <div className="workspace-delete-control">
+      <small>Type <strong>{name}</strong> to permanently delete this workspace and its cloud designs.</small>
+      <div className="workspace-operation-row">
+        <input aria-label="Delete workspace confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder={name} />
+        <button className="mini-button danger" disabled={confirmation.trim() !== name} onClick={() => {
+          void deleteWorkspace(workspaceId, confirmation.trim()).then((ok) => { if (ok) setConfirmation(''); });
+        }}>Delete workspace</button>
+      </div>
+    </div>
+  );
+}
+
 function CloudSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const designs = useEditorStore((state) => state.cloudDesigns);
@@ -441,6 +481,7 @@ function CloudSection() {
   const selectCloudWorkspace = useEditorStore((state) => state.selectCloudWorkspace);
   const createWorkspace = useEditorStore((state) => state.createWorkspace);
   const createWorkspaceInvite = useEditorStore((state) => state.createWorkspaceInvite);
+  const updateWorkspaceMemberRole = useEditorStore((state) => state.updateWorkspaceMemberRole);
   const refreshWorkspaces = useEditorStore((state) => state.refreshWorkspaces);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -578,6 +619,14 @@ function CloudSection() {
                     void cloudService.workspaceDetails(selectedWorkspace.id).then((details) => setWorkspaceDetails(details)).catch(() => undefined);
                   }}
                 />
+                <WorkspaceExportControl
+                  workspaceId={selectedWorkspace.id}
+                  name={selectedWorkspace.name}
+                  onDone={() => {
+                    void cloudService.workspaceDetails(selectedWorkspace.id).then((details) => setWorkspaceDetails(details)).catch(() => undefined);
+                  }}
+                />
+                <WorkspaceDeleteControl key={`delete-${selectedWorkspace.id}-${selectedWorkspace.name}`} workspaceId={selectedWorkspace.id} name={selectedWorkspace.name} />
               </div>
             )}
             {workspaceDetails.members.map((member) => (
@@ -587,12 +636,23 @@ function CloudSection() {
                   <small>{member.email} · {member.role}</small>
                 </div>
                 {selectedWorkspace.role === 'owner' && member.role !== 'owner' && (
-                  <button className="mini-button danger" onClick={() => {
-                    void cloudService.removeWorkspaceMember(selectedWorkspace.id, member.id).then(async () => {
-                      setWorkspaceDetails(await cloudService.workspaceDetails(selectedWorkspace.id));
-                      await refreshWorkspaces();
-                    }).catch((removeError) => window.alert(removeError instanceof Error ? removeError.message : String(removeError)));
-                  }}>Remove</button>
+                  <div className="workspace-member-actions">
+                    <select aria-label={`Role for ${member.email}`} value={member.role} onChange={(event) => {
+                      const role = event.target.value as 'editor' | 'viewer';
+                      void updateWorkspaceMemberRole(selectedWorkspace.id, member.id, role).then(async (ok) => {
+                        if (ok) setWorkspaceDetails(await cloudService.workspaceDetails(selectedWorkspace.id));
+                      });
+                    }}>
+                      <option value="editor">Editor</option>
+                      <option value="viewer">Viewer</option>
+                    </select>
+                    <button className="mini-button danger" onClick={() => {
+                      void cloudService.removeWorkspaceMember(selectedWorkspace.id, member.id).then(async () => {
+                        setWorkspaceDetails(await cloudService.workspaceDetails(selectedWorkspace.id));
+                        await refreshWorkspaces();
+                      }).catch((removeError) => window.alert(removeError instanceof Error ? removeError.message : String(removeError)));
+                    }}>Remove</button>
+                  </div>
                 )}
               </div>
             ))}
