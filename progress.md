@@ -295,3 +295,7 @@ Giới hạn phase 3: vẫn chưa Stripe thật/email invite thật, chưa works
 ## Log v1.0 phase 3
 
 - 2026-12-31: chốt scope workspace commercial operations.
+
+- 2026-12-31: implement backend workspace commercial operations: Free/Pro workspace + seat entitlements, seat usage = members + pending invites, owner workspace ownership limit kể cả khi transfer, audit schema/helper với retention 500 entries/workspace, audit events cho workspace/invite/member/design/share, rename + transfer ownership transactional. Unit regression 14/14 cloud tests pass. Commit `168d3bf`.
+- 2026-12-31: implement UI workspace operations: owned workspace usage, seat usage, rename control, transfer ownership confirmation, audit activity list, refresh audit ngay sau rename, persist workspace selection qua reload. E2E workspace operations pass. Commits `4f30771`/`129d9f3`.
+- 2026-12-31: full validation trước deploy: lint/build pass, **54/54 tests pass**. Phát hiện test harness full-suite bị production signup rate limit khi số lượng test tăng, nên thêm `disableRateLimit` test-only option cho e2e server; production default vẫn enforce 429. Version bump `1.0.0-alpha.3`; production deploy/recording đang làm.

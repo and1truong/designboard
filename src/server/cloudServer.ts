@@ -69,6 +69,7 @@ export interface CloudServerOptions {
   staticDir?: string;
   jsonLimitBytes?: number;
   billingSandbox?: boolean;
+  disableRateLimit?: boolean;
 }
 
 export interface CloudServerHandle {
@@ -445,6 +446,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
   }
 
   function rateLimited(response: ServerResponse, key: string, limit: number, windowMs = RATE_LIMIT_WINDOW_MS): boolean {
+    if (options.disableRateLimit) return false;
     if (!rateLimitExceeded(key, limit, windowMs)) return false;
     sendError(response, 429, 'Too many requests, please retry later');
     return true;

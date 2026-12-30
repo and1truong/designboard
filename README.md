@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.2.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.3.
 
 The product is built around a shared editor engine for two clients:
 
@@ -157,9 +157,16 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 
 v1.0 phase 2 adds personal-by-default cloud scoping plus team workspaces. Workspace owners can create workspaces, invite members by email-generated invite links, and remove non-owner members. Invite links expire after 7 days, are single-use, and can only be accepted by a signed-in account whose email matches the invite; accepting a lower-role invite never downgrades an existing higher role.
 
-Roles are enforced server-side for cloud designs: owners can manage/delete/share workspace documents, editors can load and save document content, and viewers can load but cannot save, delete, or manage share links. Existing personal cloud documents migrate with `workspace_id = NULL` and remain private to their owner. The Cloud panel includes workspace creation/selection, member roles, invite link creation/copying, automatic invite acceptance after signup/login, and workspace badges in the cloud design list.
+Roles are enforced server-side for cloud designs: owners can manage/delete/share workspace documents, editors can load and save document content, and viewers can load but cannot save, delete, or manage share links. Existing personal cloud documents migrate with `workspace_id = NULL` and remain private to their owner. The Cloud panel includes workspace creation/selection, member roles, invite link creation/copying, automatic invite acceptance after signup/login, workspace badges in the cloud design list, and persisted workspace selection across reloads.
 
-Workspace limitations: no real email delivery, workspace-level billing/seat limits, audit log, ownership transfer, granular per-document roles beyond existing share links, or CRDT realtime collaboration. Anonymous share links keep their existing viewer/editor token semantics.
+v1.0 phase 3 adds workspace commercial operations. Plan-based entitlements are Free = 1 owned workspace and 3 seats/workspace, Pro = 10 owned workspaces and 20 seats/workspace; seats count current members plus pending invites. Owners can rename workspaces and transfer ownership to an existing member; transfer is transactional, makes the target owner, and demotes the previous owner to editor. Owner-visible workspace audit activity records workspace create/rename/transfer, invite create/accept, member removal, workspace design create/update/delete, and share create/revoke, with a per-workspace 500-entry retention cap.
+
+Additional workspace routes:
+
+- `POST /api/workspaces/:id/rename`
+- `POST /api/workspaces/:id/transfer`
+
+Workspace limitations: no real email delivery, workspace delete/export retention policy, external/tamper-proof audit shipping, granular per-document roles beyond existing share links, or CRDT realtime collaboration. Anonymous share links keep their existing viewer/editor token semantics.
 
 ### Billing plans
 

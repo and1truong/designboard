@@ -78,7 +78,7 @@ function elementById(doc: any, id: string): any {
 
 beforeAll(async () => {
   cloudDirectory = await mkdtemp(join(tmpdir(), 'wriven-e2e-cloud-'));
-  cloudServer = await startCloudServer({ port: 4179, dataDir: cloudDirectory });
+  cloudServer = await startCloudServer({ port: 4179, dataDir: cloudDirectory, disableRateLimit: true });
   server = await createServer({ server: { port: PORT, strictPort: true } });
   await server.listen();
   browser = await chromium.launch({ headless: true });
