@@ -179,6 +179,17 @@ function workspaceInviteTokenFromUrl(): string | undefined {
   return new URLSearchParams(window.location.search).get('invite') ?? undefined;
 }
 
+function persistCloudWorkspaceId(workspaceId: string | null): void {
+  if (typeof window === 'undefined') return;
+  if (workspaceId) window.localStorage.setItem('wriven.cloudWorkspaceId', workspaceId);
+  else window.localStorage.removeItem('wriven.cloudWorkspaceId');
+}
+
+function storedCloudWorkspaceId(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem('wriven.cloudWorkspaceId');
+}
+
 function clearWorkspaceInviteFromUrl(): void {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
@@ -378,7 +389,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   cloudDesigns: [],
   cloudBilling: undefined,
   cloudWorkspaces: [],
-  cloudWorkspaceId: null,
+  cloudWorkspaceId: storedCloudWorkspaceId(),
   cloudError: undefined,
   cloudAutoSync: typeof window !== 'undefined' && window.localStorage.getItem('wriven.cloudAutoSync') === 'true',
   cloudShares: [],
@@ -773,6 +784,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       await cloudService.logout();
     } finally {
+      persistCloudWorkspaceId(null);
       set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined, cloudWorkspaces: [], cloudWorkspaceId: null, cloudError: undefined });
     }
   },
@@ -800,19 +812,22 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const workspaces = await cloudService.listWorkspaces();
       const selected = get().cloudWorkspaceId;
-      set({
-        cloudWorkspaces: workspaces,
-        cloudWorkspaceId: selected && workspaces.some((workspace) => workspace.id === selected) ? selected : null,
-      });
+      const nextWorkspaceId = selected && workspaces.some((workspace) => workspace.id === selected) ? selected : null;
+      persistCloudWorkspaceId(nextWorkspaceId);
+      set({ cloudWorkspaces: workspaces, cloudWorkspaceId: nextWorkspaceId });
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
     }
   },
-  selectCloudWorkspace: (workspaceId) => set({ cloudWorkspaceId: workspaceId }),
+  selectCloudWorkspace: (workspaceId) => {
+    persistCloudWorkspaceId(workspaceId);
+    set({ cloudWorkspaceId: workspaceId });
+  },
   createWorkspace: async (name) => {
     try {
       const workspace = await cloudService.createWorkspace(name);
       await get().refreshWorkspaces();
+      persistCloudWorkspaceId(workspace.id);
       set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
       return true;
     } catch (error) {
@@ -856,7 +871,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const workspace = await cloudService.acceptWorkspaceInvite(token);
       await Promise.all([get().refreshWorkspaces(), get().refreshCloudDesigns()]);
-      if (workspace) set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
+      if (workspace) {
+        persistCloudWorkspaceId(workspace.id);
+        set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
+      }
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
@@ -908,6 +926,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       core.replaceDocument(document, 'cloud.load');
       await storageService.save(document).catch(() => undefined);
       const workspaceId = get().cloudDesigns.find((design) => design.id === document.id)?.workspaceId ?? null;
+      persistCloudWorkspaceId(workspaceId);
       set({ selectedIds: [], activeTool: 'select', cloudWorkspaceId: workspaceId, cloudError: undefined });
       renderer?.fit(document.width, document.height);
       return true;

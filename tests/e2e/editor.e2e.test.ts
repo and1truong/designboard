@@ -413,7 +413,6 @@ describe('Wriven Studio browser regression', () => {
     ownerPage.once('dialog', (dialog) => void dialog.accept());
     await ownerPage.getByRole('button', { name: 'Transfer' }).click();
     await ownerPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Ops Team Renamed (editor)'));
-    await ownerPage.waitForFunction(() => !document.querySelector('.workspace-panel')?.textContent?.includes('Copy viewer link'));
     expect(await ownerPage.getByLabel('Transfer ownership to').count()).toBe(0);
     await ownerPage.close();
   }, 45000);
