@@ -192,3 +192,20 @@ Giới hạn MVP: chưa realtime co-editing từng operation/CRDT/websocket, ch�
 - 2026-12-30: production retest App version 14 pass: owner signup/cloud save/editor link; hai unauthenticated editors sync rename qua polling; presence Alpha/Beta; GUI element-attached comment khi element đang selected; tạo viewer link không revert collaboration edit; viewer banner/read-only client+server 403; conflict controls visible khi selected và Reload server version hoạt động; stale `/api/designs` write trả 409; revoke links trả 404; production test data cleanup xong. Evidence: `/home/ubuntu/screencasts/rec-d39abab4-7bb3-4028-9461-0ce00d58351d/rec-d39abab4-7bb3-4028-9461-0ce00d58351d-edited.mp4`, `/home/ubuntu/screenshots/wriven_v14_collab_element_evidence.png`, `/home/ubuntu/screenshots/wriven_v14_viewer_conflict_cleanup_evidence.png`.
 
 Giới hạn v0.7 hiện tại: collaboration vẫn polling/snapshot-based, chưa realtime CRDT/operation merge, cursor/selection sync, threaded replies/mentions/notifications hay team permissions. `Overwrite server` đã hiển thị nhưng chưa được production-test end-to-end; overwrite là thao tác destructive explicit. Viewer vẫn thấy editing controls nhưng có banner rõ và mutation bị chặn client+server.
+
+## v0.8 — đang làm
+
+Mục tiêu theo roadmap: animation, nâng cấp rendering nếu cần. Scope MVP chọn cho đợt này:
+
+1. Animation metadata trong document schema cho mọi element: preset `fade`, `slide-up/down/left/right`, `zoom`, `spin`; `durationMs`, `delayMs`, `easing`, `loop`.
+2. Agent commands `animation.set`/`animation.clear` atomic/undoable; `element.update` cũng patch được animation như mọi semantic field khác.
+3. GUI Animation section cho selected object và playback preview trong editor mà không mutate document/history.
+4. Page-level playback controls và WebM export nếu MediaRecorder/canvas capture ổn định trong Chromium.
+5. Rendering performance improvement nhỏ nhưng đo được: tránh rebuild object không cần thiết hoặc benchmark rõ bottleneck hiện tại.
+6. Unit/e2e coverage rồi deploy production.
+
+Giới hạn MVP: chưa timeline editor/keyframe tracks nâng cao, chưa motion path/vector animation, chưa GIF/MP4 muxing chuẩn (WebM trước), chưa animated SVG/public player, static PNG/JPEG export vẫn là frame cuối/static document.
+
+## Log v0.8
+
+- 2026-12-30: chốt scope v0.8 animation/rendering và bắt đầu phân tích Fabric animation/playback/export pipeline.
