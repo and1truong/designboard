@@ -258,3 +258,19 @@ Giới hạn phase 1: chưa thu tiền thật nếu chưa có Stripe secret/pric
 - 2026-12-30: chốt scope v1.0 phase 1 commercial SaaS billing/plans/entitlements.
 - 2026-12-30: implement v1.0 phase 1 billing foundation: billing columns/migration cho existing users, Free/Pro entitlements (Free 3 cloud designs, Pro 100), `/api/billing/status`, sandbox self-upgrade dev-only, Stripe checkout/portal raw API integration, webhook signature verification + subscription lifecycle update, Stripe timeout 10s, usage/billing UI trong Cloud panel. Regression: legacy user migration, plan limit/sandbox upgrade, webhook valid/invalid signature + cancel lifecycle, Stripe checkout params mock, GUI billing display; full suite **49/49 pass**. Commits `1ec19c2`/`2227524` đã push.
 - 2026-12-30: deploy production App version 20 trên port `4193`, code deploy commit `2227524`, docs/version commit `91a4ee8`; cleanup server v19. Production recording pass: SDK `1.0.0-alpha.1`, anonymous load/console/CSP/font sạch, GUI signup hiển thị Free plan `0/3`, Upgrade Pro disabled khi Stripe chưa cấu hình, cloud save cập nhật `1/3`, tạo thêm documents tới `3/3` thì document thứ 4 trả 403 `plan_limit_reached`, checkout/portal trả 503 đúng vì chưa cấu hình Stripe, sandbox-plan trả 404 đúng vì production không bật sandbox, renderer/animation/security smoke vẫn pass, disposable production data cleanup xong. Evidence: `/home/ubuntu/screencasts/rec-43fc6cbc-bb78-4614-950d-f057fd76d80d/rec-43fc6cbc-bb78-4614-950d-f057fd76d80d-edited.mp4`, `/home/ubuntu/screenshots/wriven_v20_editor_regression_evidence.png`, `/home/ubuntu/screenshots/wriven_v20_billing_cloud_evidence.png`.
+
+## v1.0 phase 2 — đang làm
+
+Mục tiêu theo lựa chọn của chú: bỏ qua Stripe thật, tiếp tục team/workspace permissions. Scope MVP cho phase này:
+
+1. Workspace model rõ ràng: personal scope mặc định cho dữ liệu hiện có, team workspace có owner/editor/viewer, member list và migration SQLite an toàn.
+2. Invite flow không cần email provider: owner tạo invite token/link theo email + role, người nhận login/signup rồi accept; token có expiry, email mismatch bị từ chối.
+3. Cloud designs có `workspace_id`; personal designs hiện có vẫn thuộc owner. List/load/save/delete/share/comment enforce permission server-side: owner full quyền, editor đọc/sửa document trong workspace, viewer read-only.
+4. UI tối thiểu trong Cloud panel: workspace selector/create, design badges, tạo/copy invite, accept invite, members/roles, lỗi quyền rõ ràng.
+5. Regression tests cho permission matrix/invite/isolation, production deploy và recording evidence.
+
+Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level billing/seat limits, chưa audit log, chưa transfer ownership, chưa granular per-document permission ngoài workspace/share links hiện có, chưa realtime CRDT. Existing anonymous share links vẫn hoạt động theo semantics hiện tại.
+
+## Log v1.0 phase 2
+
+- 2026-12-30: chốt scope team/workspace permissions sau khi chú chọn bỏ qua Stripe thật.
