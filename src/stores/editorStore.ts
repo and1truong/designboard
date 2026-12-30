@@ -377,7 +377,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ hydrated: true, document: core.getDocument(), ...revisionFlags() });
       try {
         const user = await cloudService.me();
-        const designs = await cloudService.listDesigns();
+        const designs = user ? await cloudService.listDesigns() : [];
         set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
       } catch {
         set({ cloudUser: undefined, cloudDesigns: [] });

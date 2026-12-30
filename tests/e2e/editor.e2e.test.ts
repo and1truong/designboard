@@ -92,6 +92,25 @@ afterAll(async () => {
 });
 
 describe('Wriven Studio browser regression', () => {
+
+  it('avoids unauthorized cloud requests during anonymous bootstrap', async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    const cloudResponses: Array<{ path: string; status: number }> = [];
+    page.on('response', (response) => {
+      const path = new globalThis.URL(response.url()).pathname;
+      if (path.startsWith('/api/')) cloudResponses.push({ path, status: response.status() });
+    });
+    await page.goto(URL, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForTimeout(500);
+    expect(cloudResponses.find((item) => item.path === '/api/auth/me')).toMatchObject({ status: 200 });
+    expect(cloudResponses.filter((item) => item.path === '/api/designs')).toHaveLength(0);
+    expect(cloudResponses.filter((item) => item.status === 401)).toHaveLength(0);
+    await context.close();
+  });
+
   it('inserts, drags, undo/redos a rectangle through the canvas UI', async () => {
     const page = await createEditorPage();
     const id = await addShape(page, 'Rectangle', 910, 900);
