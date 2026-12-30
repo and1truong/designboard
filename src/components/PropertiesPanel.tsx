@@ -619,6 +619,7 @@ function AnimationPlaybackSection() {
 function ShareSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const documentId = useEditorStore((state) => state.document.id);
+  const cloudDesigns = useEditorStore((state) => state.cloudDesigns);
   const shares = useEditorStore((state) => state.cloudShares);
   const error = useEditorStore((state) => state.cloudError);
   const createShareLink = useEditorStore((state) => state.createShareLink);
@@ -632,6 +633,16 @@ function ShareSection() {
   }, [user, documentId, refreshShareLinks]);
 
   if (!user) return null;
+
+  const currentCloudDesign = cloudDesigns.find((design) => design.id === documentId);
+  if (currentCloudDesign?.workspaceId && currentCloudDesign.workspaceRole !== 'owner') {
+    return (
+      <section className="cloud-panel share-panel">
+        <h3>Sharing</h3>
+        <p className="muted-copy">Only the workspace owner can manage share links for this design.</p>
+      </section>
+    );
+  }
 
   const createLink = async (role: 'viewer' | 'editor') => {
     setStatus('Đang tạo share link…');

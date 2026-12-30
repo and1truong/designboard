@@ -929,8 +929,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
   refreshShareLinks: async () => {
     if (!get().cloudUser) return;
-    const existsInCloud = get().cloudDesigns.some((design) => design.id === get().document.id);
-    if (!existsInCloud) {
+    const currentCloudDesign = get().cloudDesigns.find((design) => design.id === get().document.id);
+    if (!currentCloudDesign || (currentCloudDesign.workspaceId && currentCloudDesign.workspaceRole !== 'owner')) {
       set({ cloudShares: [] });
       return;
     }
