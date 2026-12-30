@@ -625,4 +625,77 @@ describe('cloud server', () => {
     }
   });
 
+  it('manages member roles, exports redacted workspace backups, and deletes workspaces transactionally', async () => {
+    const ownerSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'lifecycle-owner@example.com', password: 'password123', name: 'Owner' }) });
+    const editorSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'lifecycle-editor@example.com', password: 'password123', name: 'Editor' }) });
+    const ownerCookie = ownerSignup.cookie;
+    const editorCookie = editorSignup.cookie;
+
+    const created = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Lifecycle Team' }) }, ownerCookie);
+    expect(created.status).toBe(200);
+    const workspace = created.body.workspace;
+    const invite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'lifecycle-editor@example.com', role: 'editor' }) }, ownerCookie);
+    expect(invite.status).toBe(200);
+    expect((await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: invite.body.invite.token }) }, editorCookie)).status).toBe(200);
+
+    const document = createEmptyDocument(640, 480, 'Lifecycle design');
+    const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, workspaceId: workspace.id }) }, ownerCookie);
+    expect(saved.status).toBe(200);
+    const share = await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'editor' }) }, ownerCookie);
+    expect(share.status).toBe(200);
+    const shareToken = share.body.share.token;
+    const comment = await api(`/api/shared/${shareToken}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ body: 'Lifecycle comment', pageId: 'page_1', authorName: 'Reviewer', clientId: 'lifecycle-client' }),
+    });
+    expect(comment.status).toBe(200);
+    const presence = await api(`/api/shared/${shareToken}/presence`, {
+      method: 'POST',
+      body: JSON.stringify({ clientId: 'lifecycle-client', name: 'Reviewer', pageId: 'page_1' }),
+    });
+    expect(presence.status).toBe(200);
+
+    expect((await api(`/api/workspaces/${workspace.id}/members/${editorSignup.body.user.id}/role`, { method: 'POST', body: JSON.stringify({ role: 'viewer' }) }, editorCookie)).status).toBe(403);
+    const demoted = await api(`/api/workspaces/${workspace.id}/members/${editorSignup.body.user.id}/role`, { method: 'POST', body: JSON.stringify({ role: 'viewer' }) }, ownerCookie);
+    expect(demoted.status).toBe(200);
+    expect(demoted.body.members.find((member: any) => member.id === editorSignup.body.user.id)?.role).toBe('viewer');
+    const viewerSave = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, workspaceId: workspace.id, baseRevision: saved.body.design.revision }) }, editorCookie);
+    expect(viewerSave.status).toBe(403);
+    const ownerRoleUpdate = await api(`/api/workspaces/${workspace.id}/members/${ownerSignup.body.user.id}/role`, { method: 'POST', body: JSON.stringify({ role: 'viewer' }) }, ownerCookie);
+    expect(ownerRoleUpdate.status).toBe(400);
+    const promoted = await api(`/api/workspaces/${workspace.id}/members/${editorSignup.body.user.id}/role`, { method: 'POST', body: JSON.stringify({ role: 'editor' }) }, ownerCookie);
+    expect(promoted.status).toBe(200);
+    expect(promoted.body.members.find((member: any) => member.id === editorSignup.body.user.id)?.role).toBe('editor');
+
+    expect((await api(`/api/workspaces/${workspace.id}/export`, { method: 'POST', body: '{}' }, editorCookie)).status).toBe(403);
+    const exported = await api(`/api/workspaces/${workspace.id}/export`, { method: 'POST', body: '{}' }, ownerCookie);
+    expect(exported.status).toBe(200);
+    const backup = exported.body.backup;
+    expect(backup).toMatchObject({ format: 'wriven-workspace-backup', version: 1 });
+    expect(backup.workspace).toMatchObject({ id: workspace.id, name: 'Lifecycle Team', ownerId: ownerSignup.body.user.id });
+    expect(backup.members).toHaveLength(2);
+    expect(backup.invites[0]).toMatchObject({ email: 'lifecycle-editor@example.com', tokenRedacted: true });
+    expect(backup.invites[0].token).toBeUndefined();
+    expect(backup.designs).toHaveLength(1);
+    expect(backup.designs[0]).toMatchObject({ id: document.id, ownerId: ownerSignup.body.user.id, name: 'Lifecycle design' });
+    expect(backup.designs[0].document).toMatchObject({ id: document.id, width: 640, height: 480 });
+    expect(backup.designs[0].comments).toHaveLength(1);
+    expect(backup.designs[0].shares[0]).toMatchObject({ role: 'editor', tokenRedacted: true });
+    expect(backup.designs[0].shares[0].token).toBeUndefined();
+    expect(backup.designs[0].presenceExported).toBe(false);
+    const auditActions = backup.auditLogs.map((entry: any) => entry.action);
+    expect(auditActions).toEqual(expect.arrayContaining(['workspace.export', 'member.role', 'workspace.create']));
+
+    expect((await api(`/api/workspaces/${workspace.id}/delete`, { method: 'POST', body: JSON.stringify({ confirmation: 'wrong name' }) }, ownerCookie)).status).toBe(400);
+    expect((await api(`/api/workspaces/${workspace.id}/delete`, { method: 'POST', body: JSON.stringify({ confirmation: 'Lifecycle Team' }) }, editorCookie)).status).toBe(403);
+    const deleted = await api(`/api/workspaces/${workspace.id}/delete`, { method: 'POST', body: JSON.stringify({ confirmation: 'Lifecycle Team' }) }, ownerCookie);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.removed).toMatchObject({ designs: 1, shares: 1, comments: 1, presence: 1, members: 2 });
+    expect(deleted.body.removed.auditLogs).toBeGreaterThan(0);
+    expect((await api(`/api/shared/${shareToken}`)).status).toBe(404);
+    expect((await api(`/api/workspaces/${workspace.id}`, {}, ownerCookie)).status).toBe(404);
+    expect((await api('/api/designs', {}, ownerCookie)).body.designs).toHaveLength(0);
+    expect((await api('/api/workspaces', {}, editorCookie)).body.workspaces).toHaveLength(0);
+  });
+
 });
