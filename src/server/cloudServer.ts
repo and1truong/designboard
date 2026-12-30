@@ -19,6 +19,19 @@ interface SessionRecord {
   expiresAt: number;
 }
 
+type ShareRole = 'viewer' | 'editor';
+
+interface ShareAccess {
+  token: string;
+  designId: string;
+  ownerId: string;
+  role: ShareRole;
+  revision: number;
+  updatedAt: string;
+  documentJson: string;
+  name: string;
+}
+
 export interface CloudServerOptions {
   port?: number;
   dataDir?: string;
@@ -190,7 +203,97 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       PRIMARY KEY (id, user_id)
     );
     CREATE INDEX IF NOT EXISTS designs_user_updated ON designs(user_id, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS shares (
+      token TEXT PRIMARY KEY,
+      design_id TEXT NOT NULL,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK(role IN ('viewer', 'editor')),
+      created_at TEXT NOT NULL,
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS shares_design ON shares(design_id, owner_id);
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      design_id TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      page_id TEXT,
+      element_id TEXT,
+      body TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      author_user_id TEXT,
+      client_id TEXT,
+      created_at TEXT NOT NULL,
+      resolved_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS comments_design ON comments(design_id, owner_id, created_at);
+    CREATE TABLE IF NOT EXISTS presence (
+      design_id TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      page_id TEXT,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (design_id, owner_id, client_id)
+    );
   `);
+
+  function shareAccess(token: string): ShareAccess | undefined {
+    const row = database.prepare(`
+      SELECT s.token, s.design_id as designId, s.owner_id as ownerId, s.role,
+             d.revision, d.updated_at as updatedAt, d.document_json as documentJson, d.name
+      FROM shares s
+      JOIN designs d ON d.id = s.design_id AND d.user_id = s.owner_id
+      WHERE s.token = ? AND s.revoked_at IS NULL
+    `).get(token) as (ShareAccess & { role: ShareRole }) | undefined;
+    return row;
+  }
+
+  function listComments(designId: string, ownerId: string) {
+    const rows = database.prepare(`
+      SELECT id, page_id as pageId, element_id as elementId, body, author_name as authorName,
+             author_user_id as authorUserId, client_id as clientId, created_at as createdAt, resolved_at as resolvedAt
+      FROM comments WHERE design_id = ? AND owner_id = ? ORDER BY created_at ASC
+    `).all(designId, ownerId) as Array<Record<string, unknown>>;
+    return rows;
+  }
+
+  function listPresence(designId: string, ownerId: string) {
+    database.prepare('DELETE FROM presence WHERE updated_at < ?').run(Date.now() - 15000);
+    return database.prepare(`
+      SELECT client_id as clientId, name, page_id as pageId, updated_at as updatedAt
+      FROM presence WHERE design_id = ? AND owner_id = ? ORDER BY updated_at DESC
+    `).all(designId, ownerId) as Array<Record<string, unknown>>;
+  }
+
+  function sharedPayload(access: ShareAccess) {
+    return {
+      access: {
+        token: access.token,
+        designId: access.designId,
+        ownerId: access.ownerId,
+        role: access.role,
+      },
+      design: {
+        id: access.designId,
+        name: access.name,
+        serverRevision: access.revision,
+        updatedAt: access.updatedAt,
+      },
+      document: JSON.parse(access.documentJson),
+      comments: listComments(access.designId, access.ownerId),
+      presence: listPresence(access.designId, access.ownerId),
+    };
+  }
+
+  function persistSharedDocument(access: ShareAccess, document: DesignDocument): { serverRevision: number; updatedAt: string } {
+    const now = new Date().toISOString();
+    const serverRevision = access.revision + 1;
+    database.prepare(`
+      UPDATE designs SET name = ?, width = ?, height = ?, revision = ?, document_json = ?, updated_at = ?
+      WHERE id = ? AND user_id = ?
+    `).run(document.name, document.width, document.height, serverRevision, JSON.stringify(document), now, access.designId, access.ownerId);
+    return { serverRevision, updatedAt: now };
+  }
 
   function userForRequest(request: IncomingMessage): CloudUser | undefined {
     const token = parseCookies(request)[SESSION_COOKIE];
@@ -250,6 +353,99 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       return sendJson(response, user ? 200 : 401, user ? { ok: true, user } : { ok: false, error: 'Not signed in' });
     }
 
+    const sharedBaseMatch = pathname.match(/^\/api\/shared\/([^/]+)$/);
+    if (sharedBaseMatch && method === 'GET') {
+      const access = shareAccess(decodeURIComponent(sharedBaseMatch[1]));
+      if (!access) return sendError(response, 404, 'Share link not found or revoked');
+      return sendJson(response, 200, { ok: true, ...sharedPayload(access) });
+    }
+
+    const sharedDocumentMatch = pathname.match(/^\/api\/shared\/([^/]+)\/document$/);
+    if (sharedDocumentMatch && method === 'POST') {
+      const access = shareAccess(decodeURIComponent(sharedDocumentMatch[1]));
+      if (!access) return sendError(response, 404, 'Share link not found or revoked');
+      if (access.role !== 'editor') return sendError(response, 403, 'Share link is view-only');
+      const body = await readJsonBody(request) as { document?: unknown; baseRevision?: unknown };
+      let document: DesignDocument;
+      try {
+        document = validateDocument(body.document);
+      } catch (error) {
+        return sendError(response, 400, `Document không hợp lệ: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (document.id !== access.designId) return sendError(response, 400, 'Shared document id mismatch');
+      if (Number(body.baseRevision) !== access.revision) {
+        return sendJson(response, 409, {
+          ok: false,
+          error: 'Document changed on server',
+          serverRevision: access.revision,
+          serverUpdatedAt: access.updatedAt,
+          document: JSON.parse(access.documentJson),
+        });
+      }
+      const saved = persistSharedDocument(access, document);
+      return sendJson(response, 200, { ok: true, ...saved });
+    }
+
+    const sharedCommentsMatch = pathname.match(/^\/api\/shared\/([^/]+)\/comments$/);
+    if (sharedCommentsMatch && method === 'POST') {
+      const access = shareAccess(decodeURIComponent(sharedCommentsMatch[1]));
+      if (!access) return sendError(response, 404, 'Share link not found or revoked');
+      const body = await readJsonBody(request) as Record<string, unknown>;
+      const text = String(body.body ?? '').trim();
+      if (!text) return sendError(response, 400, 'Comment body is required');
+      if (text.length > 2000) return sendError(response, 400, 'Comment is too long');
+      const requestUser = userForRequest(request);
+      const comment = {
+        id: createId('comment'),
+        designId: access.designId,
+        ownerId: access.ownerId,
+        pageId: body.pageId === undefined ? null : String(body.pageId),
+        elementId: body.elementId === undefined ? null : String(body.elementId),
+        body: text,
+        authorName: requestUser?.name ?? (String(body.authorName ?? '').trim() || 'Guest'),
+        authorUserId: requestUser?.id ?? null,
+        clientId: body.clientId === undefined ? null : String(body.clientId),
+        createdAt: new Date().toISOString(),
+      };
+      database.prepare(`
+        INSERT INTO comments (id, design_id, owner_id, page_id, element_id, body, author_name, author_user_id, client_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(comment.id, comment.designId, comment.ownerId, comment.pageId, comment.elementId, comment.body, comment.authorName, comment.authorUserId, comment.clientId, comment.createdAt);
+      return sendJson(response, 200, { ok: true, comment: { ...comment, resolvedAt: null } });
+    }
+
+    const sharedResolveMatch = pathname.match(/^\/api\/shared\/([^/]+)\/comments\/([^/]+)\/resolve$/);
+    if (sharedResolveMatch && method === 'POST') {
+      const access = shareAccess(decodeURIComponent(sharedResolveMatch[1]));
+      if (!access) return sendError(response, 404, 'Share link not found or revoked');
+      const body = await readJsonBody(request) as Record<string, unknown>;
+      const resolvedAt = body.resolved === false ? null : new Date().toISOString();
+      const result = database.prepare('UPDATE comments SET resolved_at = ? WHERE id = ? AND design_id = ? AND owner_id = ?')
+        .run(resolvedAt, decodeURIComponent(sharedResolveMatch[2]), access.designId, access.ownerId);
+      if (!result.changes) return sendError(response, 404, 'Comment not found');
+      return sendJson(response, 200, { ok: true, resolvedAt });
+    }
+
+    const sharedPresenceMatch = pathname.match(/^\/api\/shared\/([^/]+)\/presence$/);
+    if (sharedPresenceMatch && method === 'POST') {
+      const access = shareAccess(decodeURIComponent(sharedPresenceMatch[1]));
+      if (!access) return sendError(response, 404, 'Share link not found or revoked');
+      const body = await readJsonBody(request) as Record<string, unknown>;
+      const clientId = String(body.clientId ?? '').trim();
+      if (!clientId) return sendError(response, 400, 'clientId is required');
+      const requestUser = userForRequest(request);
+      const name = requestUser?.name ?? (String(body.name ?? '').trim() || 'Guest');
+      database.prepare(`
+        INSERT INTO presence (design_id, owner_id, client_id, name, page_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(design_id, owner_id, client_id) DO UPDATE SET
+          name = excluded.name,
+          page_id = excluded.page_id,
+          updated_at = excluded.updated_at
+      `).run(access.designId, access.ownerId, clientId, name, body.pageId === undefined ? null : String(body.pageId), Date.now());
+      return sendJson(response, 200, { ok: true, presence: listPresence(access.designId, access.ownerId) });
+    }
+
     const user = userForRequest(request);
     if (!user) return sendError(response, 401, 'Not signed in');
 
@@ -259,7 +455,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/designs' && method === 'POST') {
-      const body = await readJsonBody(request) as { document?: unknown };
+      const body = await readJsonBody(request) as { document?: unknown; baseRevision?: unknown };
       let document: DesignDocument;
       try {
         document = validateDocument(body.document);
@@ -267,7 +463,11 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         return sendError(response, 400, `Document không hợp lệ: ${error instanceof Error ? error.message : String(error)}`);
       }
       const now = new Date().toISOString();
-      const existing = database.prepare('SELECT created_at FROM designs WHERE id = ? AND user_id = ?').get(document.id, user.id) as { created_at: string } | undefined;
+      const existing = database.prepare('SELECT created_at, revision FROM designs WHERE id = ? AND user_id = ?').get(document.id, user.id) as { created_at: string; revision: number } | undefined;
+      if (body.baseRevision !== undefined && existing && Number(body.baseRevision) !== existing.revision) {
+        return sendJson(response, 409, { ok: false, error: 'Cloud document changed on server', serverRevision: existing.revision });
+      }
+      const serverRevision = existing ? existing.revision + 1 : document.revision;
       database.prepare(`
         INSERT INTO designs (id, user_id, name, width, height, revision, document_json, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -278,8 +478,43 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           revision = excluded.revision,
           document_json = excluded.document_json,
           updated_at = excluded.updated_at
-      `).run(document.id, user.id, document.name, document.width, document.height, document.revision, JSON.stringify(document), existing?.created_at ?? now, now);
-      return sendJson(response, 200, { ok: true, design: { id: document.id, name: document.name, width: document.width, height: document.height, revision: document.revision, updatedAt: now } });
+      `).run(document.id, user.id, document.name, document.width, document.height, serverRevision, JSON.stringify(document), existing?.created_at ?? now, now);
+      return sendJson(response, 200, { ok: true, design: { id: document.id, name: document.name, width: document.width, height: document.height, revision: serverRevision, updatedAt: now } });
+    }
+
+    const sharesMatch = pathname.match(/^\/api\/designs\/([^/]+)\/shares$/);
+    if (sharesMatch && method === 'GET') {
+      const id = decodeURIComponent(sharesMatch[1]);
+      if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
+      const rows = database.prepare('SELECT token, role, created_at as createdAt FROM shares WHERE design_id = ? AND owner_id = ? AND revoked_at IS NULL ORDER BY created_at DESC')
+        .all(id, user.id) as Array<Record<string, unknown>>;
+      return sendJson(response, 200, { ok: true, shares: rows });
+    }
+
+    if (sharesMatch && method === 'POST') {
+      const id = decodeURIComponent(sharesMatch[1]);
+      if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
+      const body = await readJsonBody(request) as Record<string, unknown>;
+      const role = body.role === 'editor' ? 'editor' : 'viewer';
+      const share = { token: randomBytes(24).toString('base64url'), role, createdAt: new Date().toISOString() };
+      database.prepare('INSERT INTO shares (token, design_id, owner_id, role, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(share.token, id, user.id, share.role, share.createdAt);
+      return sendJson(response, 200, { ok: true, share });
+    }
+
+    const revokeShareMatch = pathname.match(/^\/api\/designs\/([^/]+)\/shares\/([^/]+)$/);
+    if (revokeShareMatch && method === 'DELETE') {
+      const result = database.prepare('UPDATE shares SET revoked_at = ? WHERE token = ? AND design_id = ? AND owner_id = ? AND revoked_at IS NULL')
+        .run(new Date().toISOString(), decodeURIComponent(revokeShareMatch[2]), decodeURIComponent(revokeShareMatch[1]), user.id);
+      if (!result.changes) return sendError(response, 404, 'Share not found');
+      return sendJson(response, 200, { ok: true });
+    }
+
+    const ownerCommentsMatch = pathname.match(/^\/api\/designs\/([^/]+)\/comments$/);
+    if (ownerCommentsMatch && method === 'GET') {
+      const id = decodeURIComponent(ownerCommentsMatch[1]);
+      if (!database.prepare('SELECT id FROM designs WHERE id = ? AND user_id = ?').get(id, user.id)) return sendError(response, 404, 'Design not found');
+      return sendJson(response, 200, { ok: true, comments: listComments(id, user.id), presence: listPresence(id, user.id) });
     }
 
     const designMatch = pathname.match(/^\/api\/designs\/([^/]+)$/);

@@ -16,6 +16,51 @@ export interface CloudDesignSummary {
   updatedAt: string;
 }
 
+export type CloudShareRole = 'viewer' | 'editor';
+
+export interface CloudShare {
+  token: string;
+  role: CloudShareRole;
+  createdAt: string;
+}
+
+export interface CloudComment {
+  id: string;
+  pageId?: string | null;
+  elementId?: string | null;
+  body: string;
+  authorName: string;
+  authorUserId?: string | null;
+  clientId?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface CloudPresence {
+  clientId: string;
+  name: string;
+  pageId?: string | null;
+  updatedAt: number;
+}
+
+export interface SharedDesignPayload {
+  access: {
+    token: string;
+    designId: string;
+    ownerId: string;
+    role: CloudShareRole;
+  };
+  design: {
+    id: string;
+    name: string;
+    serverRevision: number;
+    updatedAt: string;
+  };
+  document: DesignDocument;
+  comments: CloudComment[];
+  presence: CloudPresence[];
+}
+
 
 function stableSerialize(value: unknown): string {
   if (Array.isArray(value)) {
@@ -49,7 +94,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.ok === false) {
-    throw new Error(String(payload.error ?? `Cloud request failed (${response.status})`));
+    const error = new Error(String(payload.error ?? `Cloud request failed (${response.status})`)) as Error & { status?: number; payload?: unknown };
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
   }
   return payload as T;
 }
@@ -74,8 +122,8 @@ export const cloudService = {
     const result = await request<{ designs: CloudDesignSummary[] }>('/api/designs');
     return result.designs;
   },
-  async saveDesign(document: DesignDocument): Promise<CloudDesignSummary> {
-    const result = await request<{ design: CloudDesignSummary }>('/api/designs', { method: 'POST', body: JSON.stringify({ document }) });
+  async saveDesign(document: DesignDocument, baseRevision?: number): Promise<CloudDesignSummary> {
+    const result = await request<{ design: CloudDesignSummary }>('/api/designs', { method: 'POST', body: JSON.stringify({ document, baseRevision }) });
     return result.design;
   },
   async loadDesign(id: string): Promise<DesignDocument> {
@@ -84,5 +132,45 @@ export const cloudService = {
   },
   async deleteDesign(id: string): Promise<void> {
     await request(`/api/designs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async listShares(id: string): Promise<CloudShare[]> {
+    const result = await request<{ shares: CloudShare[] }>(`/api/designs/${encodeURIComponent(id)}/shares`);
+    return result.shares;
+  },
+  async createShare(id: string, role: CloudShareRole): Promise<CloudShare> {
+    const result = await request<{ share: CloudShare }>(`/api/designs/${encodeURIComponent(id)}/shares`, { method: 'POST', body: JSON.stringify({ role }) });
+    return result.share;
+  },
+  async revokeShare(id: string, token: string): Promise<void> {
+    await request(`/api/designs/${encodeURIComponent(id)}/shares/${encodeURIComponent(token)}`, { method: 'DELETE' });
+  },
+  async loadShared(token: string): Promise<SharedDesignPayload> {
+    return request<SharedDesignPayload>(`/api/shared/${encodeURIComponent(token)}`);
+  },
+  async saveSharedDocument(token: string, document: DesignDocument, baseRevision: number): Promise<{ serverRevision: number; updatedAt: string }> {
+    return request<{ serverRevision: number; updatedAt: string }>(`/api/shared/${encodeURIComponent(token)}/document`, {
+      method: 'POST',
+      body: JSON.stringify({ document, baseRevision }),
+    });
+  },
+  async addSharedComment(token: string, input: { body: string; pageId?: string; elementId?: string; authorName?: string; clientId?: string }): Promise<CloudComment> {
+    const result = await request<{ comment: CloudComment }>(`/api/shared/${encodeURIComponent(token)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return result.comment;
+  },
+  async resolveSharedComment(token: string, commentId: string, resolved: boolean): Promise<void> {
+    await request(`/api/shared/${encodeURIComponent(token)}/comments/${encodeURIComponent(commentId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolved }),
+    });
+  },
+  async heartbeatSharedPresence(token: string, input: { clientId: string; name?: string; pageId?: string }): Promise<CloudPresence[]> {
+    const result = await request<{ presence: CloudPresence[] }>(`/api/shared/${encodeURIComponent(token)}/presence`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return result.presence;
   },
 };

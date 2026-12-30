@@ -103,4 +103,77 @@ describe('cloud server', () => {
     expect(logout.status).toBe(200);
     expect((await api('/api/auth/me', {}, cookie)).status).toBe(401);
   });
+
+  it('shares documents with viewer/editor links, comments, presence, and revision conflicts', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'owner@example.com', password: 'password123', name: 'Owner' }) });
+    const cookie = signup.cookie;
+    const document = createEmptyDocument(640, 480, 'Shared design');
+    const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, cookie);
+    expect(saved.status).toBe(200);
+    const firstServerRevision = saved.body.design.revision;
+
+    const badShare = await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'owner' }) }, cookie);
+    expect(badShare.status).toBe(200);
+    expect(badShare.body.share.role).toBe('viewer');
+    const editorShare = await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'editor' }) }, cookie);
+    expect(editorShare.status).toBe(200);
+    const viewerToken = badShare.body.share.token;
+    const editorToken = editorShare.body.share.token;
+
+    const publicLoad = await api(`/api/shared/${viewerToken}`);
+    expect(publicLoad.status).toBe(200);
+    expect(publicLoad.body.access.role).toBe('viewer');
+    expect(publicLoad.body.document).toMatchObject({ id: document.id, name: 'Shared design' });
+    expect(publicLoad.body.design.serverRevision).toBe(firstServerRevision);
+
+    const denied = await api(`/api/shared/${viewerToken}/document`, { method: 'POST', body: JSON.stringify({ document, baseRevision: firstServerRevision }) });
+    expect(denied.status).toBe(403);
+
+    const edited = structuredClone(document);
+    edited.name = 'Edited by collaborator';
+    const stale = await api(`/api/shared/${editorToken}/document`, { method: 'POST', body: JSON.stringify({ document: edited, baseRevision: firstServerRevision + 99 }) });
+    expect(stale.status).toBe(409);
+    expect(stale.body.serverRevision).toBe(firstServerRevision);
+
+    const accepted = await api(`/api/shared/${editorToken}/document`, { method: 'POST', body: JSON.stringify({ document: edited, baseRevision: firstServerRevision }) });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.serverRevision).toBe(firstServerRevision + 1);
+
+    const conflict = await api(`/api/shared/${editorToken}/document`, { method: 'POST', body: JSON.stringify({ document: edited, baseRevision: firstServerRevision }) });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.document.name).toBe('Edited by collaborator');
+
+    const comment = await api(`/api/shared/${viewerToken}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ body: 'Please adjust headline', pageId: 'page_1', elementId: 'headline', authorName: 'Reviewer', clientId: 'client-a' }),
+    });
+    expect(comment.status).toBe(200);
+    expect(comment.body.comment).toMatchObject({ body: 'Please adjust headline', authorName: 'Reviewer', pageId: 'page_1' });
+
+    const presence = await api(`/api/shared/${viewerToken}/presence`, {
+      method: 'POST',
+      body: JSON.stringify({ clientId: 'client-a', name: 'Reviewer', pageId: 'page_1' }),
+    });
+    expect(presence.status).toBe(200);
+    expect(presence.body.presence[0]).toMatchObject({ clientId: 'client-a', name: 'Reviewer', pageId: 'page_1' });
+
+    const reloaded = await api(`/api/shared/${viewerToken}`);
+    expect(reloaded.body.document.name).toBe('Edited by collaborator');
+    expect(reloaded.body.comments).toHaveLength(1);
+    expect(reloaded.body.presence).toHaveLength(1);
+
+    const resolved = await api(`/api/shared/${viewerToken}/comments/${comment.body.comment.id}/resolve`, { method: 'POST', body: JSON.stringify({ resolved: true }) });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.resolvedAt).toBeTruthy();
+
+    const ownerCollaboration = await api(`/api/designs/${document.id}/comments`, {}, cookie);
+    expect(ownerCollaboration.status).toBe(200);
+    expect(ownerCollaboration.body.comments).toHaveLength(1);
+
+    const revoked = await api(`/api/designs/${document.id}/shares/${viewerToken}`, { method: 'DELETE' }, cookie);
+    expect(revoked.status).toBe(200);
+    expect((await api(`/api/shared/${viewerToken}`)).status).toBe(404);
+    expect((await api(`/api/shared/${editorToken}`)).status).toBe(200);
+  });
+
 });

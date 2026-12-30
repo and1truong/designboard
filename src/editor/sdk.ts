@@ -17,11 +17,20 @@ export interface WrivenStudioSdk {
   redo: () => boolean;
   preview: (width?: number) => Promise<string>;
   exportPng: (multiplier?: number) => Promise<string>;
+  collaboration: {
+    state: () => unknown;
+    createShareLink: (role: 'viewer' | 'editor') => Promise<string | undefined>;
+    addComment: (body: string, elementId?: string) => Promise<boolean>;
+    resolveComment: (commentId: string, resolved: boolean) => Promise<boolean>;
+    syncNow: () => Promise<boolean>;
+    reload: () => Promise<boolean>;
+    overwrite: () => Promise<boolean>;
+  };
 }
 
 export function createStudioSdk(): WrivenStudioSdk {
   return {
-    version: '0.6.0',
+    version: '0.7.0',
     execute: (command) => useEditorStore.getState().execute(command),
     generate: (prompt, width, height) => useEditorStore.getState().generateDesign(prompt, width, height),
     dataApply: (row) => useEditorStore.getState().execute({ type: 'data.apply', payload: { row } }),
@@ -31,12 +40,44 @@ export function createStudioSdk(): WrivenStudioSdk {
     validate: (checks) => getEditorCore().validate(checks),
     find: (query) => getEditorCore().find(query),
     getDocument: () => useEditorStore.getState().document,
-    undo: () => getEditorCore().undo(),
-    redo: () => getEditorCore().redo(),
+    undo: () => {
+      const state = useEditorStore.getState();
+      if (state.sharedToken && state.sharedRole === 'viewer') return false;
+      const changed = getEditorCore().undo();
+      useEditorStore.setState({ canUndo: getEditorCore().canUndo(), canRedo: getEditorCore().canRedo() });
+      return changed;
+    },
+    redo: () => {
+      const state = useEditorStore.getState();
+      if (state.sharedToken && state.sharedRole === 'viewer') return false;
+      const changed = getEditorCore().redo();
+      useEditorStore.setState({ canUndo: getEditorCore().canUndo(), canRedo: getEditorCore().canRedo() });
+      return changed;
+    },
     preview: (width = 768) => useEditorStore.getState().renderPreview(width),
     exportPng: (multiplier = 1) => {
       const state = useEditorStore.getState();
       return import('./services/ExportService').then(({ exportService }) => exportService.render(state.document, 'png', multiplier));
+    },
+    collaboration: {
+      state: () => {
+        const state = useEditorStore.getState();
+        return {
+          token: state.sharedToken,
+          role: state.sharedRole,
+          serverRevision: state.sharedServerRevision,
+          updatedAt: state.sharedUpdatedAt,
+          comments: state.sharedComments,
+          presence: state.sharedPresence,
+          conflict: state.sharedConflict,
+        };
+      },
+      createShareLink: (role) => useEditorStore.getState().createShareLink(role),
+      addComment: (body, elementId) => useEditorStore.getState().addSharedComment(body, elementId),
+      resolveComment: (commentId, resolved) => useEditorStore.getState().setSharedCommentResolved(commentId, resolved),
+      syncNow: () => useEditorStore.getState().syncSharedNow(),
+      reload: () => useEditorStore.getState().reloadSharedDocument(),
+      overwrite: () => useEditorStore.getState().overwriteSharedDocument(),
     },
   };
 }

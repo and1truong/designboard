@@ -14,7 +14,7 @@ import {
 } from '../editor/models/document';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
-import { cloudDocumentFingerprint, cloudService, type CloudDesignSummary, type CloudUser } from '../editor/services/CloudService';
+import { cloudDocumentFingerprint, cloudService, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type SharedDesignPayload } from '../editor/services/CloudService';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
@@ -34,6 +34,17 @@ interface EditorState {
   cloudDesigns: CloudDesignSummary[];
   cloudError?: string;
   cloudAutoSync: boolean;
+  cloudShares: CloudShare[];
+  sharedToken?: string;
+  sharedRole?: CloudShareRole;
+  sharedServerRevision?: number;
+  sharedUpdatedAt?: string;
+  sharedBaseFingerprint?: string;
+  sharedComments: CloudComment[];
+  sharedPresence: CloudPresence[];
+  sharedClientId: string;
+  sharedGuestName: string;
+  sharedConflict?: string;
   canUndo: boolean;
   canRedo: boolean;
   initialize: () => Promise<void>;
@@ -77,6 +88,17 @@ interface EditorState {
   loadCloudDesign: (id: string) => Promise<boolean>;
   deleteCloudDesign: (id: string) => Promise<boolean>;
   setCloudAutoSync: (enabled: boolean) => void;
+  createShareLink: (role: CloudShareRole) => Promise<string | undefined>;
+  refreshShareLinks: () => Promise<void>;
+  revokeShareLink: (token: string) => Promise<boolean>;
+  loadSharedDesign: (token: string) => Promise<boolean>;
+  refreshSharedSession: () => Promise<void>;
+  syncSharedNow: () => Promise<boolean>;
+  addSharedComment: (body: string, elementId?: string) => Promise<boolean>;
+  setSharedCommentResolved: (commentId: string, resolved: boolean) => Promise<boolean>;
+  reloadSharedDocument: () => Promise<boolean>;
+  overwriteSharedDocument: () => Promise<boolean>;
+  setSharedGuestName: (name: string) => void;
   validateDesign: () => ReturnType<EditorCore['validate']>;
   inspect: () => ReturnType<EditorCore['inspect']>;
 }
@@ -85,6 +107,24 @@ const core = new EditorCore(createStarterDocument());
 let renderer: FabricRenderer | undefined;
 let autosaveTimer: number | undefined;
 let initializationStarted = false;
+let sharedPollTimer: number | undefined;
+let sharedSyncInFlight = false;
+let applyingSharedDocument = false;
+
+const VIEWER_ALLOWED_COMMANDS = new Set([
+  'asset.inspect',
+  'asset.list',
+  'document.inspect',
+  'document.save',
+  'page.select',
+  'query.bounds',
+  'query.find',
+  'query.get',
+  'query.list',
+  'validate.document',
+  'validate.layout',
+  'validate.overflow',
+]);
 
 function revisionFlags() {
   return { canUndo: core.canUndo(), canRedo: core.canRedo() };
@@ -111,6 +151,101 @@ function markCloudDocumentSynced(userId: string, document: DesignDocument): void
   }
 }
 
+function shareTokenFromUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return new URLSearchParams(window.location.search).get('share') ?? undefined;
+}
+
+function sharedClientId(): string {
+  try {
+    const key = 'wriven.sharedClientId';
+    const existing = window.localStorage.getItem(key);
+    if (existing) return existing;
+    const created = createId('client');
+    window.localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return createId('client');
+  }
+}
+
+function sharedGuestName(): string {
+  try {
+    return window.localStorage.getItem('wriven.sharedGuestName') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function sharedContentFingerprint(document: DesignDocument): string {
+  const content = structuredClone(document) as DesignDocument & { activePageId?: string };
+  delete content.activePageId;
+  return cloudDocumentFingerprint(content);
+}
+
+function isSharedViewer(): boolean {
+  const state = useEditorStore.getState();
+  return Boolean(state.sharedToken && state.sharedRole === 'viewer');
+}
+
+function readOnlyCommand(command: EditorCommand): CommandResult {
+  return { ok: false, command: command.type, error: 'Shared link is view-only' };
+}
+
+function replaceWithSharedDocument(payload: SharedDesignPayload): void {
+  applyingSharedDocument = true;
+  try {
+    core.replaceDocument(payload.document, 'shared.sync');
+  } finally {
+    applyingSharedDocument = false;
+  }
+  useEditorStore.setState({
+    document: core.getDocument(),
+    selectedIds: [],
+    sharedServerRevision: payload.design.serverRevision,
+    sharedUpdatedAt: payload.design.updatedAt,
+    sharedBaseFingerprint: sharedContentFingerprint(payload.document),
+    sharedComments: payload.comments,
+    sharedPresence: payload.presence,
+    sharedConflict: undefined,
+    ...revisionFlags(),
+  });
+  void storageService.save(payload.document).catch(() => undefined);
+  renderer?.fit(payload.document.width, payload.document.height);
+}
+
+async function syncSharedDocument(document: DesignDocument): Promise<boolean> {
+  const state = useEditorStore.getState();
+  if (!state.sharedToken || state.sharedRole !== 'editor' || state.sharedServerRevision === undefined || sharedSyncInFlight) return false;
+  sharedSyncInFlight = true;
+  try {
+    const saved = await cloudService.saveSharedDocument(state.sharedToken, document, state.sharedServerRevision);
+    useEditorStore.setState({
+      sharedServerRevision: saved.serverRevision,
+      sharedUpdatedAt: saved.updatedAt,
+      sharedBaseFingerprint: sharedContentFingerprint(document),
+      sharedConflict: undefined,
+    });
+    return true;
+  } catch (error) {
+    if ((error as { status?: number }).status === 409) {
+      useEditorStore.setState({ sharedConflict: 'Document changed on server while you were editing.' });
+    } else {
+      useEditorStore.setState({ sharedConflict: error instanceof Error ? error.message : String(error) });
+    }
+    return false;
+  } finally {
+    sharedSyncInFlight = false;
+  }
+}
+
+function startSharedPolling(): void {
+  if (sharedPollTimer !== undefined) window.clearInterval(sharedPollTimer);
+  sharedPollTimer = window.setInterval(() => {
+    void useEditorStore.getState().refreshSharedSession();
+  }, 3000);
+}
+
 function scheduleAutosave(document: DesignDocument) {
   useEditorStore.setState({ saveState: 'dirty' });
   if (autosaveTimer !== undefined) window.clearTimeout(autosaveTimer);
@@ -128,6 +263,9 @@ function scheduleAutosave(document: DesignDocument) {
               .then(() => markCloudDocumentSynced(cloudUser.id, document))
               .catch(() => undefined);
           }
+        }
+        if (state.sharedToken && state.sharedRole === 'editor' && sharedContentFingerprint(document) !== state.sharedBaseFingerprint) {
+          void syncSharedDocument(document);
         }
       })
       .catch(() => useEditorStore.setState({ saveState: 'error' }));
@@ -209,16 +347,24 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   cloudDesigns: [],
   cloudError: undefined,
   cloudAutoSync: typeof window !== 'undefined' && window.localStorage.getItem('wriven.cloudAutoSync') === 'true',
+  cloudShares: [],
+  sharedComments: [],
+  sharedPresence: [],
+  sharedClientId: typeof window !== 'undefined' ? sharedClientId() : createId('client'),
+  sharedGuestName: typeof window !== 'undefined' ? sharedGuestName() : '',
   ...revisionFlags(),
 
   initialize: async () => {
     if (initializationStarted) return;
     initializationStarted = true;
+    const shareToken = shareTokenFromUrl();
     try {
-      const designs = await storageService.list();
-      if (designs[0]) {
-        const stored = await storageService.load(designs[0].id);
-        if (stored) core.replaceDocument(stored, 'storage.restore');
+      if (!shareToken) {
+        const designs = await storageService.list();
+        if (designs[0]) {
+          const stored = await storageService.load(designs[0].id);
+          if (stored) core.replaceDocument(stored, 'storage.restore');
+        }
       }
     } catch (error) {
       console.warn('Could not restore local design', error);
@@ -231,6 +377,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       } catch {
         set({ cloudUser: undefined, cloudDesigns: [] });
       }
+      if (shareToken) await get().loadSharedDesign(shareToken);
     }
   },
 
@@ -242,14 +389,22 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
-  execute: (command) => core.execute(command),
-  transaction: (name, commands, dryRun = false) => core.transaction(name, commands, dryRun),
+  execute: (command) => {
+    if (isSharedViewer() && !VIEWER_ALLOWED_COMMANDS.has(command.type)) return readOnlyCommand(command);
+    return core.execute(command);
+  },
+  transaction: (name, commands, dryRun = false) => {
+    if (isSharedViewer() && !dryRun) return { ok: false, name, revision: core.revision, results: [], error: 'Shared link is view-only' };
+    return core.transaction(name, commands, dryRun);
+  },
 
   undo: () => {
+    if (isSharedViewer()) return;
     core.undo();
     set(revisionFlags());
   },
   redo: () => {
+    if (isSharedViewer()) return;
     core.redo();
     set(revisionFlags());
   },
@@ -263,6 +418,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setZoom: (zoom) => set({ zoom }),
 
   insertAt: (point) => {
+    if (isSharedViewer()) return;
     const tool = get().activeTool;
     if (tool === 'select') return;
     const defaults: Record<Exclude<EditorTool, 'select'>, Record<string, unknown>> = {
@@ -292,12 +448,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   commitObject: (id, patch) => {
+    if (isSharedViewer()) return;
     const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
     if (!result.ok) console.warn(result.error);
   },
 
   commitObjects: (commits) => {
-    if (!commits.length) return;
+    if (isSharedViewer() || !commits.length) return;
     if (commits.length === 1) {
       get().commitObject(commits[0].id, commits[0].patch);
       return;
@@ -310,11 +467,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   updateElement: (id, patch) => {
+    if (isSharedViewer()) return;
     const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
     if (!result.ok) console.warn(result.error);
   },
 
   updateSelected: (patch) => {
+    if (isSharedViewer()) return;
     const ids = get().selectedIds;
     if (!ids.length) return;
     core.transaction('Update selected elements', ids.map((id) => ({
@@ -324,6 +483,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   deleteSelected: () => {
+    if (isSharedViewer()) return;
     const ids = get().selectedIds;
     if (!ids.length) return;
     core.transaction('Delete selection', ids.map((id) => ({ type: 'element.delete', payload: { id } })));
@@ -331,6 +491,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   duplicateSelected: () => {
+    if (isSharedViewer()) return;
     const ids = new Set(get().selectedIds);
     if (!ids.size) return;
     const sources = get().document.elements.filter((element) => ids.has(element.id));
@@ -343,6 +504,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   groupSelected: () => {
+    if (isSharedViewer()) return;
     const ids = get().selectedIds;
     if (ids.length < 2) return;
     const result = core.execute({ type: 'element.group', payload: { ids } });
@@ -350,6 +512,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   ungroupSelected: () => {
+    if (isSharedViewer()) return;
     const ids = get().selectedIds;
     if (!ids.length) return;
     const result = core.execute({ type: 'element.ungroup', payload: { ids } });
@@ -363,6 +526,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   pasteClipboard: () => {
+    if (isSharedViewer()) return;
     const clipboard = get().clipboard;
     if (!clipboard.length) return;
     const copies = copiesWithRemappedGroups(clipboard, 28, 28, getActivePageId(get().document));
@@ -372,6 +536,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   reorderSelected: (direction) => {
+    if (isSharedViewer()) return;
     const ids = get().selectedIds;
     if (!ids.length) return;
     core.transaction('Reorder selection', ids.map((id) => ({
@@ -381,12 +546,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   centerSelected: (axis) => {
+    if (isSharedViewer()) return;
     const ids = get().selectedIds;
     if (!ids.length) return;
     core.transaction('Center selection', ids.map((id) => ({ type: 'layout.center', payload: { id, axis } })));
   },
 
   importImage: async (file) => {
+    if (isSharedViewer()) return;
     const dataUrl = await readFileAsDataUrl(file);
     const dimensions = await imageDimensions(dataUrl);
     const doc = get().document;
@@ -427,6 +594,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   insertAsset: (assetId) => {
+    if (isSharedViewer()) return;
     const document = get().document;
     const asset = document.assets.find((item) => item.id === assetId);
     if (!asset) return;
@@ -455,12 +623,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   newDocument: (width = 1080, height = 1080) => {
+    if (isSharedViewer()) return;
     core.execute({ type: 'document.create', payload: { width, height, name: 'Untitled Design' } });
     set({ selectedIds: [], activeTool: 'select' });
     renderer?.fit(width, height);
   },
 
   applyTemplate: (template, variables = {}) => {
+    if (isSharedViewer()) return;
     const current = get().document;
     core.execute({ type: 'template.apply', payload: { template, width: current.width, height: current.height, variables } });
     const document = get().document;
@@ -469,6 +639,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   generateDesign: (prompt, width, height) => {
+    if (isSharedViewer()) return { ok: false, command: 'design.generate', error: 'Shared link is view-only' };
     const result = core.execute({ type: 'design.generate', payload: { prompt, width, height } });
     if (result.ok) {
       const document = get().document;
@@ -479,6 +650,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   openDocumentJson: (json) => {
+    if (isSharedViewer()) return false;
     try {
       const document = parseDocument(json);
       core.replaceDocument(document, 'document.open');
@@ -599,6 +771,146 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (enabled && get().cloudUser) void get().saveCloud();
   },
 
+  createShareLink: async (role) => {
+    try {
+      const saved = await get().saveCloud();
+      if (!saved) throw new Error(get().cloudError ?? 'Save current document to cloud first');
+      const share = await cloudService.createShare(get().document.id, role);
+      await get().refreshShareLinks();
+      set({ cloudError: undefined });
+      return `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(share.token)}`;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
+  },
+  refreshShareLinks: async () => {
+    if (!get().cloudUser) return;
+    try {
+      const shares = await cloudService.listShares(get().document.id);
+      set({ cloudShares: shares });
+    } catch {
+      set({ cloudShares: [] });
+    }
+  },
+  revokeShareLink: async (token) => {
+    try {
+      await cloudService.revokeShare(get().document.id, token);
+      await get().refreshShareLinks();
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  loadSharedDesign: async (token) => {
+    try {
+      const payload = await cloudService.loadShared(token);
+      replaceWithSharedDocument(payload);
+      set({
+        sharedToken: token,
+        sharedRole: payload.access.role,
+        cloudError: undefined,
+      });
+      startSharedPolling();
+      return true;
+    } catch (error) {
+      set({ sharedConflict: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  refreshSharedSession: async () => {
+    const state = get();
+    if (!state.sharedToken) return;
+    try {
+      const activePageId = getActivePageId(state.document);
+      const presence = await cloudService.heartbeatSharedPresence(state.sharedToken, {
+        clientId: state.sharedClientId,
+        name: state.cloudUser?.name ?? (state.sharedGuestName || 'Guest'),
+        pageId: activePageId,
+      }).catch(() => state.sharedPresence);
+      const payload = await cloudService.loadShared(state.sharedToken);
+      const currentFingerprint = sharedContentFingerprint(get().document);
+      const localDirty = Boolean(state.sharedBaseFingerprint) && currentFingerprint !== state.sharedBaseFingerprint;
+      if (payload.design.serverRevision !== state.sharedServerRevision) {
+        if (!localDirty) {
+          replaceWithSharedDocument(payload);
+        } else {
+          set({
+            sharedConflict: `Document changed on server to revision ${payload.design.serverRevision}.`,
+            sharedComments: payload.comments,
+            sharedPresence: presence,
+          });
+          return;
+        }
+      }
+      set({ sharedComments: payload.comments, sharedPresence: presence });
+    } catch {
+      // Keep editing locally if the collaboration server is temporarily unreachable.
+    }
+  },
+  syncSharedNow: async () => syncSharedDocument(get().document),
+  addSharedComment: async (body, elementId) => {
+    const state = get();
+    if (!state.sharedToken) return false;
+    try {
+      await cloudService.addSharedComment(state.sharedToken, {
+        body,
+        pageId: getActivePageId(state.document),
+        elementId,
+        authorName: state.cloudUser?.name ?? (state.sharedGuestName || 'Guest'),
+        clientId: state.sharedClientId,
+      });
+      await get().refreshSharedSession();
+      return true;
+    } catch (error) {
+      set({ sharedConflict: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  setSharedCommentResolved: async (commentId, resolved) => {
+    const state = get();
+    if (!state.sharedToken) return false;
+    try {
+      await cloudService.resolveSharedComment(state.sharedToken, commentId, resolved);
+      await get().refreshSharedSession();
+      return true;
+    } catch (error) {
+      set({ sharedConflict: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  reloadSharedDocument: async () => {
+    const token = get().sharedToken;
+    return token ? get().loadSharedDesign(token) : false;
+  },
+  overwriteSharedDocument: async () => {
+    const state = get();
+    if (!state.sharedToken || state.sharedRole !== 'editor') return false;
+    try {
+      const payload = await cloudService.loadShared(state.sharedToken);
+      const saved = await cloudService.saveSharedDocument(state.sharedToken, get().document, payload.design.serverRevision);
+      set({
+        sharedServerRevision: saved.serverRevision,
+        sharedUpdatedAt: saved.updatedAt,
+        sharedBaseFingerprint: sharedContentFingerprint(get().document),
+        sharedConflict: undefined,
+      });
+      return true;
+    } catch (error) {
+      set({ sharedConflict: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  setSharedGuestName: (name) => {
+    try {
+      window.localStorage.setItem('wriven.sharedGuestName', name);
+    } catch {
+      // Guest names are a convenience only.
+    }
+    set({ sharedGuestName: name });
+  },
+
   validateDesign: () => core.validate(),
   inspect: () => core.inspect(),
 }));
@@ -609,7 +921,7 @@ core.subscribe((document) => {
   const selectedIds = state.selectedIds.filter((id) => activeIds.has(id));
   useEditorStore.setState({ document, selectedIds, ...revisionFlags() });
   void renderer?.sync(document, selectedIds);
-  scheduleAutosave(document);
+  if (!applyingSharedDocument) scheduleAutosave(document);
 });
 
 export function getEditorCore(): EditorCore {

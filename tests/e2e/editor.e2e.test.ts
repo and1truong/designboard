@@ -509,4 +509,69 @@ describe('Wriven Studio browser regression', () => {
     expect(Math.round(elementById(after, ellipseId).x - ellipseBefore.x)).toBeLessThanOrEqual(41);
     await page.close();
   }, 30000);
+
+  it('shares an editor link with presence, comments, polling sync, and viewer read-only guard', async () => {
+    const owner = await createEditorPage();
+    const email = `share-${Date.now()}@example.com`;
+    await owner.getByLabel('Email').fill(email);
+    await owner.getByText('Need account?').click();
+    await owner.getByLabel('Name', { exact: true }).fill('Share Owner');
+    await owner.getByLabel('Password').fill('password123');
+    await owner.getByRole('button', { name: 'Create account' }).click();
+    await owner.waitForSelector('text=Save current to cloud');
+    await owner.getByRole('button', { name: 'Save current to cloud' }).click();
+    await owner.waitForSelector('.cloud-design-row');
+
+    await owner.getByRole('button', { name: 'Copy editor link' }).click();
+    await owner.waitForSelector('.share-link-input');
+    const editorLink = await owner.locator('.share-link-input').inputValue();
+    expect(editorLink).toContain('?share=');
+
+    const openShared = async (link: string) => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const shared = await context.newPage();
+      await shared.goto(link, { waitUntil: 'networkidle' });
+      await shared.waitForSelector('.upper-canvas');
+      await shared.waitForFunction(() => typeof (window as any).wrivenStudio?.collaboration?.state === 'function');
+      await shared.waitForSelector('.collaboration-panel');
+      return shared;
+    };
+
+    const first = await openShared(editorLink);
+    const second = await openShared(editorLink);
+    await first.getByLabel('Guest display name').fill('Alpha');
+    await second.getByLabel('Guest display name').fill('Beta');
+
+    await first.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Shared Collaborative Design' } }));
+    await first.waitForFunction(() => (window as any).wrivenStudio.collaboration.state().conflict === undefined);
+    await second.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Shared Collaborative Design', undefined, { timeout: 9000 });
+
+    await second.getByLabel('Comment on current page').fill('Please tighten the headline spacing');
+    await second.getByRole('button', { name: 'Add comment' }).click();
+    await second.waitForSelector('text=Please tighten the headline spacing');
+    await first.waitForSelector('text=Please tighten the headline spacing', { timeout: 9000 });
+    await first.waitForSelector('text=Beta', { timeout: 9000 });
+
+    const viewerToken = await owner.evaluate(async () => {
+      const id = (window as any).wrivenStudio.getDocument().id;
+      const response = await fetch(`/api/designs/${id}/shares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ role: 'viewer' }),
+      });
+      return (await response.json()).share.token;
+    });
+    const viewerLink = editorLink.replace(/share=[^&]+/, `share=${encodeURIComponent(viewerToken)}`);
+    const viewer = await openShared(viewerLink);
+    await viewer.waitForSelector('text=View-only link');
+    const mutation = await viewer.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Viewer should not edit' } }));
+    expect(mutation.ok).toBe(false);
+    expect((await viewer.evaluate(() => (window as any).wrivenStudio.getDocument().name))).not.toBe('Viewer should not edit');
+
+    await viewer.close();
+    await first.close();
+    await second.close();
+    await owner.close();
+  }, 45000);
+
 });

@@ -929,3 +929,142 @@ code {
   border-radius: 4px;
   padding: 1px 4px;
 }
+
+.share-panel,
+.collaboration-panel {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.share-link-input {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 8px;
+  font-size: 11px;
+  background: var(--surface-muted);
+}
+
+.share-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.share-row {
+  align-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  display: flex;
+  gap: 7px;
+  justify-content: space-between;
+  padding: 7px;
+}
+
+.share-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-row strong,
+.share-row small {
+  display: block;
+}
+
+.share-row small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.collaboration-summary {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.role-badge {
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+}
+
+.role-badge.editor {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.role-badge.viewer {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.conflict-card {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-radius: 8px;
+  margin: 8px 0;
+  padding: 8px;
+}
+
+.conflict-card p {
+  color: #9a3412;
+  font-size: 12px;
+  margin: 5px 0 8px;
+}
+
+.presence-list,
+.comments-list {
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+}
+
+.presence-list span,
+.presence-list small,
+.comments-list small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.comments-list {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.comment-row {
+  align-items: flex-start;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  display: flex;
+  gap: 7px;
+  padding: 7px;
+}
+
+.comment-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-row strong,
+.comment-row small {
+  display: block;
+}
+
+.comment-row p {
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+}
+
+.comment-row.resolved {
+  opacity: 0.58;
+}

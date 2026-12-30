@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } from 'lucide-react';
 import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
@@ -399,6 +399,156 @@ function CloudSection() {
   );
 }
 
+function ShareSection() {
+  const user = useEditorStore((state) => state.cloudUser);
+  const documentId = useEditorStore((state) => state.document.id);
+  const shares = useEditorStore((state) => state.cloudShares);
+  const error = useEditorStore((state) => state.cloudError);
+  const createShareLink = useEditorStore((state) => state.createShareLink);
+  const refreshShareLinks = useEditorStore((state) => state.refreshShareLinks);
+  const revokeShareLink = useEditorStore((state) => state.revokeShareLink);
+  const [latestLink, setLatestLink] = useState('');
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    if (user) void refreshShareLinks();
+  }, [user, documentId, refreshShareLinks]);
+
+  if (!user) return null;
+
+  const createLink = async (role: 'viewer' | 'editor') => {
+    setStatus('Đang tạo share link…');
+    const link = await createShareLink(role);
+    if (link) {
+      setLatestLink(link);
+      setStatus(`${role === 'editor' ? 'Editor' : 'Viewer'} link đã sẵn sàng.`);
+      void navigator.clipboard?.writeText(link).catch(() => undefined);
+    } else {
+      setStatus('');
+    }
+  };
+
+  const shareUrl = (token: string) => `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(token)}`;
+
+  return (
+    <section className="cloud-panel share-panel">
+      <h3>Sharing</h3>
+      <p className="muted-copy">Tạo link viewer/editor cho cloud document hiện tại. Ai có link đều mở được cho tới khi revoke.</p>
+      <div className="quick-row">
+        <button className="mini-button" onClick={() => void createLink('viewer')}>Copy viewer link</button>
+        <button className="mini-button primary" onClick={() => void createLink('editor')}>Copy editor link</button>
+      </div>
+      {status && <p className="generation-status">{status}</p>}
+      {error && <p className="cloud-error">{error}</p>}
+      {latestLink && <input className="share-link-input" readOnly value={latestLink} onFocus={(event) => event.currentTarget.select()} />}
+      <div className="share-list">
+        {shares.map((share) => (
+          <div className="share-row" key={share.token}>
+            <div>
+              <strong>{share.role}</strong>
+              <small>{new Date(share.createdAt).toLocaleString()}</small>
+            </div>
+            <button className="mini-button" onClick={() => {
+              const link = shareUrl(share.token);
+              setLatestLink(link);
+              void navigator.clipboard?.writeText(link).catch(() => undefined);
+            }}>Copy</button>
+            <button className="mini-button danger" onClick={() => void revokeShareLink(share.token)}>Revoke</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CollaborationSection() {
+  const sharedToken = useEditorStore((state) => state.sharedToken);
+  const role = useEditorStore((state) => state.sharedRole);
+  const serverRevision = useEditorStore((state) => state.sharedServerRevision);
+  const comments = useEditorStore((state) => state.sharedComments);
+  const presence = useEditorStore((state) => state.sharedPresence);
+  const conflict = useEditorStore((state) => state.sharedConflict);
+  const selectedIds = useEditorStore((state) => state.selectedIds);
+  const guestName = useEditorStore((state) => state.sharedGuestName);
+  const cloudUser = useEditorStore((state) => state.cloudUser);
+  const addSharedComment = useEditorStore((state) => state.addSharedComment);
+  const setResolved = useEditorStore((state) => state.setSharedCommentResolved);
+  const reloadSharedDocument = useEditorStore((state) => state.reloadSharedDocument);
+  const overwriteSharedDocument = useEditorStore((state) => state.overwriteSharedDocument);
+  const syncSharedNow = useEditorStore((state) => state.syncSharedNow);
+  const setSharedGuestName = useEditorStore((state) => state.setSharedGuestName);
+  const [draft, setDraft] = useState('');
+  const [status, setStatus] = useState('');
+
+  if (!sharedToken) return null;
+
+  const submit = async () => {
+    if (!draft.trim()) return;
+    const ok = await addSharedComment(draft, selectedIds[0]);
+    if (ok) {
+      setDraft('');
+      setStatus('Comment đã gửi.');
+    }
+  };
+
+  return (
+    <section className="cloud-panel collaboration-panel">
+      <h3>Collaboration</h3>
+      <div className="collaboration-summary">
+        <span className={`role-badge ${role === 'editor' ? 'editor' : 'viewer'}`}>{role === 'editor' ? 'Editor link' : 'View-only link'}</span>
+        <small>server r{serverRevision ?? '?'}</small>
+      </div>
+      {role === 'viewer' && <p className="muted-copy">Link này read-only: server sẽ từ chối save, các thao tác edit trong UI cũng bị chặn.</p>}
+      {conflict && (
+        <div className="conflict-card">
+          <strong>Sync conflict</strong>
+          <p>{conflict}</p>
+          <div className="quick-row">
+            <button className="mini-button" onClick={() => void reloadSharedDocument()}>Reload server version</button>
+            {role === 'editor' && <button className="mini-button danger" onClick={() => void overwriteSharedDocument()}>Overwrite server</button>}
+          </div>
+        </div>
+      )}
+      {role === 'editor' && (
+        <button className="mini-button" onClick={() => void syncSharedNow().then((ok) => setStatus(ok ? 'Đã sync lên shared document.' : ''))}>Sync now</button>
+      )}
+      {!cloudUser && (
+        <label className="field">
+          <span>Guest display name</span>
+          <input value={guestName} onChange={(event) => setSharedGuestName(event.target.value)} placeholder="Guest" />
+        </label>
+      )}
+      <div className="presence-list">
+        <strong>Online now</strong>
+        {presence.length === 0 && <small>Chưa có ai khác đang mở link.</small>}
+        {presence.map((person) => (
+          <span key={person.clientId}>{person.name}{person.pageId ? ` · ${person.pageId}` : ''}</span>
+        ))}
+      </div>
+      <div className="comments-list">
+        <strong>Comments</strong>
+        {comments.length === 0 && <small>Chưa có comment nào.</small>}
+        {comments.map((comment) => (
+          <div className={`comment-row ${comment.resolvedAt ? 'resolved' : ''}`} key={comment.id}>
+            <div>
+              <strong>{comment.authorName}</strong>
+              <small>{new Date(comment.createdAt).toLocaleString()}{comment.elementId ? ` · ${comment.elementId}` : comment.pageId ? ` · ${comment.pageId}` : ''}</small>
+              <p>{comment.body}</p>
+            </div>
+            <button className="mini-button" onClick={() => void setResolved(comment.id, !comment.resolvedAt)}>{comment.resolvedAt ? 'Reopen' : 'Resolve'}</button>
+          </div>
+        ))}
+      </div>
+      <label className="field">
+        <span>{selectedIds[0] ? `Comment on ${selectedIds[0]}` : 'Comment on current page'}</span>
+        <textarea rows={3} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Viết feedback cho collaborator…" />
+      </label>
+      {status && <p className="generation-status">{status}</p>}
+      <button className="mini-button primary" onClick={() => void submit()}>Add comment</button>
+    </section>
+  );
+}
+
 function DocumentProperties() {
   const document = useEditorStore((state) => state.document);
   const execute = useEditorStore((state) => state.execute);
@@ -437,6 +587,8 @@ function DocumentProperties() {
         </div>
       </section>
       <CloudSection />
+      <ShareSection />
+      <CollaborationSection />
       <div className="hint-card">
         <strong>Agent-first editor</strong>
         <p>Console API: <code>window.wrivenStudio.inspect()</code>, <code>execute()</code>, <code>transaction()</code>, <code>validate()</code>.</p>
