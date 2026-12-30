@@ -696,7 +696,6 @@ function ShareSection() {
   const documentId = useEditorStore((state) => state.document.id);
   const cloudDesigns = useEditorStore((state) => state.cloudDesigns);
   const shares = useEditorStore((state) => state.cloudShares);
-  const error = useEditorStore((state) => state.cloudError);
   const createShareLink = useEditorStore((state) => state.createShareLink);
   const refreshShareLinks = useEditorStore((state) => state.refreshShareLinks);
   const revokeShareLink = useEditorStore((state) => state.revokeShareLink);
@@ -742,7 +741,6 @@ function ShareSection() {
         <button className="mini-button primary" onClick={() => void createLink('editor')}>Copy editor link</button>
       </div>
       {status && <p className="generation-status">{status}</p>}
-      {error && <p className="cloud-error">{error}</p>}
       {latestLink && <input className="share-link-input" readOnly value={latestLink} onFocus={(event) => event.currentTarget.select()} />}
       <div className="share-list">
         {shares.map((share) => (
