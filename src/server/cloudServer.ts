@@ -464,7 +464,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       }
       const now = new Date().toISOString();
       const existing = database.prepare('SELECT created_at, revision FROM designs WHERE id = ? AND user_id = ?').get(document.id, user.id) as { created_at: string; revision: number } | undefined;
-      if (body.baseRevision !== undefined && existing && Number(body.baseRevision) !== existing.revision) {
+      if (existing && Number(body.baseRevision) !== existing.revision) {
         return sendJson(response, 409, { ok: false, error: 'Cloud document changed on server', serverRevision: existing.revision });
       }
       const serverRevision = existing ? existing.revision + 1 : document.revision;

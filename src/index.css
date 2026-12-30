@@ -1068,3 +1068,13 @@ code {
 .comment-row.resolved {
   opacity: 0.58;
 }
+
+.viewer-banner {
+  background: #eef2ff;
+  border-bottom: 1px solid #c7d2fe;
+  color: #3730a3;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 12px;
+}

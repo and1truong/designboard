@@ -552,18 +552,20 @@ describe('Wriven Studio browser regression', () => {
     await first.waitForSelector('text=Please tighten the headline spacing', { timeout: 9000 });
     await first.waitForSelector('text=Beta', { timeout: 9000 });
 
-    const viewerToken = await owner.evaluate(async () => {
-      const id = (window as any).wrivenStudio.getDocument().id;
-      const response = await fetch(`/api/designs/${id}/shares`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ role: 'viewer' }),
-      });
-      return (await response.json()).share.token;
-    });
-    const viewerLink = editorLink.replace(/share=[^&]+/, `share=${encodeURIComponent(viewerToken)}`);
+    await second.locator('.layer-row').first().click();
+    await second.waitForFunction(() => document.querySelectorAll('.collaboration-panel').length === 1);
+    await second.waitForSelector('label:has-text("Comment on")');
+
+    await owner.getByRole('button', { name: 'Copy viewer link' }).click();
+    await owner.waitForFunction((previous) => {
+      const input = document.querySelector('.share-link-input') as HTMLInputElement | null;
+      return Boolean(input?.value.includes('?share=') && input.value !== previous);
+    }, editorLink);
+    const viewerLink = await owner.locator('.share-link-input').inputValue();
+    expect(viewerLink).not.toBe(editorLink);
     const viewer = await openShared(viewerLink);
     await viewer.waitForSelector('text=View-only link');
+    expect(await viewer.evaluate(() => (window as any).wrivenStudio.getDocument().name)).toBe('Shared Collaborative Design');
     const mutation = await viewer.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Viewer should not edit' } }));
     expect(mutation.ok).toBe(false);
     expect((await viewer.evaluate(() => (window as any).wrivenStudio.getDocument().name))).not.toBe('Viewer should not edit');

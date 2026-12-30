@@ -672,6 +672,7 @@ export function PropertiesPanel() {
 
         <ShadowProperties element={selected} update={update} />
         <SemanticProperties element={selected} update={update} />
+        <CollaborationSection />
       </div>
     </aside>
   );

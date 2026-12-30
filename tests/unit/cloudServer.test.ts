@@ -83,6 +83,12 @@ describe('cloud server', () => {
     expect(saved.status).toBe(200);
     expect(saved.body.design).toMatchObject({ id: document.id, name: 'Cloud design', width: 640, height: 480 });
 
+    const staleWrite = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, cookie);
+    expect(staleWrite.status).toBe(409);
+    const conflictSafeWrite = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, baseRevision: saved.body.design.revision }) }, cookie);
+    expect(conflictSafeWrite.status).toBe(200);
+    expect(conflictSafeWrite.body.design.revision).toBe(saved.body.design.revision + 1);
+
     const listed = await api('/api/designs', {}, cookie);
     expect(listed.status).toBe(200);
     expect(listed.body.designs).toHaveLength(1);

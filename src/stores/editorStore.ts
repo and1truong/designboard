@@ -259,7 +259,8 @@ function scheduleAutosave(document: DesignDocument) {
         if (cloudUser && state.cloudAutoSync) {
           const fingerprint = cloudDocumentFingerprint(document);
           if (storedCloudFingerprint(cloudUser.id, document.id) !== fingerprint) {
-            void cloudService.saveDesign(document)
+            const baseRevision = state.cloudDesigns.find((design) => design.id === document.id)?.revision;
+            void cloudService.saveDesign(document, baseRevision)
               .then(() => markCloudDocumentSynced(cloudUser.id, document))
               .catch(() => undefined);
           }
@@ -730,7 +731,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const document = get().document;
       const user = get().cloudUser;
-      await cloudService.saveDesign(document);
+      const baseRevision = get().cloudDesigns.find((design) => design.id === document.id)?.revision;
+      await cloudService.saveDesign(document, baseRevision);
       if (user) markCloudDocumentSynced(user.id, document);
       await get().refreshCloudDesigns();
       set({ cloudError: undefined });
@@ -773,8 +775,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   createShareLink: async (role) => {
     try {
-      const saved = await get().saveCloud();
-      if (!saved) throw new Error(get().cloudError ?? 'Save current document to cloud first');
+      await get().refreshCloudDesigns();
+      const existing = get().cloudDesigns.some((design) => design.id === get().document.id);
+      if (!existing) {
+        const saved = await get().saveCloud();
+        if (!saved) throw new Error(get().cloudError ?? 'Save current document to cloud first');
+      }
       const share = await cloudService.createShare(get().document.id, role);
       await get().refreshShareLinks();
       set({ cloudError: undefined });
