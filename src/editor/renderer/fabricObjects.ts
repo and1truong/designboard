@@ -11,8 +11,8 @@ import type { DesignDocument, DesignElement } from '../models/document';
 
 const fabricImageElementCache = new Map<string, Promise<HTMLImageElement>>();
 
-function loadCachedImage(assetId: string, dataUrl: string): Promise<HTMLImageElement> {
-  const key = `${assetId}:${dataUrl.length}:${dataUrl.slice(0, 64)}`;
+function loadCachedImage(_assetId: string, dataUrl: string): Promise<HTMLImageElement> {
+  const key = dataUrl;
   const cached = fabricImageElementCache.get(key);
   if (cached) return cached;
   const promise = new Promise<HTMLImageElement>((resolve, reject) => {
@@ -21,6 +21,10 @@ function loadCachedImage(assetId: string, dataUrl: string): Promise<HTMLImageEle
     image.onerror = () => reject(new Error('Could not decode image asset'));
     image.src = dataUrl;
   });
+  if (fabricImageElementCache.size >= 50) {
+    const oldestKey = fabricImageElementCache.keys().next().value;
+    if (oldestKey) fabricImageElementCache.delete(oldestKey);
+  }
   fabricImageElementCache.set(key, promise);
   return promise;
 }

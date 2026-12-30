@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.7.
+Agent-native, browser-based 2D design editor v0.8.
 
 The product is built around a shared editor engine for two clients:
 
@@ -75,6 +75,11 @@ wrivenStudio.validate()
 await wrivenStudio.preview(768)
 await wrivenStudio.exportPng(2)
 
+// Animation workflows
+wrivenStudio.setAnimation('headline', { preset: 'slide-up', durationMs: 700, easing: 'ease-out' })
+wrivenStudio.clearAnimation('headline')
+await wrivenStudio.exportAnimationWebm()
+
 // Collaboration/share workflows
 await wrivenStudio.collaboration.createShareLink('editor')
 wrivenStudio.collaboration.state()
@@ -99,6 +104,8 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Editable generation MVP: prompt-to-document generation through `design.generate`, `wrivenStudio.generate()`, the Generate design panel, CLI `generate`, and MCP `generate_design`. The current provider is deterministic/local heuristic generation, so it works offline without an API key; generated objects are semantic text/shape layers humans can keep editing.
 - Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, manual cloud save by default, explicit opt-in Auto-sync after local autosave while signed in, local-first offline fallback.
 - Collaboration foundation: owner-created viewer/editor share links, public shared-document loading by unguessable token, comments attached to the current page or selected element, resolve/reopen workflow, lightweight presence heartbeats, polling sync, server-revision conflict detection, explicit reload/overwrite recovery, and view-only client/server enforcement. This is not CRDT realtime co-editing yet.
+- Finite object animation metadata and preview: fade, slide, zoom and spin presets with duration/delay/easing/loop, editable through GUI or `animation.set`/`animation.clear`; page playback and Chromium WebM export through MediaRecorder.
+- Image-object construction caches decoded image elements per asset payload, avoiding repeated image decode work when the renderer rebuilds repeated image objects.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
 
 ## CLI
@@ -139,6 +146,8 @@ Cloud document `revision` values returned by the API are server-side sync revisi
 
 v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, team permissions, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope.
 
+v0.8 animation is finite object playback metadata, not a full timeline editor. Advanced keyframe tracks, motion paths, animated SVG/public players and MP4/GIF muxing are out of scope; PNG/JPEG exports remain static frames. WebM export depends on browser MediaRecorder/canvas capture support.
+
 ## MCP server
 
 Start the stdio MCP server:
@@ -166,6 +175,7 @@ Exposed tools:
 - `create_document`
 - `generate_design`
 - `bulk_generate`
+- `set_animation`
 - `get_document`
 - `find_elements`
 - `apply_transaction`

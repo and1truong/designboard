@@ -48,7 +48,7 @@ function documentWithoutAssetPayloads(document: DesignDocument): DocumentWithout
 export function createDesignMcpServer(): McpServer {
   const server = new McpServer({
     name: 'wriven-design',
-    version: '0.7.0',
+    version: '0.8.0',
   });
   const cores = new Map<string, { core: EditorCore; mtimeMs: number }>();
 
@@ -122,6 +122,34 @@ export function createDesignMcpServer(): McpServer {
     async ({ documentPath, rows, outputPath }) => {
       const core = await coreFor(documentPath);
       const result = core.execute({ type: 'bulk.generate', payload: { rows } });
+      if (result.ok) await persistCore(outputPath ?? documentPath, core);
+      return jsonResult({ ...result, outputPath: result.ok ? outputPath ?? documentPath : undefined });
+    },
+  );
+
+  server.registerTool(
+    'set_animation',
+    {
+      title: 'Set element animation',
+      description: 'Set or clear finite playback animation metadata on a design element. Animation remains semantic JSON and fully editable.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        elementId: z.string().min(1),
+        enabled: z.boolean().default(true),
+        preset: z.enum(['fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'zoom', 'spin']).default('fade'),
+        durationMs: z.number().min(100).max(10000).default(700),
+        delayMs: z.number().min(0).max(10000).default(0),
+        easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).default('ease-out'),
+        loop: z.boolean().default(false),
+        outputPath: z.string().optional().describe('Defaults to overwriting documentPath'),
+      },
+    },
+    async ({ documentPath, elementId, enabled, outputPath, ...animation }) => {
+      const core = await coreFor(documentPath);
+      const result = core.execute({
+        type: enabled ? 'animation.set' : 'animation.clear',
+        payload: enabled ? { id: elementId, ...animation } : { id: elementId },
+      });
       if (result.ok) await persistCore(outputPath ?? documentPath, core);
       return jsonResult({ ...result, outputPath: result.ok ? outputPath ?? documentPath : undefined });
     },

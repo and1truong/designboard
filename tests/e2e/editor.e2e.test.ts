@@ -471,7 +471,7 @@ describe('Wriven Studio browser regression', () => {
     expect(cropPixels.greenSide[0]).toBeLessThan(80);
 
     const rectId = await addShape(page, 'Rectangle', 850, 850);
-    await page.locator('.check-field input').check();
+    await page.getByRole('checkbox', { name: 'Shadow' }).check();
     await page.waitForFunction((id) => Boolean((window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.shadow), rectId);
     const doc = await documentState(page);
     expect(elementById(doc, rectId).shadow).toMatchObject({ blur: 12, offsetY: 6 });

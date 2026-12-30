@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4185`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4187`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -193,7 +193,7 @@ Giới hạn MVP: chưa realtime co-editing từng operation/CRDT/websocket, ch�
 
 Giới hạn v0.7 hiện tại: collaboration vẫn polling/snapshot-based, chưa realtime CRDT/operation merge, cursor/selection sync, threaded replies/mentions/notifications hay team permissions. `Overwrite server` đã hiển thị nhưng chưa được production-test end-to-end; overwrite là thao tác destructive explicit. Viewer vẫn thấy editing controls nhưng có banner rõ và mutation bị chặn client+server.
 
-## v0.8 — đang làm
+## v0.8 — đang validate/deploy
 
 Mục tiêu theo roadmap: animation, nâng cấp rendering nếu cần. Scope MVP chọn cho đợt này:
 
@@ -209,3 +209,7 @@ Giới hạn MVP: chưa timeline editor/keyframe tracks nâng cao, chưa motion 
 ## Log v0.8
 
 - 2026-12-30: chốt scope v0.8 animation/rendering và bắt đầu phân tích Fabric animation/playback/export pipeline.
+- 2026-12-30: implement animation schema (`fade`, slide 4 hướng, `zoom`, `spin`; duration/delay/easing/loop), core commands `animation.set`/`animation.clear` atomic/undoable, inspection và `element.create` copy animation. Unit regression pass cho set/validate/undo/redo/clear.
+- 2026-12-30: implement Fabric playback preview không mutate document/history, GUI Animation section cho selected object, page-level Animation playback controls, SDK convenience `setAnimation`/`clearAnimation`, MCP `set_animation`, package/SDK/MCP version `0.8.0`.
+- 2026-12-30: implement WebM export bằng hidden StaticCanvas + `captureStream`/`MediaRecorder`, GUI Export WebM và SDK `exportAnimationWebm`; targeted browser e2e pass: preview không mutate semantic document và SDK export trả `data:video/webm` thật.
+- 2026-12-30: rendering performance improvement: cache decoded `HTMLImageElement` theo image asset payload để renderer không decode lại cùng ảnh mỗi lần rebuild object; cache cap 50 entries. Benchmark browser với PNG ~376KB: first image object construction ~10ms, cached constructions trung bình ~0.04ms (8 lần), tức repeated rebuild gần như bỏ qua decode image. Commit implementation `eca8b23` đã push.
