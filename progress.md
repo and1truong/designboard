@@ -6,8 +6,8 @@ Cập nhật gần nhất: 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `e0c40df feat: add template variable substitution`
-- Repo remote: chưa có; card tạo GitHub repo vẫn chờ chú Hong xác nhận.
+- Commit production đang chạy: `8014edd feat: expose bulk generation across UI CLI MCP`
+- Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
 ## v0.1 — đã hoàn thành
@@ -165,3 +165,21 @@ Giới hạn MVP: chưa connect Google Sheets/database/API data source; chưa ba
 - 2026-12-30: deploy production v0.6 App version 12, port `4185`, commit `8014edd`. Production UI recording pass: tạo token template qua GUI, Preview first row thay `{{headline}}`/`{{cta}}`, undo về tokens, Generate pages tạo 3 pages đúng tên/nội dung/layer isolation, SDK bulkGenerate đúng 3 pages, reload persist multipage document; console sạch. Repo đã push lên `https://github.com/and1truong/designboard`.
 
 Ghi chú UX v0.6: `page.select` hiện vẫn nằm trong undo history, nên sau khi chuyển page cần undo các bước select trước khi undo bulk generation; textarea Bulk panel là component-local nên reload không giữ nội dung paste, nhưng document đã generate vẫn persist.
+
+## v0.7 — đang làm
+
+Mục tiêu theo roadmap: collaboration, sharing, comments. Scope MVP chọn cho đợt này:
+
+1. Share link theo cloud document với role `viewer` hoặc `editor`; link không cần tài khoản để mở.
+2. Shared editor save lên document gốc của owner qua server revision check; conflict HTTP 409 thay vì silently overwrite.
+3. Shared viewer read-only về phía server và client guard tối thiểu.
+4. Comments theo shared document, có thể gắn page/element hiện tại, resolve/unresolve, không realtime websocket.
+5. Presence nhẹ bằng heartbeat/polling: hiển thị ai đang mở link và page hiện tại.
+6. Collaboration sync foundation: polling server revision; auto-reload khi local chưa sửa, hiển thị conflict khi hai phía cùng sửa.
+7. Unit/e2e coverage rồi deploy production.
+
+Giới hạn MVP: chưa realtime co-editing từng operation/CRDT/websocket, chưa cursor/selection sync, chưa permissions theo email/team, chưa notification/mention, chưa threaded replies. Share link ai có link đều mở được; revoke link là cách thu hồi quyền.
+
+## Log v0.7
+
+- 2026-12-30: chốt scope v0.7 collaboration/sharing/comments và bắt đầu implement backend share/comment/presence foundation.
