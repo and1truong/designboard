@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.8.
+Agent-native, browser-based 2D design editor v0.9.
 
 The product is built around a shared editor engine for two clients:
 
@@ -72,6 +72,7 @@ wrivenStudio.execute({
   payload: { ids: ['headline', 'cta'] },
 })
 wrivenStudio.validate()
+wrivenStudio.performance() // renderer sync/reuse timings and counters
 await wrivenStudio.preview(768)
 await wrivenStudio.exportPng(2)
 
@@ -105,7 +106,7 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, manual cloud save by default, explicit opt-in Auto-sync after local autosave while signed in, local-first offline fallback.
 - Collaboration foundation: owner-created viewer/editor share links, public shared-document loading by unguessable token, comments attached to the current page or selected element, resolve/reopen workflow, lightweight presence heartbeats, polling sync, server-revision conflict detection, explicit reload/overwrite recovery, and view-only client/server enforcement. This is not CRDT realtime co-editing yet.
 - Finite object animation metadata and preview: fade, slide, zoom and spin presets with duration/delay/easing/loop, editable through GUI or `animation.set`/`animation.clear`; page playback and Chromium WebM export through MediaRecorder.
-- Image-object construction caches decoded image elements per asset payload, avoiding repeated image decode work when the renderer rebuilds repeated image objects.
+- Renderer performance hardening: selection changes use direct Fabric selection synchronization instead of a document rebuild, document sync reuses unchanged Fabric objects by semantic fingerprint + geometry check, and image-object construction caches decoded image elements per asset payload. `wrivenStudio.performance()` exposes sync timing/reuse counters.
 - Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
 
 ## CLI
@@ -131,6 +132,7 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/auth/login`
 - `POST /api/auth/logout`
 - `GET /api/auth/me`
+- `GET /api/health`
 - `GET|POST /api/designs`
 - `GET|DELETE /api/designs/:id`
 - `GET|POST /api/designs/:id/shares`
@@ -143,6 +145,8 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/shared/:token/presence`
 
 Cloud document `revision` values returned by the API are server-side sync revisions. Shared editor saves require the current `baseRevision`; owner cloud saves also send their known base revision. Stale writes return HTTP 409 instead of silently overwriting another collaborator.
+
+v0.9 hardening adds restrictive static security headers/CSP, origin/fetch-site rejection for cross-site mutations, in-memory rate limits for authentication/cloud/share mutation endpoints, expired-session cleanup, `/api/health`, correct 400/413 request-body errors, transactional signup + design deletion cleanup, and generic 500 responses that do not leak internal exception details. Rate limiting is single-node/in-memory, not distributed.
 
 v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, team permissions, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope.
 
