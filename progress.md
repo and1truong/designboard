@@ -6,7 +6,7 @@ Cập nhật gần nhất: 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `6173d4b fix: protect collaborative saves and expose collaboration panel`
+- Commit production đang chạy: `0ad38f6 fix: skip cloud listing for anonymous bootstrap`
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4187`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4190`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -193,7 +193,7 @@ Giới hạn MVP: chưa realtime co-editing từng operation/CRDT/websocket, ch�
 
 Giới hạn v0.7 hiện tại: collaboration vẫn polling/snapshot-based, chưa realtime CRDT/operation merge, cursor/selection sync, threaded replies/mentions/notifications hay team permissions. `Overwrite server` đã hiển thị nhưng chưa được production-test end-to-end; overwrite là thao tác destructive explicit. Viewer vẫn thấy editing controls nhưng có banner rõ và mutation bị chặn client+server.
 
-## v0.8 — đang validate/deploy
+## v0.8 — đã hoàn thành
 
 Mục tiêu theo roadmap: animation, nâng cấp rendering nếu cần. Scope MVP chọn cho đợt này:
 
@@ -213,3 +213,8 @@ Giới hạn MVP: chưa timeline editor/keyframe tracks nâng cao, chưa motion 
 - 2026-12-30: implement Fabric playback preview không mutate document/history, GUI Animation section cho selected object, page-level Animation playback controls, SDK convenience `setAnimation`/`clearAnimation`, MCP `set_animation`, package/SDK/MCP version `0.8.0`.
 - 2026-12-30: implement WebM export bằng hidden StaticCanvas + `captureStream`/`MediaRecorder`, GUI Export WebM và SDK `exportAnimationWebm`; targeted browser e2e pass: preview không mutate semantic document và SDK export trả `data:video/webm` thật.
 - 2026-12-30: rendering performance improvement: cache decoded `HTMLImageElement` theo image asset payload để renderer không decode lại cùng ảnh mỗi lần rebuild object; cache cap 50 entries. Benchmark browser với PNG ~376KB: first image object construction ~10ms, cached constructions trung bình ~0.04ms (8 lần), tức repeated rebuild gần như bỏ qua decode image. Commit implementation `eca8b23` đã push.
+- 2026-12-30: full validation v0.8 pass: lint/build pass, **40/40 tests pass** gồm animation schema/command unit regression, browser e2e preview không mutate document + SDK WebM export thật, regression anonymous bootstrap không gọi cloud list/401. Commit docs/agent surface `65501b0`, commit auth bootstrap `0ce5558`, commit final anonymous cloud bootstrap `0ad38f6`; tất cả đã push lên GitHub.
+- 2026-12-30: deploy production v0.8 final App version 17, port `4190`, commit `0ad38f6`. Production UI recording pass: fresh anonymous load sạch console/page errors, `/api/auth/me` trả 200 signed-out, không request `/api/designs` hay 401; SDK `0.8.0`; GUI animation slide-up 600ms preview chạy; document JSON/revision không đổi trong preview; undo không có preview step. Detailed v15 evidence vẫn chứng minh WebM export: GUI download WebM thật 68K, SDK export VP9 1080×1080, frame progression rõ, page playback/text edit/undo-redo pass. Đã cleanup server cũ, chỉ còn port `4190`.
+- Evidence v0.8: recording final `/home/ubuntu/screencasts/rec-8c7753f3-32f3-4297-8417-ad0e8420931a/rec-8c7753f3-32f3-4297-8417-ad0e8420931a-edited.mp4`; screenshot final `/home/ubuntu/screenshots/wriven_v17_final_confirmation.png`; detailed recording `/home/ubuntu/screencasts/rec-e61ef7d7-6207-49b6-a8c9-bf495989555f/rec-e61ef7d7-6207-49b6-a8c9-bf495989555f-edited.mp4`; exported WebM `/home/ubuntu/screencasts/wriven_v08_gui_animation_1.webm`, `/home/ubuntu/screencasts/wriven_v08_sdk_animation.webm`; frame evidence `/home/ubuntu/screenshots/wriven_v08_exported_video_frames_grid.png`, `/home/ubuntu/screenshots/wriven_v08_animation_ui_evidence.png`, `/home/ubuntu/screenshots/wriven_v08_preview_motion_comparison.png`.
+
+Giới hạn v0.8 hiện tại: animation là metadata playback hữu hạn theo object, chưa timeline/keyframe editor nâng cao, motion path/vector animation, animated SVG/public player hay MP4/GIF muxing; loop export bị cap quanh 5 giây để tránh video vô hạn; WebM export phụ thuộc Chromium/MediaRecorder. PNG/JPEG vẫn export static document/frame cuối. Image cache cải thiện decode nhưng renderer vẫn rebuild Fabric objects khi document sync; chưa có incremental scene graph diffing.
