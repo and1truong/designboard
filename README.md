@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v0.9.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.1.
 
 The product is built around a shared editor engine for two clients:
 
@@ -133,6 +133,10 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/auth/logout`
 - `GET /api/auth/me`
 - `GET /api/health`
+- `GET /api/billing/status`
+- `POST /api/billing/checkout`
+- `POST /api/billing/portal`
+- `POST /api/billing/webhook`
 - `GET|POST /api/designs`
 - `GET|DELETE /api/designs/:id`
 - `GET|POST /api/designs/:id/shares`
@@ -143,6 +147,18 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/shared/:token/comments`
 - `POST /api/shared/:token/comments/:commentId/resolve`
 - `POST /api/shared/:token/presence`
+
+### Billing plans
+
+v1.0 phase 1 adds Free/Pro plan metadata, server-side cloud-design entitlements, and Stripe-ready checkout/portal/webhook endpoints. Current limits are Free = 3 cloud designs and Pro = 100 cloud designs; existing documents remain editable after downgrade, but new cloud creates are blocked when usage is at the plan limit.
+
+Required production environment variables for real payments:
+
+- `STRIPE_SECRET_KEY` — Stripe secret key for Checkout/Portal API calls.
+- `STRIPE_PRICE_PRO` — recurring Stripe Price id for the Pro plan.
+- `STRIPE_WEBHOOK_SECRET` — signing secret for the `/api/billing/webhook` endpoint.
+
+Configure Stripe to send at least `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`. `WRIVEN_BILLING_SANDBOX=true` enables `/api/billing/sandbox-plan` for local development/tests only; do not enable it in production. Stripe API calls use a 10 second timeout and webhook signatures are HMAC-verified with timestamp tolerance.
 
 Cloud document `revision` values returned by the API are server-side sync revisions. Shared editor saves require the current `baseRevision`; owner cloud saves also send their known base revision. Stale writes return HTTP 409 instead of silently overwriting another collaborator.
 

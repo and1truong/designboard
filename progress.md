@@ -256,3 +256,4 @@ Giới hạn phase 1: chưa thu tiền thật nếu chưa có Stripe secret/pric
 ## Log v1.0
 
 - 2026-12-30: chốt scope v1.0 phase 1 commercial SaaS billing/plans/entitlements.
+- 2026-12-30: implement v1.0 phase 1 billing foundation: billing columns/migration cho existing users, Free/Pro entitlements (Free 3 cloud designs, Pro 100), `/api/billing/status`, sandbox self-upgrade dev-only, Stripe checkout/portal raw API integration, webhook signature verification + subscription lifecycle update, Stripe timeout 10s, usage/billing UI trong Cloud panel. Regression: legacy user migration, plan limit/sandbox upgrade, webhook valid/invalid signature + cancel lifecycle, Stripe checkout params mock, GUI billing display; full suite **49/49 pass**. Commits `1ec19c2`/`2227524` đã push.
