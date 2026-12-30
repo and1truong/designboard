@@ -17,6 +17,7 @@ export interface WrivenStudioSdk {
   redo: () => boolean;
   preview: (width?: number) => Promise<string>;
   exportPng: (multiplier?: number) => Promise<string>;
+  exportAnimationWebm: () => Promise<{ dataUrl: string; durationMs: number; mimeType: string }>;
   collaboration: {
     state: () => unknown;
     createShareLink: (role: 'viewer' | 'editor') => Promise<string | undefined>;
@@ -58,6 +59,11 @@ export function createStudioSdk(): WrivenStudioSdk {
     exportPng: (multiplier = 1) => {
       const state = useEditorStore.getState();
       return import('./services/ExportService').then(({ exportService }) => exportService.render(state.document, 'png', multiplier));
+    },
+    exportAnimationWebm: async () => {
+      const state = useEditorStore.getState();
+      const result = await import('./services/AnimationExportService').then(({ exportAnimationWebm }) => exportAnimationWebm(state.document));
+      return { dataUrl: result.dataUrl, durationMs: result.durationMs, mimeType: result.mimeType };
     },
     collaboration: {
       state: () => {

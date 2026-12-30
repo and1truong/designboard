@@ -1,6 +1,7 @@
-import { ActiveSelection, Canvas, Point, Rect, type FabricObject, type TPointerEventInfo } from 'fabric';
+import { ActiveSelection, Canvas, Point, Rect, util, type FabricObject, type TPointerEventInfo } from 'fabric';
 import { getPageElements, type DesignDocument } from '../models/document';
-import { createFabricObject, elementIdOf, isViewportOnly } from './fabricObjects';
+import { createFabricObject, elementIdOf, isViewportOnly, type WrivenFabricObject } from './fabricObjects';
+import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
 
 interface FabricRendererCallbacks {
   onSelectionChange: (ids: string[]) => void;
@@ -55,6 +56,8 @@ export class FabricRenderer {
   private verticalGuide: FabricObject | undefined;
   private horizontalGuide: FabricObject | undefined;
   private expandingSelection = false;
+  private animationPlaybackToken = 0;
+  private animationRestore: Array<{ object: FabricObject; state: ReturnType<typeof captureFabricState> }> = [];
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = true;
   };
@@ -109,6 +112,8 @@ export class FabricRenderer {
   }
 
   async sync(document: DesignDocument, selectedIds: string[] = []): Promise<void> {
+    this.animationPlaybackToken += 1;
+    this.animationRestore = [];
     const token = ++this.syncToken;
     this.document = document;
     this.verticalGuide = undefined;
@@ -172,7 +177,68 @@ export class FabricRenderer {
     });
   }
 
+  playAnimations(ids?: string[]): number {
+    const document = this.document;
+    if (!document) return 0;
+    this.stopAnimations();
+    const elements = animatedElements(document, ids);
+    if (!elements.length) return 0;
+    const token = ++this.animationPlaybackToken;
+    const elementById = new Map(elements.map((element) => [element.id, element]));
+    const objects = this.canvas.getObjects().filter((object) => {
+      const id = elementIdOf(object);
+      return id && elementById.has(id);
+    }) as WrivenFabricObject[];
+    const easingByName = util.ease as unknown as Record<string, (timeElapsed: number, startValue: number, byValue: number, duration: number) => number>;
+
+    for (const object of objects) {
+      const element = elementById.get(elementIdOf(object) ?? '');
+      const animation = element?.animation;
+      if (!animation) continue;
+      const final = captureFabricState(object);
+      this.animationRestore.push({ object, state: final });
+      const start = animationStartState(final, animation);
+      const target = animationTargetDelta(start, final);
+      if (!Object.keys(target).length) continue;
+      const easing = animation.easing === 'linear'
+        ? (timeElapsed: number, startValue: number, byValue: number, duration: number) => startValue + byValue * (timeElapsed / duration)
+        : easingByName[easingName(animation)] ?? util.ease.defaultEasing;
+      const startCycle = (firstCycle: boolean) => {
+        if (token !== this.animationPlaybackToken || this.disposed) return;
+        object.set(start);
+        object.setCoords();
+        object.animate(target, {
+          duration: animation.durationMs,
+          delay: firstCycle ? animation.delayMs : 0,
+          easing,
+          abort: () => token !== this.animationPlaybackToken || this.disposed,
+          onChange: () => this.canvas.requestRenderAll(),
+          onComplete: () => {
+            if (token !== this.animationPlaybackToken || this.disposed) return;
+            object.set(final);
+            object.setCoords();
+            this.canvas.requestRenderAll();
+            if (animation.loop) window.setTimeout(() => startCycle(false), 90);
+          },
+        });
+      };
+      startCycle(true);
+    }
+    return animationTimelineMs(elements);
+  }
+
+  stopAnimations(): void {
+    this.animationPlaybackToken += 1;
+    for (const item of this.animationRestore) {
+      item.object.set(item.state);
+      item.object.setCoords();
+    }
+    this.animationRestore = [];
+    this.canvas.requestRenderAll();
+  }
+
   dispose(): void {
+    this.animationPlaybackToken += 1;
     this.disposed = true;
     window.removeEventListener('keydown', this.keyDown);
     window.removeEventListener('keyup', this.keyUp);

@@ -9,6 +9,22 @@ import {
 } from 'fabric';
 import type { DesignDocument, DesignElement } from '../models/document';
 
+const fabricImageElementCache = new Map<string, Promise<HTMLImageElement>>();
+
+function loadCachedImage(assetId: string, dataUrl: string): Promise<HTMLImageElement> {
+  const key = `${assetId}:${dataUrl.length}:${dataUrl.slice(0, 64)}`;
+  const cached = fabricImageElementCache.get(key);
+  if (cached) return cached;
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Could not decode image asset'));
+    image.src = dataUrl;
+  });
+  fabricImageElementCache.set(key, promise);
+  return promise;
+}
+
 export type WrivenFabricObject = FabricObject & {
   data?: {
     elementId?: string;
@@ -81,7 +97,8 @@ export async function createFabricObject(element: DesignElement, document: Desig
       });
       return mark(missing, element);
     }
-    const image = await FabricImage.fromURL(asset.dataUrl);
+    const imageElement = await loadCachedImage(asset.id, asset.dataUrl);
+    const image = new FabricImage(imageElement);
     const sourceWidth = asset.width || image.width || element.width || 1;
     const sourceHeight = asset.height || image.height || element.height || 1;
     const cropX = Math.min(element.cropX ?? 0, Math.max(0, sourceWidth - 1));

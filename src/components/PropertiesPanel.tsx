@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } from 'lucide-react';
+import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
 import { useEditorStore } from '../stores/editorStore';
@@ -166,6 +167,72 @@ function ShadowProperties({ element, update }: { element: DesignElement; update:
           <div className="field-grid">
             <NumberField label="Offset Y" value={current.offsetY} onCommit={(offsetY) => updateShadow({ offsetY })} />
           </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function AnimationProperties({ element, update }: { element: DesignElement; update: (patch: Record<string, unknown>) => void }) {
+  const playAnimation = useEditorStore((state) => state.playAnimation);
+  const stopAnimation = useEditorStore((state) => state.stopAnimation);
+  const animation = element.animation;
+  const current = animation ?? { preset: 'fade' as const, durationMs: 700, delayMs: 0, easing: 'ease-out' as const, loop: false };
+  const updateAnimation = (patch: Record<string, unknown>) => update({ animation: { ...current, ...patch } });
+  const [status, setStatus] = useState('');
+
+  return (
+    <section className="animation-panel">
+      <h3>Animation</h3>
+      <label className="check-field">
+        <input
+          type="checkbox"
+          checked={Boolean(animation)}
+          onChange={(event) => update({ animation: event.target.checked ? current : undefined })}
+        />
+        <span>Enable animation</span>
+      </label>
+      {animation && (
+        <>
+          <label className="field compact">
+            <span>Preset</span>
+            <select value={animation.preset} onChange={(event) => updateAnimation({ preset: event.target.value })}>
+              <option value="fade">Fade in</option>
+              <option value="slide-up">Slide up</option>
+              <option value="slide-down">Slide down</option>
+              <option value="slide-left">Slide left</option>
+              <option value="slide-right">Slide right</option>
+              <option value="zoom">Zoom in</option>
+              <option value="spin">Spin in</option>
+            </select>
+          </label>
+          <div className="field-grid">
+            <NumberField label="Duration" value={animation.durationMs} min={100} step={100} onCommit={(durationMs) => updateAnimation({ durationMs })} />
+            <NumberField label="Delay" value={animation.delayMs} min={0} step={100} onCommit={(delayMs) => updateAnimation({ delayMs })} />
+          </div>
+          <div className="field-grid">
+            <label className="field compact">
+              <span>Easing</span>
+              <select value={animation.easing} onChange={(event) => updateAnimation({ easing: event.target.value })}>
+                <option value="linear">Linear</option>
+                <option value="ease-in">Ease in</option>
+                <option value="ease-out">Ease out</option>
+                <option value="ease-in-out">Ease in-out</option>
+              </select>
+            </label>
+            <label className="check-field animation-loop-field">
+              <input type="checkbox" checked={animation.loop} onChange={(event) => updateAnimation({ loop: event.target.checked })} />
+              <span>Loop</span>
+            </label>
+          </div>
+          <div className="quick-row">
+            <button className="mini-button" onClick={() => {
+              const duration = playAnimation([element.id]);
+              setStatus(duration ? `Previewing ${Math.round(duration)}ms timeline.` : 'No animation to preview.');
+            }}>Preview object</button>
+            <button className="mini-button" onClick={() => { stopAnimation(); setStatus(''); }}>Stop</button>
+          </div>
+          {status && <p className="generation-status">{status}</p>}
         </>
       )}
     </section>
@@ -399,6 +466,34 @@ function CloudSection() {
   );
 }
 
+function AnimationPlaybackSection() {
+  const document = useEditorStore((state) => state.document);
+  const playAnimation = useEditorStore((state) => state.playAnimation);
+  const stopAnimation = useEditorStore((state) => state.stopAnimation);
+  const exportAnimation = useEditorStore((state) => state.exportAnimationWebm);
+  const count = animatedElements(document).length;
+  const [status, setStatus] = useState('');
+
+  return (
+    <section className="bulk-panel animation-playback-panel">
+      <h3>Animation playback</h3>
+      <p className="muted-copy">{count ? `${count} animated object${count === 1 ? '' : 's'} trên active page.` : 'Chưa có object nào bật animation trên active page.'}</p>
+      <div className="quick-row">
+        <button className="mini-button primary" disabled={!count} onClick={() => {
+          const duration = playAnimation();
+          setStatus(duration ? `Playing ${Math.round(duration)}ms animation timeline.` : 'No animation to play.');
+        }}>Play page</button>
+        <button className="mini-button" onClick={() => { stopAnimation(); setStatus(''); }}>Stop</button>
+        <button className="mini-button" disabled={!count} onClick={() => {
+          setStatus('Exporting WebM…');
+          void exportAnimation().then((ok) => setStatus(ok ? 'WebM exported.' : 'WebM export failed in this browser.'));
+        }}>Export WebM</button>
+      </div>
+      {status && <p className="generation-status">{status}</p>}
+    </section>
+  );
+}
+
 function ShareSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const documentId = useEditorStore((state) => state.document.id);
@@ -570,6 +665,7 @@ function DocumentProperties() {
       <ColorField label="Background" value={document.background} onCommit={(color) => execute({ type: 'document.background', payload: { color } })} />
       <GenerateSection />
       <BulkSection />
+      <AnimationPlaybackSection />
       <section>
         <h3>Assets</h3>
         {document.assets.length === 0 && <p className="muted-copy">Chưa có asset nào. Import image để tái sử dụng ở nhiều page.</p>}
@@ -671,6 +767,7 @@ export function PropertiesPanel() {
         </section>
 
         <ShadowProperties element={selected} update={update} />
+        <AnimationProperties element={selected} update={update} />
         <SemanticProperties element={selected} update={update} />
         <CollaborationSection />
       </div>

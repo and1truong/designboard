@@ -247,4 +247,31 @@ describe('EditorCore', () => {
     const roundTrip = parseDocument(serializeDocument(core.getDocument()));
     expect(roundTrip.elements[0].id).toBe('copy');
   });
+
+  it('sets, inspects, validates, and clears element animations atomically', () => {
+    const core = new EditorCore(createEmptyDocument(640, 480, 'Animation'));
+    core.execute({ type: 'element.create', payload: { id: 'hero', type: 'text', content: 'Animate me', x: 100, y: 100, width: 300, height: 80 } });
+
+    const result = core.execute({
+      type: 'animation.set',
+      payload: { id: 'hero', preset: 'slide-up', durationMs: 900, delayMs: 120, easing: 'ease-in-out', loop: true },
+    });
+    expect(result.ok).toBe(true);
+    const hero = core.getDocument().elements.find((element) => element.id === 'hero');
+    expect(hero?.animation).toMatchObject({ preset: 'slide-up', durationMs: 900, delayMs: 120, easing: 'ease-in-out', loop: true });
+    expect(core.inspect().elements.find((element: any) => element.id === 'hero')?.animation?.preset).toBe('slide-up');
+
+    const invalid = core.execute({ type: 'animation.set', payload: { id: 'hero', preset: 'not-a-preset' } });
+    expect(invalid.ok).toBe(false);
+    expect(core.getDocument().elements.find((element) => element.id === 'hero')?.animation?.preset).toBe('slide-up');
+
+    expect(core.undo()).toBe(true);
+    expect(core.getDocument().elements.find((element) => element.id === 'hero')?.animation).toBeUndefined();
+    expect(core.redo()).toBe(true);
+    expect(core.getDocument().elements.find((element) => element.id === 'hero')?.animation?.preset).toBe('slide-up');
+    const cleared = core.execute({ type: 'animation.clear', payload: { id: 'hero' } });
+    expect(cleared.ok).toBe(true);
+    expect(core.getDocument().elements.find((element) => element.id === 'hero')?.animation).toBeUndefined();
+  });
+
 });

@@ -13,6 +13,7 @@ import {
   type DesignElement,
 } from '../editor/models/document';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
+import { exportAnimationWebm, downloadBlob } from '../editor/services/AnimationExportService';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
 import { cloudDocumentFingerprint, cloudService, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type SharedDesignPayload } from '../editor/services/CloudService';
 import { storageService } from '../editor/services/StorageService';
@@ -80,6 +81,9 @@ interface EditorState {
   saveLocal: () => Promise<void>;
   exportDesign: (format: ExportFormat, multiplier?: number) => Promise<void>;
   renderPreview: (width?: number) => Promise<string>;
+  playAnimation: (ids?: string[]) => number;
+  stopAnimation: () => void;
+  exportAnimationWebm: () => Promise<boolean>;
   cloudSignup: (email: string, password: string, name: string) => Promise<boolean>;
   cloudLogin: (email: string, password: string) => Promise<boolean>;
   cloudLogout: () => Promise<void>;
@@ -686,6 +690,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   renderPreview: async (width = 768) => {
     const document = get().document;
     return exportService.render(document, 'png', width / document.width);
+  },
+
+  playAnimation: (ids) => renderer?.playAnimations(ids) ?? 0,
+  stopAnimation: () => renderer?.stopAnimations(),
+  exportAnimationWebm: async () => {
+    try {
+      const document = get().document;
+      const result = await exportAnimationWebm(document);
+      downloadBlob(result.blob, `${document.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase() || 'wriven-design'}.webm`);
+      return true;
+    } catch (error) {
+      console.warn(error instanceof Error ? error.message : String(error));
+      return false;
+    }
   },
 
   cloudSignup: async (email, password, name) => {

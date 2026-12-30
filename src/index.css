@@ -1078,3 +1078,14 @@ code {
   font-weight: 600;
   padding: 7px 12px;
 }
+
+.animation-panel {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.animation-loop-field {
+  align-self: end;
+  margin-bottom: 7px;
+}

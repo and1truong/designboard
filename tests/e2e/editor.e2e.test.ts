@@ -576,4 +576,39 @@ describe('Wriven Studio browser regression', () => {
     await owner.close();
   }, 45000);
 
+
+  it('prevents document mutation during animation preview and exports an animated WebM', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'animated_rect', type: 'rectangle', x: 500, y: 500, width: 180, height: 120, fill: '#EF4444', strokeWidth: 0, name: 'Animated rectangle' },
+      });
+      (window as any).wrivenStudio.execute({
+        type: 'animation.set',
+        payload: { id: 'animated_rect', preset: 'slide-up', durationMs: 500, delayMs: 80, easing: 'linear', loop: false },
+      });
+    });
+    await page.locator('.layer-row').filter({ hasText: 'Animated rectangle' }).first().locator('.layer-label').click();
+    await page.waitForSelector('.animation-panel');
+    expect(await page.locator('.animation-panel input[type="checkbox"]').first().isChecked()).toBe(true);
+
+    const before = await documentState(page);
+    const animatedBefore = elementById(before, 'animated_rect');
+    await page.getByRole('button', { name: 'Preview object' }).click();
+    await page.waitForTimeout(180);
+    const during = elementById(await documentState(page), 'animated_rect');
+    expect(during).toMatchObject({ x: animatedBefore.x, y: animatedBefore.y, opacity: animatedBefore.opacity });
+    await page.waitForTimeout(800);
+    const after = elementById(await documentState(page), 'animated_rect');
+    expect(after).toMatchObject({ x: animatedBefore.x, y: animatedBefore.y, opacity: animatedBefore.opacity });
+
+    const exported = await page.evaluate(() => (window as any).wrivenStudio.exportAnimationWebm());
+    expect(exported.durationMs).toBeGreaterThanOrEqual(500);
+    expect(exported.mimeType).toContain('webm');
+    expect(exported.dataUrl).toMatch(/^data:video\/webm/);
+    expect(exported.dataUrl.length).toBeGreaterThan(1000);
+    await page.close();
+  }, 30000);
+
 });

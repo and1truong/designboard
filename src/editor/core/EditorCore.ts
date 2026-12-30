@@ -47,6 +47,7 @@ export interface InspectionElement {
   visible: boolean;
   locked: boolean;
   tags: string[];
+  animation?: DesignElement['animation'];
 }
 
 export interface ValidationIssue {
@@ -294,6 +295,7 @@ export class EditorCore {
         visible: element.visible,
         locked: element.locked,
         tags: [...element.tags],
+        animation: element.animation ? { ...element.animation } : undefined,
       })),
     };
   }
@@ -588,6 +590,21 @@ export class EditorCore {
         }
         return this.updateElement(id, patch);
       }
+      case 'animation.set': {
+        const id = String(payload.id);
+        const animation = {
+          preset: payload.preset === undefined ? 'fade' : String(payload.preset),
+          durationMs: payload.durationMs === undefined ? 700 : Number(payload.durationMs),
+          delayMs: payload.delayMs === undefined ? 0 : Number(payload.delayMs),
+          easing: payload.easing === undefined ? 'ease-out' : String(payload.easing),
+          loop: Boolean(payload.loop ?? false),
+        };
+        return this.updateElement(id, { animation } as ElementPatch);
+      }
+      case 'animation.clear': {
+        const id = String(payload.id);
+        return this.updateElement(id, { animation: undefined } as ElementPatch);
+      }
       case 'element.delete': {
         const id = String(payload.id);
         const before = this.document.elements.length;
@@ -753,6 +770,7 @@ export class EditorCore {
       groupId: payload.groupId === undefined ? undefined : String(payload.groupId),
       pageId: payload.pageId === undefined ? getActivePageId(this.document) : String(payload.pageId),
       shadow: payload.shadow === undefined ? undefined : structuredClone(payload.shadow) as DesignElement['shadow'],
+      animation: payload.animation === undefined ? undefined : structuredClone(payload.animation) as DesignElement['animation'],
       rotation: Number(payload.rotation ?? 0),
       flipX: Boolean(payload.flipX ?? false),
       flipY: Boolean(payload.flipY ?? false),

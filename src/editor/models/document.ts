@@ -29,11 +29,23 @@ const shadowSchema = z.object({
   offsetY: z.number().default(6),
 });
 
+export const animationPresetSchema = z.enum(['fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'zoom', 'spin']);
+export const animationEasingSchema = z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']);
+
+const animationSchema = z.object({
+  preset: animationPresetSchema.default('fade'),
+  durationMs: z.number().min(100).max(10000).default(700),
+  delayMs: z.number().min(0).max(10000).default(0),
+  easing: animationEasingSchema.default('ease-out'),
+  loop: z.boolean().default(false),
+});
+
 const baseElementSchema = z.object({
   id: z.string().min(1),
   groupId: z.string().min(1).optional(),
   pageId: z.string().min(1).optional(),
   shadow: shadowSchema.optional(),
+  animation: animationSchema.optional(),
   x: z.number(),
   y: z.number(),
   width: z.number().min(0),
@@ -115,6 +127,7 @@ export type TextElement = z.infer<typeof textElementSchema>;
 export type ImageElement = z.infer<typeof imageElementSchema>;
 export type ShapeElement = z.infer<typeof shapeElementSchema>;
 export type DesignElement = z.infer<typeof designElementSchema>;
+export type ElementAnimation = z.infer<typeof animationSchema>;
 export type DesignAsset = z.infer<typeof assetSchema>;
 export type DesignPage = z.infer<typeof pageSchema>;
 export type DesignDocument = z.infer<typeof designDocumentSchema>;
