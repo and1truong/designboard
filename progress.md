@@ -219,7 +219,7 @@ Giới hạn MVP: chưa timeline editor/keyframe tracks nâng cao, chưa motion 
 
 Giới hạn v0.8 hiện tại: animation là metadata playback hữu hạn theo object, chưa timeline/keyframe editor nâng cao, motion path/vector animation, animated SVG/public player hay MP4/GIF muxing; loop export bị cap quanh 5 giây để tránh video vô hạn; WebM export phụ thuộc Chromium/MediaRecorder. PNG/JPEG vẫn export static document/frame cuối. Image cache cải thiện decode nhưng renderer vẫn rebuild Fabric objects khi document sync; chưa có incremental scene graph diffing.
 
-## v0.9 — đang làm
+## v0.9 — hoàn thành
 
 Mục tiêu theo roadmap: performance, security, reliability. Scope MVP chọn cho đợt này:
 
@@ -238,3 +238,5 @@ Giới hạn MVP: chưa chuyển sang CRDT/websocket, chưa WASM/WebGL renderer,
 - 2026-12-30: production validation v18 phát hiện 2 lỗi thật: CSP chặn Google Fonts external stylesheet và Share panel request `/shares` 404 cho document chưa save cloud. Đã fix bằng self-host Inter qua `@fontsource/inter` và không fetch shares khi document id chưa tồn tại trong cloud list; thêm regression không request fonts.googleapis/gstatic và không nhận shares 404 trong signup/save/reload e2e.
 - 2026-12-30: thử upgrade `fabric@7.4.0` để xử lý npm audit nhưng full browser regression fail 3 behavior quan trọng: drag precision, inline text editing, crop rendering. Quyết định giữ Fabric 6.x vì app không dùng vulnerable SVG serialization/gradient surfaces; đã tạo migration bug https://github.com/and1truong/designboard/issues/2. `npm audit` vẫn còn cảnh báo trong optional Node-only dependency chain của Fabric/canvas/jsdom (gồm tar/parse5 tùy cây install); các package này không nằm trong browser runtime và Fabric Node APIs không được app dùng, nhưng vẫn cần xử lý trong migration đó.
 - 2026-12-30: sau fixes, validation local final: `npm run build` pass, `npm run lint` pass, `npm test` **45/45 pass** trên Fabric 6.x + self-hosted font + share guard.
+
+- 2026-12-30: deploy production App version 19 trên port `4192`, commit `84fbf45`; cleanup server v17/v18, chỉ còn port `4192`. Production retest recording pass: fresh anonymous load usable, console/page errors clean, không CSP/font violation, không external Google Fonts, anonymous bootstrap chỉ `/api/auth/me` 200, không `/shares` 404 trước save, cloud signup/save/reload/restore/delete pass, health/security headers/origin 400/403 smoke pass. Renderer production quick stats: selection +1/document sync +0 (~0.3ms); update một object reuse 3/4 objects, create 1 (~5.3ms). Evidence: `/home/ubuntu/screencasts/rec-40fc8253-b1d3-4064-b5c1-4d5b6fb1acf6/rec-40fc8253-b1d3-4064-b5c1-4d5b6fb1acf6-edited.mp4`, `/home/ubuntu/screenshots/wriven_v19_load_performance_evidence.png`, `/home/ubuntu/screenshots/wriven_v19_cloud_flow_evidence.png`.
