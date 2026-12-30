@@ -699,7 +699,10 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       } catch (error) {
         if (!response.headersSent) {
           if (error instanceof RequestBodyError) sendError(response, error.status, error.message);
-          else sendError(response, 500, error instanceof Error ? error.message : String(error));
+          else {
+            console.error('Wriven cloud request failed', error);
+            sendError(response, 500, 'Internal server error');
+          }
         } else response.end();
       }
     })();
