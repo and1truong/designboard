@@ -383,6 +383,7 @@ function BulkSection() {
 function CloudSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const designs = useEditorStore((state) => state.cloudDesigns);
+  const billing = useEditorStore((state) => state.cloudBilling);
   const error = useEditorStore((state) => state.cloudError);
   const cloudSignup = useEditorStore((state) => state.cloudSignup);
   const cloudLogin = useEditorStore((state) => state.cloudLogin);
@@ -392,6 +393,8 @@ function CloudSection() {
   const deleteCloudDesign = useEditorStore((state) => state.deleteCloudDesign);
   const cloudAutoSync = useEditorStore((state) => state.cloudAutoSync);
   const setCloudAutoSync = useEditorStore((state) => state.setCloudAutoSync);
+  const openBillingCheckout = useEditorStore((state) => state.openBillingCheckout);
+  const openBillingPortal = useEditorStore((state) => state.openBillingPortal);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -439,6 +442,28 @@ function CloudSection() {
         </div>
         <button className="mini-button" onClick={() => void cloudLogout()}>Sign out</button>
       </div>
+      {billing && (
+        <div className="billing-summary">
+          <div>
+            <strong>{billing.plan === 'pro' ? 'Pro plan' : 'Free plan'}</strong>
+            <small>
+              {billing.usage.cloudDesigns}/{billing.limits.cloudDesigns} cloud designs
+              {billing.subscriptionStatus !== 'none' ? ` · ${billing.subscriptionStatus}` : ''}
+            </small>
+          </div>
+          {billing.plan === 'free' && (
+            <button className="mini-button primary" disabled={!billing.stripe.checkoutConfigured} onClick={() => void openBillingCheckout()}>
+              Upgrade Pro
+            </button>
+          )}
+          {billing.subscriptionStatus !== 'none' && billing.hasStripeCustomer && billing.stripe.portalConfigured && (
+            <button className="mini-button" onClick={() => void openBillingPortal()}>Manage billing</button>
+          )}
+        </div>
+      )}
+      {billing && billing.plan === 'free' && !billing.stripe.checkoutConfigured && (
+        <p className="muted-copy billing-note">Stripe checkout chưa cấu hình trên deployment này.</p>
+      )}
       {error && <p className="cloud-error">{error}</p>}
       <div className="quick-row cloud-save-row">
         <button className="mini-button primary" onClick={() => void saveCloud()}>Save current to cloud</button>

@@ -865,6 +865,32 @@ code {
   font-size: 11px;
 }
 
+.billing-summary {
+  align-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 8px;
+}
+
+.billing-summary strong,
+.billing-summary small {
+  display: block;
+}
+
+.billing-summary small,
+.billing-note {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.billing-note {
+  margin: 4px 0 8px;
+}
+
 .cloud-design-list {
   display: flex;
   flex-direction: column;

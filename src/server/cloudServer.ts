@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, existsSync, createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -11,6 +11,19 @@ export interface CloudUser {
   id: string;
   email: string;
   name: string;
+}
+
+export type BillingPlanId = 'free' | 'pro';
+
+type BillingSubscriptionStatus = 'none' | 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete';
+
+interface BillingUserRow extends CloudUser {
+  plan: BillingPlanId;
+  subscriptionStatus: BillingSubscriptionStatus;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  currentPeriodEnd?: string | null;
+  cancelAtPeriodEnd: number;
 }
 
 interface SessionRecord {
@@ -37,6 +50,7 @@ export interface CloudServerOptions {
   dataDir?: string;
   staticDir?: string;
   jsonLimitBytes?: number;
+  billingSandbox?: boolean;
 }
 
 export interface CloudServerHandle {
@@ -133,7 +147,7 @@ function parseCookies(request: IncomingMessage): Record<string, string> {
   }).filter(([key]) => key));
 }
 
-async function readJsonBody(request: IncomingMessage, maxBytes = JSON_LIMIT_BYTES): Promise<unknown> {
+async function readRawBody(request: IncomingMessage, maxBytes = JSON_LIMIT_BYTES): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
@@ -142,11 +156,42 @@ async function readJsonBody(request: IncomingMessage, maxBytes = JSON_LIMIT_BYTE
     if (size > maxBytes) throw new RequestBodyError('JSON body is too large', 413);
     chunks.push(buffer);
   }
-  if (!chunks.length) return {};
+  return Buffer.concat(chunks);
+}
+
+async function readJsonBody(request: IncomingMessage, maxBytes = JSON_LIMIT_BYTES): Promise<unknown> {
+  const raw = await readRawBody(request, maxBytes);
+  if (!raw.length) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(raw.toString('utf8'));
   } catch {
     throw new RequestBodyError('Malformed JSON body', 400);
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function verifyStripeSignature(rawBody: Buffer, header: string, secret: string, toleranceSeconds = 300): boolean {
+  const parts = Object.fromEntries(header.split(',').map((part) => {
+    const index = part.indexOf('=');
+    return index < 0 ? ['', ''] : [part.slice(0, index), part.slice(index + 1)];
+  }));
+  const timestamp = Number(parts.t);
+  const signature = parts.v1;
+  if (!Number.isFinite(timestamp) || !signature) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > toleranceSeconds) return false;
+  const expected = createHmac('sha256', secret).update(`${timestamp}.${rawBody.toString('utf8')}`).digest('hex');
+  const expectedBuffer = Buffer.from(expected, 'hex');
+  const signatureBuffer = Buffer.from(signature, 'hex');
+  return expectedBuffer.length === signatureBuffer.length && timingSafeEqual(expectedBuffer, signatureBuffer);
+}
+
+function ensureColumn(database: DatabaseSync, table: string, column: string, definition: string): void {
+  const columns = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>;
+  if (!columns.some((item) => item.name === column)) {
+    database.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
   }
 }
 
@@ -305,6 +350,18 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     );
   `);
 
+  ensureColumn(database, 'users', 'plan', "plan TEXT NOT NULL DEFAULT 'free'");
+  ensureColumn(database, 'users', 'subscription_status', "subscription_status TEXT NOT NULL DEFAULT 'none'");
+  ensureColumn(database, 'users', 'stripe_customer_id', 'stripe_customer_id TEXT');
+  ensureColumn(database, 'users', 'stripe_subscription_id', 'stripe_subscription_id TEXT');
+  ensureColumn(database, 'users', 'current_period_end', 'current_period_end TEXT');
+  ensureColumn(database, 'users', 'cancel_at_period_end', 'cancel_at_period_end INTEGER NOT NULL DEFAULT 0');
+
+  const stripeSecretKey = process.env.STRIPE_SECRET_KEY ?? '';
+  const stripeProPriceId = process.env.STRIPE_PRICE_PRO ?? '';
+  const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? '';
+  const billingSandboxEnabled = options.billingSandbox === true || process.env.WRIVEN_BILLING_SANDBOX === 'true';
+
   const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
   const serverStartedAt = Date.now();
 
@@ -425,6 +482,105 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     const expiresAt = Date.now() + SESSION_TTL_MS;
     database.prepare('INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(token, userId, expiresAt, new Date().toISOString());
     return { token, expiresAt };
+  }
+
+  function billingUser(userId: string): BillingUserRow | undefined {
+    return database.prepare(`
+      SELECT id, email, name, plan, subscription_status as subscriptionStatus,
+             stripe_customer_id as stripeCustomerId, stripe_subscription_id as stripeSubscriptionId,
+             current_period_end as currentPeriodEnd, cancel_at_period_end as cancelAtPeriodEnd
+      FROM users WHERE id = ?
+    `).get(userId) as BillingUserRow | undefined;
+  }
+
+  function billingUserForStripe(customerId: string, subscriptionId: string): BillingUserRow | undefined {
+    return database.prepare(`
+      SELECT id, email, name, plan, subscription_status as subscriptionStatus,
+             stripe_customer_id as stripeCustomerId, stripe_subscription_id as stripeSubscriptionId,
+             current_period_end as currentPeriodEnd, cancel_at_period_end as cancelAtPeriodEnd
+      FROM users WHERE stripe_subscription_id = ? OR stripe_customer_id = ? LIMIT 1
+    `).get(subscriptionId, customerId) as BillingUserRow | undefined;
+  }
+
+  function updateUserBilling(userId: string, patch: Partial<Omit<BillingUserRow, 'id' | 'email' | 'name'>>): void {
+    const current = billingUser(userId);
+    if (!current) return;
+    const cleanPatch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const merged = { ...current, ...cleanPatch };
+    database.prepare(`
+      UPDATE users SET plan = ?, subscription_status = ?, stripe_customer_id = ?, stripe_subscription_id = ?,
+        current_period_end = ?, cancel_at_period_end = ?
+      WHERE id = ?
+    `).run(
+      merged.plan,
+      merged.subscriptionStatus,
+      merged.stripeCustomerId ?? null,
+      merged.stripeSubscriptionId ?? null,
+      merged.currentPeriodEnd ?? null,
+      merged.cancelAtPeriodEnd ? 1 : 0,
+      userId,
+    );
+  }
+
+  function cloudDesignLimit(plan: BillingPlanId): number {
+    return plan === 'pro' ? 100 : 3;
+  }
+
+  function billingPayload(user: CloudUser) {
+    const row = billingUser(user.id);
+    const plan: BillingPlanId = row?.plan === 'pro' ? 'pro' : 'free';
+    const usage = database.prepare('SELECT COUNT(*) as count FROM designs WHERE user_id = ?').get(user.id) as { count: number };
+    return {
+      plan,
+      subscriptionStatus: row?.subscriptionStatus ?? 'none',
+      currentPeriodEnd: row?.currentPeriodEnd ?? null,
+      cancelAtPeriodEnd: Boolean(row?.cancelAtPeriodEnd),
+      usage: { cloudDesigns: usage.count },
+      limits: { cloudDesigns: cloudDesignLimit(plan) },
+      hasStripeCustomer: Boolean(row?.stripeCustomerId),
+      stripe: {
+        checkoutConfigured: Boolean(stripeSecretKey && stripeProPriceId),
+        portalConfigured: Boolean(stripeSecretKey),
+        webhookConfigured: Boolean(stripeWebhookSecret),
+      },
+    };
+  }
+
+  async function stripePost(path: string, params: Record<string, string>): Promise<Record<string, unknown>> {
+    if (!stripeSecretKey) throw new Error('Stripe is not configured');
+    const response = await fetch(`https://api.stripe.com/v1${path}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${stripeSecretKey}`,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(params).toString(),
+    });
+    const payload = asRecord(await response.json().catch(() => ({})));
+    if (!response.ok) {
+      const stripeError = asRecord(payload.error);
+      throw new Error(String(stripeError.message ?? `Stripe request failed (${response.status})`));
+    }
+    return payload;
+  }
+
+  function requestPublicOrigin(request: IncomingMessage): string {
+    const host = String(request.headers['x-forwarded-host'] ?? request.headers.host ?? '').split(',')[0]?.trim() || 'localhost';
+    const proto = String(request.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() || (isLoopbackHost(host) ? 'http' : 'https');
+    return `${proto}://${host}`;
+  }
+
+  function applySubscriptionToUser(userId: string, input: { customerId?: string; subscriptionId?: string; status?: string; currentPeriodEnd?: number; cancelAtPeriodEnd?: boolean }): void {
+    const status = (input.status ?? 'active') as BillingSubscriptionStatus;
+    const activeLike = status === 'active' || status === 'trialing' || status === 'past_due';
+    updateUserBilling(userId, {
+      plan: activeLike ? 'pro' : 'free',
+      subscriptionStatus: status,
+      stripeCustomerId: input.customerId,
+      stripeSubscriptionId: input.subscriptionId,
+      currentPeriodEnd: input.currentPeriodEnd ? new Date(input.currentPeriodEnd * 1000).toISOString() : null,
+      cancelAtPeriodEnd: input.cancelAtPeriodEnd ? 1 : 0,
+    });
   }
 
   const readBody = (request: IncomingMessage) => readJsonBody(request, options.jsonLimitBytes ?? JSON_LIMIT_BYTES);
@@ -584,8 +740,115 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       return sendJson(response, 200, { ok: true, presence: listPresence(access.designId, access.ownerId) });
     }
 
+    if (pathname === '/api/billing/webhook' && method === 'POST') {
+      if (!stripeWebhookSecret) return sendError(response, 503, 'Stripe webhook is not configured');
+      const signature = request.headers['stripe-signature'];
+      const rawBody = await readRawBody(request, 1024 * 1024);
+      if (typeof signature !== 'string' || !verifyStripeSignature(rawBody, signature, stripeWebhookSecret)) {
+        return sendError(response, 401, 'Invalid Stripe webhook signature');
+      }
+      let event: Record<string, unknown>;
+      try {
+        event = asRecord(JSON.parse(rawBody.toString('utf8')));
+      } catch {
+        return sendError(response, 400, 'Malformed Stripe webhook body');
+      }
+      const type = String(event.type ?? '');
+      const object = asRecord(asRecord(event.data).object);
+
+      if (type === 'checkout.session.completed') {
+        const metadata = asRecord(object.metadata);
+        const userId = String(metadata.user_id ?? object.client_reference_id ?? '');
+        if (userId) {
+          applySubscriptionToUser(userId, {
+            customerId: String(object.customer ?? '') || undefined,
+            subscriptionId: String(object.subscription ?? '') || undefined,
+            status: 'active',
+          });
+        }
+      }
+
+      if (type === 'customer.subscription.updated' || type === 'customer.subscription.deleted') {
+        const customerId = String(object.customer ?? '');
+        const subscriptionId = String(object.id ?? '');
+        const row = billingUserForStripe(customerId, subscriptionId);
+        if (row) {
+          applySubscriptionToUser(row.id, {
+            customerId,
+            subscriptionId,
+            status: type.endsWith('deleted') ? 'canceled' : String(object.status ?? 'active'),
+            currentPeriodEnd: Number(object.current_period_end ?? 0) || undefined,
+            cancelAtPeriodEnd: Boolean(object.cancel_at_period_end),
+          });
+        }
+      }
+
+      return sendJson(response, 200, { ok: true, received: true });
+    }
+
     const user = userForRequest(request);
     if (!user) return sendError(response, 401, 'Not signed in');
+
+    if (pathname === '/api/billing/status' && method === 'GET') {
+      return sendJson(response, 200, { ok: true, billing: billingPayload(user) });
+    }
+
+    if (pathname === '/api/billing/sandbox-plan' && method === 'POST') {
+      if (!billingSandboxEnabled) return sendError(response, 404, 'API route not found');
+      if (rateLimited(response, clientRateLimitKey(request, 'sandbox-plan', user.id), 20)) return;
+      const body = await readBody(request) as Record<string, unknown>;
+      const plan: BillingPlanId = body.plan === 'pro' ? 'pro' : 'free';
+      updateUserBilling(user.id, {
+        plan,
+        subscriptionStatus: plan === 'pro' ? 'active' : 'none',
+        stripeCustomerId: null,
+        stripeSubscriptionId: null,
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: 0,
+      });
+      return sendJson(response, 200, { ok: true, billing: billingPayload(user) });
+    }
+
+    if (pathname === '/api/billing/checkout' && method === 'POST') {
+      if (rateLimited(response, clientRateLimitKey(request, 'billing-checkout', user.id), 20)) return;
+      if (!stripeSecretKey || !stripeProPriceId) return sendError(response, 503, 'Stripe checkout is not configured');
+      const row = billingUser(user.id);
+      const origin = requestPublicOrigin(request);
+      const params: Record<string, string> = {
+        mode: 'subscription',
+        'line_items[0][price]': stripeProPriceId,
+        'line_items[0][quantity]': '1',
+        success_url: `${origin}/?billing=success`,
+        cancel_url: `${origin}/?billing=cancel`,
+        client_reference_id: user.id,
+        'metadata[user_id]': user.id,
+        'subscription_data[metadata][user_id]': user.id,
+      };
+      if (row?.stripeCustomerId) params.customer = row.stripeCustomerId;
+      else params.customer_email = user.email;
+      try {
+        const session = await stripePost('/checkout/sessions', params);
+        return sendJson(response, 200, { ok: true, url: session.url });
+      } catch (error) {
+        return sendError(response, 502, error instanceof Error ? error.message : 'Stripe checkout failed');
+      }
+    }
+
+    if (pathname === '/api/billing/portal' && method === 'POST') {
+      if (rateLimited(response, clientRateLimitKey(request, 'billing-portal', user.id), 20)) return;
+      if (!stripeSecretKey) return sendError(response, 503, 'Stripe portal is not configured');
+      const row = billingUser(user.id);
+      if (!row?.stripeCustomerId) return sendError(response, 409, 'No Stripe customer is linked to this account');
+      try {
+        const session = await stripePost('/billing_portal/sessions', {
+          customer: row.stripeCustomerId,
+          return_url: requestPublicOrigin(request),
+        });
+        return sendJson(response, 200, { ok: true, url: session.url });
+      } catch (error) {
+        return sendError(response, 502, error instanceof Error ? error.message : 'Stripe portal failed');
+      }
+    }
 
     if (pathname === '/api/designs' && method === 'GET') {
       const rows = database.prepare('SELECT id, name, width, height, revision, created_at, updated_at FROM designs WHERE user_id = ? ORDER BY updated_at DESC').all(user.id) as Array<Record<string, unknown>>;
@@ -603,6 +866,17 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       }
       const now = new Date().toISOString();
       const existing = database.prepare('SELECT created_at, revision FROM designs WHERE id = ? AND user_id = ?').get(document.id, user.id) as { created_at: string; revision: number } | undefined;
+      if (!existing) {
+        const billing = billingPayload(user);
+        if (billing.usage.cloudDesigns >= billing.limits.cloudDesigns) {
+          return sendJson(response, 403, {
+            ok: false,
+            error: `${billing.plan === 'free' ? 'Free' : 'Pro'} plan cloud design limit reached`,
+            code: 'plan_limit_reached',
+            billing,
+          });
+        }
+      }
       if (existing && Number(body.baseRevision) !== existing.revision) {
         return sendJson(response, 409, { ok: false, error: 'Cloud document changed on server', serverRevision: existing.revision });
       }

@@ -15,7 +15,7 @@ import {
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportAnimationWebm, downloadBlob } from '../editor/services/AnimationExportService';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
-import { cloudDocumentFingerprint, cloudService, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type SharedDesignPayload } from '../editor/services/CloudService';
+import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type SharedDesignPayload } from '../editor/services/CloudService';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
@@ -33,6 +33,7 @@ interface EditorState {
   clipboard: DesignElement[];
   cloudUser?: CloudUser;
   cloudDesigns: CloudDesignSummary[];
+  cloudBilling?: CloudBillingStatus;
   cloudError?: string;
   cloudAutoSync: boolean;
   cloudShares: CloudShare[];
@@ -88,6 +89,9 @@ interface EditorState {
   cloudLogin: (email: string, password: string) => Promise<boolean>;
   cloudLogout: () => Promise<void>;
   refreshCloudDesigns: () => Promise<void>;
+  refreshBilling: () => Promise<void>;
+  openBillingCheckout: () => Promise<boolean>;
+  openBillingPortal: () => Promise<boolean>;
   saveCloud: () => Promise<boolean>;
   loadCloudDesign: (id: string) => Promise<boolean>;
   deleteCloudDesign: (id: string) => Promise<boolean>;
@@ -351,6 +355,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   clipboard: [],
   cloudUser: undefined,
   cloudDesigns: [],
+  cloudBilling: undefined,
   cloudError: undefined,
   cloudAutoSync: typeof window !== 'undefined' && window.localStorage.getItem('wriven.cloudAutoSync') === 'true',
   cloudShares: [],
@@ -379,9 +384,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       try {
         const user = await cloudService.me();
         const designs = user ? await cloudService.listDesigns() : [];
-        set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
+        const billing = user ? await cloudService.billingStatus().catch(() => undefined) : undefined;
+        set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudError: undefined });
       } catch {
-        set({ cloudUser: undefined, cloudDesigns: [] });
+        set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined });
       }
       if (shareToken) await get().loadSharedDesign(shareToken);
     }
@@ -711,7 +717,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const user = await cloudService.signup(email, password, name);
       const designs = await cloudService.listDesigns();
-      set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
+      const billing = await cloudService.billingStatus().catch(() => undefined);
+      set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudError: undefined });
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
@@ -722,7 +729,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const user = await cloudService.login(email, password);
       const designs = await cloudService.listDesigns();
-      set({ cloudUser: user, cloudDesigns: designs, cloudError: undefined });
+      const billing = await cloudService.billingStatus().catch(() => undefined);
+      set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudError: undefined });
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
@@ -733,7 +741,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       await cloudService.logout();
     } finally {
-      set({ cloudUser: undefined, cloudDesigns: [], cloudError: undefined });
+      set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined, cloudError: undefined });
     }
   },
   refreshCloudDesigns: async () => {
@@ -741,8 +749,38 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const designs = await cloudService.listDesigns();
       set({ cloudDesigns: designs, cloudError: undefined });
+      void get().refreshBilling();
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
+    }
+  },
+  refreshBilling: async () => {
+    if (!get().cloudUser) return;
+    try {
+      const billing = await cloudService.billingStatus();
+      set({ cloudBilling: billing });
+    } catch {
+      set({ cloudBilling: undefined });
+    }
+  },
+  openBillingCheckout: async () => {
+    try {
+      const url = await cloudService.createBillingCheckout();
+      window.location.assign(url);
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  openBillingPortal: async () => {
+    try {
+      const url = await cloudService.createBillingPortal();
+      window.location.assign(url);
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
     }
   },
   saveCloud: async () => {
@@ -757,7 +795,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ cloudError: undefined });
       return true;
     } catch (error) {
-      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      const payload = (error as { payload?: { billing?: CloudBillingStatus } }).payload;
+      set({ cloudBilling: payload?.billing ?? get().cloudBilling, cloudError: error instanceof Error ? error.message : String(error) });
       return false;
     }
   },

@@ -265,10 +265,14 @@ describe('Wriven Studio browser regression', () => {
     await page.getByLabel('Password').fill('password123');
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.waitForSelector('text=Save current to cloud');
+    await page.waitForSelector('text=Free plan');
+    await page.waitForSelector('text=0/3 cloud designs');
+    expect(await page.getByRole('button', { name: 'Upgrade Pro' }).isDisabled()).toBe(true);
 
     await page.getByRole('button', { name: 'Save current to cloud' }).click();
     await page.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Untitled Design'));
     expect(await page.locator('.cloud-design-row').count()).toBe(1);
+    await page.waitForSelector('text=1/3 cloud designs');
 
     await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Cloud E2E Design' } }));
     await page.getByRole('button', { name: 'Save current to cloud' }).click();

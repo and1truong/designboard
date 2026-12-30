@@ -43,6 +43,21 @@ export interface CloudPresence {
   updatedAt: number;
 }
 
+export interface CloudBillingStatus {
+  plan: 'free' | 'pro';
+  subscriptionStatus: 'none' | 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete';
+  currentPeriodEnd?: string | null;
+  cancelAtPeriodEnd: boolean;
+  hasStripeCustomer: boolean;
+  usage: { cloudDesigns: number };
+  limits: { cloudDesigns: number };
+  stripe: {
+    checkoutConfigured: boolean;
+    portalConfigured: boolean;
+    webhookConfigured: boolean;
+  };
+}
+
 export interface SharedDesignPayload {
   access: {
     token: string;
@@ -132,6 +147,18 @@ export const cloudService = {
   },
   async deleteDesign(id: string): Promise<void> {
     await request(`/api/designs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async billingStatus(): Promise<CloudBillingStatus> {
+    const result = await request<{ billing: CloudBillingStatus }>('/api/billing/status');
+    return result.billing;
+  },
+  async createBillingCheckout(): Promise<string> {
+    const result = await request<{ url: string }>('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ plan: 'pro' }) });
+    return result.url;
+  },
+  async createBillingPortal(): Promise<string> {
+    const result = await request<{ url: string }>('/api/billing/portal', { method: 'POST', body: JSON.stringify({}) });
+    return result.url;
   },
   async listShares(id: string): Promise<CloudShare[]> {
     const result = await request<{ shares: CloudShare[] }>(`/api/designs/${encodeURIComponent(id)}/shares`);

@@ -1,6 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { scryptSync } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, type DesignDocument } from '../../src/editor/models/document';
@@ -29,7 +31,7 @@ async function api(path: string, init: RequestInit = {}, cookie = ''): Promise<{
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'wriven-cloud-'));
-  server = await startCloudServer({ port: 0, dataDir: directory });
+  server = await startCloudServer({ port: 0, dataDir: directory, billingSandbox: true });
   baseUrl = `http://127.0.0.1:${server.port}`;
 });
 
@@ -249,6 +251,135 @@ describe('cloud server', () => {
     expect((await api(`/api/shared/${share.body.share.token}`)).status).toBe(404);
   });
 
+
+  it('enforces cloud design plan limits and sandbox upgrades', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'billing@example.com', password: 'password123' }) });
+    expect(signup.status).toBe(200);
+    const cookie = signup.cookie;
+
+    const initial = await api('/api/billing/status', {}, cookie);
+    expect(initial.status).toBe(200);
+    expect(initial.body.billing).toMatchObject({
+      plan: 'free',
+      subscriptionStatus: 'none',
+      usage: { cloudDesigns: 0 },
+      limits: { cloudDesigns: 3 },
+    });
+    expect(initial.body.billing.stripe.checkoutConfigured).toBe(false);
+    expect((await api('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ plan: 'pro' }) }, cookie)).status).toBe(503);
+    expect((await api('/api/billing/portal', { method: 'POST', body: JSON.stringify({}) }, cookie)).status).toBe(503);
+
+    for (let index = 0; index < 3; index += 1) {
+      const document = createEmptyDocument(640, 480, `Limited ${index}`);
+      const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, cookie);
+      expect(saved.status).toBe(200);
+    }
+
+    const fourth = createEmptyDocument(640, 480, 'Limited fourth');
+    const limited = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: fourth }) }, cookie);
+    expect(limited.status).toBe(403);
+    expect(limited.body.code).toBe('plan_limit_reached');
+    expect(limited.body.billing.limits.cloudDesigns).toBe(3);
+
+    const upgrade = await api('/api/billing/sandbox-plan', { method: 'POST', body: JSON.stringify({ plan: 'pro' }) }, cookie);
+    expect(upgrade.status).toBe(200);
+    expect(upgrade.body.billing).toMatchObject({ plan: 'pro', subscriptionStatus: 'active', limits: { cloudDesigns: 100 } });
+
+    const savedFourth = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: fourth }) }, cookie);
+    expect(savedFourth.status).toBe(200);
+  });
+
+  it('migrates legacy users to the billing schema without breaking login', async () => {
+    const legacyDirectory = await mkdtemp(join(tmpdir(), 'wriven-cloud-legacy-'));
+    const databasePath = join(legacyDirectory, 'wriven-cloud.sqlite');
+    const legacy = new DatabaseSync(databasePath);
+    const salt = '1234567890abcdef';
+    legacy.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    `);
+    legacy.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('user_legacy', 'legacy@example.com', 'Legacy', `${salt}:${scryptSync('password123', salt, 64).toString('hex')}`, new Date().toISOString());
+    legacy.close();
+
+    const migratedServer = await startCloudServer({ port: 0, dataDir: legacyDirectory });
+    const migratedBase = `http://127.0.0.1:${migratedServer.port}`;
+    try {
+      const loginResponse = await fetch(`${migratedBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'legacy@example.com', password: 'password123' }),
+      });
+      expect(loginResponse.status).toBe(200);
+      const cookie = loginResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
+      const billingResponse = await fetch(`${migratedBase}/api/billing/status`, { headers: { cookie } });
+      const billingBody = await billingResponse.json();
+      expect(billingResponse.status).toBe(200);
+      expect(billingBody.billing).toMatchObject({ plan: 'free', subscriptionStatus: 'none', limits: { cloudDesigns: 3 } });
+    } finally {
+      await migratedServer.close();
+      await rm(legacyDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('verifies Stripe webhook signatures and applies subscription lifecycle events', async () => {
+    const previousSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+    const webhookDirectory = await mkdtemp(join(tmpdir(), 'wriven-cloud-webhook-'));
+    const webhookServer = await startCloudServer({ port: 0, dataDir: webhookDirectory });
+    const webhookBase = `http://127.0.0.1:${webhookServer.port}`;
+    try {
+      const signupResponse = await fetch(`${webhookBase}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'stripe@example.com', password: 'password123' }),
+      });
+      const signupBody = await signupResponse.json();
+      const cookie = signupResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
+      const userId = signupBody.user.id;
+
+      async function postStripeEvent(event: unknown, tamper = false) {
+        const payload = JSON.stringify(event);
+        const timestamp = Math.floor(Date.now() / 1000);
+        const { createHmac } = await import('node:crypto');
+        const signature = createHmac('sha256', 'whsec_test').update(`${timestamp}.${tamper ? `${payload}x` : payload}`).digest('hex');
+        return fetch(`${webhookBase}/api/billing/webhook`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'stripe-signature': `t=${timestamp},v1=${signature}` },
+          body: payload,
+        });
+      }
+
+      const bad = await postStripeEvent({ type: 'checkout.session.completed', data: { object: {} } }, true);
+      expect(bad.status).toBe(401);
+
+      const completed = await postStripeEvent({
+        type: 'checkout.session.completed',
+        data: { object: { metadata: { user_id: userId }, customer: 'cus_123', subscription: 'sub_123' } },
+      });
+      expect(completed.status).toBe(200);
+      let billing = await (await fetch(`${webhookBase}/api/billing/status`, { headers: { cookie } })).json();
+      expect(billing.billing).toMatchObject({ plan: 'pro', subscriptionStatus: 'active' });
+
+      const deleted = await postStripeEvent({
+        type: 'customer.subscription.deleted',
+        data: { object: { id: 'sub_123', customer: 'cus_123', status: 'canceled' } },
+      });
+      expect(deleted.status).toBe(200);
+      billing = await (await fetch(`${webhookBase}/api/billing/status`, { headers: { cookie } })).json();
+      expect(billing.billing).toMatchObject({ plan: 'free', subscriptionStatus: 'canceled' });
+    } finally {
+      await webhookServer.close();
+      await rm(webhookDirectory, { recursive: true, force: true });
+      if (previousSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = previousSecret;
+    }
+  });
 
   it('serves the production shell with restrictive security headers', async () => {
     const staticDirectory = await mkdtemp(join(tmpdir(), 'wriven-static-'));
