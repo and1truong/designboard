@@ -14,6 +14,44 @@ export interface CloudDesignSummary {
   revision: number;
   createdAt?: string;
   updatedAt: string;
+  ownerId?: string;
+  workspaceId?: string | null;
+  workspaceName?: string | null;
+  workspaceRole?: 'owner' | 'editor' | 'viewer';
+}
+
+export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
+
+export interface CloudWorkspace {
+  id: string;
+  name: string;
+  ownerId: string;
+  createdAt: string;
+  role: WorkspaceRole;
+  memberCount?: number;
+}
+
+export interface CloudWorkspaceMember {
+  id: string;
+  email: string;
+  name: string;
+  role: WorkspaceRole;
+  createdAt: string;
+}
+
+export interface CloudWorkspaceInvite {
+  token: string;
+  email: string;
+  role: 'editor' | 'viewer';
+  createdAt: string;
+  expiresAt: number;
+  acceptedAt?: string | null;
+}
+
+export interface CloudWorkspaceDetails {
+  workspace: CloudWorkspace;
+  members: CloudWorkspaceMember[];
+  invites: CloudWorkspaceInvite[];
 }
 
 export type CloudShareRole = 'viewer' | 'editor';
@@ -137,8 +175,8 @@ export const cloudService = {
     const result = await request<{ designs: CloudDesignSummary[] }>('/api/designs');
     return result.designs;
   },
-  async saveDesign(document: DesignDocument, baseRevision?: number): Promise<CloudDesignSummary> {
-    const result = await request<{ design: CloudDesignSummary }>('/api/designs', { method: 'POST', body: JSON.stringify({ document, baseRevision }) });
+  async saveDesign(document: DesignDocument, baseRevision?: number, workspaceId?: string | null): Promise<CloudDesignSummary> {
+    const result = await request<{ design: CloudDesignSummary }>('/api/designs', { method: 'POST', body: JSON.stringify({ document, baseRevision, workspaceId }) });
     return result.design;
   },
   async loadDesign(id: string): Promise<DesignDocument> {
@@ -147,6 +185,31 @@ export const cloudService = {
   },
   async deleteDesign(id: string): Promise<void> {
     await request(`/api/designs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async listWorkspaces(): Promise<CloudWorkspace[]> {
+    const result = await request<{ workspaces: CloudWorkspace[] }>('/api/workspaces');
+    return result.workspaces;
+  },
+  async createWorkspace(name: string): Promise<CloudWorkspace> {
+    const result = await request<{ workspace: CloudWorkspace }>('/api/workspaces', { method: 'POST', body: JSON.stringify({ name }) });
+    return result.workspace;
+  },
+  async workspaceDetails(id: string): Promise<CloudWorkspaceDetails> {
+    return request<CloudWorkspaceDetails>(`/api/workspaces/${encodeURIComponent(id)}`);
+  },
+  async createWorkspaceInvite(workspaceId: string, email: string, role: 'editor' | 'viewer'): Promise<CloudWorkspaceInvite> {
+    const result = await request<{ invite: CloudWorkspaceInvite }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
+      method: 'POST',
+      body: JSON.stringify({ email, role }),
+    });
+    return result.invite;
+  },
+  async acceptWorkspaceInvite(token: string): Promise<CloudWorkspace | undefined> {
+    const result = await request<{ workspace?: CloudWorkspace }>('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token }) });
+    return result.workspace;
+  },
+  async removeWorkspaceMember(workspaceId: string, userId: string): Promise<void> {
+    await request(`/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' });
   },
   async billingStatus(): Promise<CloudBillingStatus> {
     const result = await request<{ billing: CloudBillingStatus }>('/api/billing/status');

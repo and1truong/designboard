@@ -891,6 +891,82 @@ code {
   margin: 4px 0 8px;
 }
 
+.workspace-panel {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px;
+}
+
+.workspace-heading,
+.workspace-member-row,
+.workspace-invite-link {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.workspace-heading small,
+.workspace-member-row small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.workspace-heading strong,
+.workspace-heading small,
+.workspace-member-row strong,
+.workspace-member-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-create-row,
+.workspace-invite-form {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr auto;
+}
+
+.workspace-invite-form {
+  grid-template-columns: 1fr 74px auto;
+  margin-top: 8px;
+}
+
+.workspace-create-row input,
+.workspace-invite-form input,
+.workspace-invite-form select,
+.workspace-invite-link input,
+.workspace-panel select {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  min-width: 0;
+  padding: 6px 7px;
+}
+
+.workspace-details {
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.workspace-member-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-invite-link {
+  margin-top: 6px;
+}
+
 .cloud-design-list {
   display: flex;
   flex-direction: column;

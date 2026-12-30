@@ -3,6 +3,7 @@ import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } 
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
+import { cloudService, type CloudWorkspaceDetails } from '../editor/services/CloudService';
 import { useEditorStore } from '../stores/editorStore';
 
 function NumberField({ label, value, onCommit, step = 1, min }: { label: string; value: number; onCommit: (value: number) => void; step?: number; min?: number }) {
@@ -384,6 +385,9 @@ function CloudSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const designs = useEditorStore((state) => state.cloudDesigns);
   const billing = useEditorStore((state) => state.cloudBilling);
+  const workspaces = useEditorStore((state) => state.cloudWorkspaces);
+  const workspaceId = useEditorStore((state) => state.cloudWorkspaceId);
+  const documentId = useEditorStore((state) => state.document.id);
   const error = useEditorStore((state) => state.cloudError);
   const cloudSignup = useEditorStore((state) => state.cloudSignup);
   const cloudLogin = useEditorStore((state) => state.cloudLogin);
@@ -395,10 +399,35 @@ function CloudSection() {
   const setCloudAutoSync = useEditorStore((state) => state.setCloudAutoSync);
   const openBillingCheckout = useEditorStore((state) => state.openBillingCheckout);
   const openBillingPortal = useEditorStore((state) => state.openBillingPortal);
+  const selectCloudWorkspace = useEditorStore((state) => state.selectCloudWorkspace);
+  const createWorkspace = useEditorStore((state) => state.createWorkspace);
+  const createWorkspaceInvite = useEditorStore((state) => state.createWorkspaceInvite);
+  const refreshWorkspaces = useEditorStore((state) => state.refreshWorkspaces);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [workspaceName, setWorkspaceName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor');
+  const [inviteLink, setInviteLink] = useState('');
+  const [workspaceDetailsState, setWorkspaceDetailsState] = useState<{ workspaceId: string; details: CloudWorkspaceDetails } | undefined>();
+  const selectedWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
+  const currentCloudDesign = designs.find((design) => design.id === documentId);
+  const effectiveCloudRole = currentCloudDesign?.workspaceRole ?? selectedWorkspace?.role ?? 'owner';
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user || !workspaceId) return;
+    cloudService.workspaceDetails(workspaceId)
+      .then((details) => { if (!cancelled) setWorkspaceDetailsState({ workspaceId, details }); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [user, workspaceId]);
+  const workspaceDetails = workspaceDetailsState?.workspaceId === workspaceId ? workspaceDetailsState.details : undefined;
+  const setWorkspaceDetails = (details: CloudWorkspaceDetails) => {
+    if (workspaceId) setWorkspaceDetailsState({ workspaceId, details });
+  };
 
   if (!user) {
     return (
@@ -464,9 +493,75 @@ function CloudSection() {
       {billing && billing.plan === 'free' && !billing.stripe.checkoutConfigured && (
         <p className="muted-copy billing-note">Stripe checkout chưa cấu hình trên deployment này.</p>
       )}
+      <div className="workspace-panel">
+        <div className="workspace-heading">
+          <strong>Workspaces</strong>
+          <small>{workspaces.length ? `${workspaces.length} workspace${workspaces.length === 1 ? '' : 's'}` : 'Personal only'}</small>
+        </div>
+        <label className="field compact">
+          <span>Scope for new saves</span>
+          <select value={workspaceId ?? ''} onChange={(event) => selectCloudWorkspace(event.target.value || null)}>
+            <option value="">Personal</option>
+            {workspaces.map((workspace) => (
+              <option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>
+            ))}
+          </select>
+        </label>
+        <div className="workspace-create-row">
+          <input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder="New team workspace" />
+          <button className="mini-button" disabled={workspaceName.trim().length < 2} onClick={() => {
+            void createWorkspace(workspaceName.trim()).then((ok) => { if (ok) setWorkspaceName(''); });
+          }}>Create</button>
+        </div>
+        {selectedWorkspace && workspaceDetails && (
+          <div className="workspace-details">
+            <strong>Members</strong>
+            {workspaceDetails.members.map((member) => (
+              <div className="workspace-member-row" key={member.id}>
+                <div>
+                  <strong>{member.name}</strong>
+                  <small>{member.email} · {member.role}</small>
+                </div>
+                {selectedWorkspace.role === 'owner' && member.role !== 'owner' && (
+                  <button className="mini-button danger" onClick={() => {
+                    void cloudService.removeWorkspaceMember(selectedWorkspace.id, member.id).then(async () => {
+                      setWorkspaceDetails(await cloudService.workspaceDetails(selectedWorkspace.id));
+                      await refreshWorkspaces();
+                    }).catch((removeError) => window.alert(removeError instanceof Error ? removeError.message : String(removeError)));
+                  }}>Remove</button>
+                )}
+              </div>
+            ))}
+            {selectedWorkspace.role === 'owner' && (
+              <div className="workspace-invite-form">
+                <input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="invite@example.com" />
+                <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as 'editor' | 'viewer')}>
+                  <option value="editor">Editor</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <button className="mini-button" disabled={!inviteEmail.includes('@')} onClick={() => {
+                  void createWorkspaceInvite(selectedWorkspace.id, inviteEmail.trim(), inviteRole).then(async (link) => {
+                    if (link) {
+                      setInviteLink(link);
+                      setInviteEmail('');
+                      setWorkspaceDetails(await cloudService.workspaceDetails(selectedWorkspace.id).catch(() => workspaceDetails));
+                    }
+                  });
+                }}>Invite</button>
+              </div>
+            )}
+            {inviteLink && (
+              <div className="workspace-invite-link">
+                <input readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} />
+                <button className="mini-button" onClick={() => void navigator.clipboard?.writeText(inviteLink)}>Copy</button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
       {error && <p className="cloud-error">{error}</p>}
       <div className="quick-row cloud-save-row">
-        <button className="mini-button primary" onClick={() => void saveCloud()}>Save current to cloud</button>
+        <button className="mini-button primary" disabled={effectiveCloudRole === 'viewer'} onClick={() => void saveCloud()}>Save current to cloud</button>
         <label className="check-field autosync-field">
           <input type="checkbox" checked={cloudAutoSync} onChange={(event) => setCloudAutoSync(event.target.checked)} />
           <span>Auto-sync</span>
@@ -478,10 +573,12 @@ function CloudSection() {
           <div className="cloud-design-row" key={design.id}>
             <div>
               <strong title={design.name}>{design.name}</strong>
-              <small>r{design.revision} · {new Date(design.updatedAt).toLocaleString()}</small>
+              <small>
+                {design.workspaceName ? `${design.workspaceName} · ${design.workspaceRole}` : 'Personal'} · r{design.revision} · {new Date(design.updatedAt).toLocaleString()}
+              </small>
             </div>
             <button className="mini-button" onClick={() => void loadCloudDesign(design.id)}>Load</button>
-            <button className="mini-button danger" onClick={() => {
+            <button className="mini-button danger" disabled={design.workspaceRole !== 'owner'} onClick={() => {
               if (window.confirm(`Xóa cloud document "${design.name}"?`)) void deleteCloudDesign(design.id);
             }}>Delete</button>
           </div>

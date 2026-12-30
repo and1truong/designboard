@@ -15,7 +15,7 @@ import {
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportAnimationWebm, downloadBlob } from '../editor/services/AnimationExportService';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
-import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type SharedDesignPayload } from '../editor/services/CloudService';
+import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
@@ -34,6 +34,8 @@ interface EditorState {
   cloudUser?: CloudUser;
   cloudDesigns: CloudDesignSummary[];
   cloudBilling?: CloudBillingStatus;
+  cloudWorkspaces: CloudWorkspace[];
+  cloudWorkspaceId: string | null;
   cloudError?: string;
   cloudAutoSync: boolean;
   cloudShares: CloudShare[];
@@ -90,6 +92,11 @@ interface EditorState {
   cloudLogout: () => Promise<void>;
   refreshCloudDesigns: () => Promise<void>;
   refreshBilling: () => Promise<void>;
+  refreshWorkspaces: () => Promise<void>;
+  selectCloudWorkspace: (workspaceId: string | null) => void;
+  createWorkspace: (name: string) => Promise<boolean>;
+  createWorkspaceInvite: (workspaceId: string, email: string, role: 'editor' | 'viewer') => Promise<string | undefined>;
+  acceptWorkspaceInvite: (token: string) => Promise<boolean>;
   openBillingCheckout: () => Promise<boolean>;
   openBillingPortal: () => Promise<boolean>;
   saveCloud: () => Promise<boolean>;
@@ -163,6 +170,18 @@ function markCloudDocumentSynced(userId: string, document: DesignDocument): void
 function shareTokenFromUrl(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   return new URLSearchParams(window.location.search).get('share') ?? undefined;
+}
+
+function workspaceInviteTokenFromUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return new URLSearchParams(window.location.search).get('invite') ?? undefined;
+}
+
+function clearWorkspaceInviteFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('invite');
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 function sharedClientId(): string {
@@ -356,6 +375,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   cloudUser: undefined,
   cloudDesigns: [],
   cloudBilling: undefined,
+  cloudWorkspaces: [],
+  cloudWorkspaceId: null,
   cloudError: undefined,
   cloudAutoSync: typeof window !== 'undefined' && window.localStorage.getItem('wriven.cloudAutoSync') === 'true',
   cloudShares: [],
@@ -385,9 +406,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         const user = await cloudService.me();
         const designs = user ? await cloudService.listDesigns() : [];
         const billing = user ? await cloudService.billingStatus().catch(() => undefined) : undefined;
-        set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudError: undefined });
+        const workspaces = user ? await cloudService.listWorkspaces().catch(() => []) : [];
+        set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudWorkspaces: workspaces, cloudError: undefined });
+        const inviteToken = workspaceInviteTokenFromUrl();
+        if (user && inviteToken && await get().acceptWorkspaceInvite(inviteToken)) clearWorkspaceInviteFromUrl();
       } catch {
-        set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined });
+        set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined, cloudWorkspaces: [] });
       }
       if (shareToken) await get().loadSharedDesign(shareToken);
     }
@@ -718,7 +742,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const user = await cloudService.signup(email, password, name);
       const designs = await cloudService.listDesigns();
       const billing = await cloudService.billingStatus().catch(() => undefined);
-      set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudError: undefined });
+      const workspaces = await cloudService.listWorkspaces().catch(() => []);
+      set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudWorkspaces: workspaces, cloudError: undefined });
+      const inviteToken = workspaceInviteTokenFromUrl();
+      if (inviteToken && await get().acceptWorkspaceInvite(inviteToken)) clearWorkspaceInviteFromUrl();
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
@@ -730,7 +757,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const user = await cloudService.login(email, password);
       const designs = await cloudService.listDesigns();
       const billing = await cloudService.billingStatus().catch(() => undefined);
-      set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudError: undefined });
+      const workspaces = await cloudService.listWorkspaces().catch(() => []);
+      set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudWorkspaces: workspaces, cloudError: undefined });
+      const inviteToken = workspaceInviteTokenFromUrl();
+      if (inviteToken && await get().acceptWorkspaceInvite(inviteToken)) clearWorkspaceInviteFromUrl();
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
@@ -741,7 +771,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       await cloudService.logout();
     } finally {
-      set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined, cloudError: undefined });
+      set({ cloudUser: undefined, cloudDesigns: [], cloudBilling: undefined, cloudWorkspaces: [], cloudWorkspaceId: null, cloudError: undefined });
     }
   },
   refreshCloudDesigns: async () => {
@@ -761,6 +791,52 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ cloudBilling: billing });
     } catch {
       set({ cloudBilling: undefined });
+    }
+  },
+  refreshWorkspaces: async () => {
+    if (!get().cloudUser) return;
+    try {
+      const workspaces = await cloudService.listWorkspaces();
+      const selected = get().cloudWorkspaceId;
+      set({
+        cloudWorkspaces: workspaces,
+        cloudWorkspaceId: selected && workspaces.some((workspace) => workspace.id === selected) ? selected : null,
+      });
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+    }
+  },
+  selectCloudWorkspace: (workspaceId) => set({ cloudWorkspaceId: workspaceId }),
+  createWorkspace: async (name) => {
+    try {
+      const workspace = await cloudService.createWorkspace(name);
+      await get().refreshWorkspaces();
+      set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  createWorkspaceInvite: async (workspaceId, email, role) => {
+    try {
+      const invite = await cloudService.createWorkspaceInvite(workspaceId, email, role);
+      set({ cloudError: undefined });
+      return `${window.location.origin}${window.location.pathname}?invite=${encodeURIComponent(invite.token)}`;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
+  },
+  acceptWorkspaceInvite: async (token) => {
+    try {
+      const workspace = await cloudService.acceptWorkspaceInvite(token);
+      await Promise.all([get().refreshWorkspaces(), get().refreshCloudDesigns()]);
+      if (workspace) set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
     }
   },
   openBillingCheckout: async () => {
@@ -788,8 +864,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     try {
       const document = get().document;
       const user = get().cloudUser;
-      const baseRevision = get().cloudDesigns.find((design) => design.id === document.id)?.revision;
-      await cloudService.saveDesign(document, baseRevision);
+      const existingSummary = get().cloudDesigns.find((design) => design.id === document.id);
+      const baseRevision = existingSummary?.revision;
+      const workspaceId = existingSummary ? existingSummary.workspaceId ?? null : get().cloudWorkspaceId;
+      await cloudService.saveDesign(document, baseRevision, workspaceId);
       if (user) markCloudDocumentSynced(user.id, document);
       await get().refreshCloudDesigns();
       set({ cloudError: undefined });
@@ -805,7 +883,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const document = await cloudService.loadDesign(id);
       core.replaceDocument(document, 'cloud.load');
       await storageService.save(document).catch(() => undefined);
-      set({ selectedIds: [], activeTool: 'select', cloudError: undefined });
+      const workspaceId = get().cloudDesigns.find((design) => design.id === document.id)?.workspaceId ?? null;
+      set({ selectedIds: [], activeTool: 'select', cloudWorkspaceId: workspaceId, cloudError: undefined });
       renderer?.fit(document.width, document.height);
       return true;
     } catch (error) {

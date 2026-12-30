@@ -16,7 +16,7 @@ let cloudServer: CloudServerHandle;
 let cloudDirectory: string;
 let browser: Browser;
 
-async function createEditorPage(): Promise<Page> {
+async function createEditorPage(targetUrl = URL): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const errors: string[] = [];
@@ -24,7 +24,7 @@ async function createEditorPage(): Promise<Page> {
   page.on('close', () => {
     if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`);
   });
-  await page.goto(URL, { waitUntil: 'networkidle' });
+  await page.goto(targetUrl, { waitUntil: 'networkidle' });
   await page.waitForSelector('.upper-canvas');
   await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
   await page.waitForTimeout(500);
@@ -297,6 +297,75 @@ describe('Wriven Studio browser regression', () => {
     expect(shareStatuses).not.toContain(404);
     await page.close();
   }, 30000);
+
+
+  it('creates a workspace, accepts invite links, and applies viewer read-only UI', async () => {
+    const suffix = Date.now();
+    const ownerEmail = `workspace-owner-${suffix}@example.com`;
+    const editorEmail = `workspace-editor-${suffix}@example.com`;
+    const viewerEmail = `workspace-viewer-${suffix}@example.com`;
+    const ownerPage = await createEditorPage();
+    await ownerPage.getByLabel('Email').fill(ownerEmail);
+    await ownerPage.getByText('Need account?').click();
+    await ownerPage.getByLabel('Name', { exact: true }).fill('Workspace Owner');
+    await ownerPage.getByLabel('Password').fill('password123');
+    await ownerPage.getByRole('button', { name: 'Create account' }).click();
+    await ownerPage.waitForSelector('text=Scope for new saves');
+
+    await ownerPage.getByPlaceholder('New team workspace').fill('Launch Team');
+    await ownerPage.getByRole('button', { name: 'Create', exact: true }).click();
+    await ownerPage.waitForSelector('text=Members');
+    await ownerPage.waitForSelector('text=workspace-owner');
+    expect(await ownerPage.locator('.workspace-member-row').count()).toBe(1);
+
+    await ownerPage.locator('.workspace-invite-form input').fill(editorEmail);
+    await ownerPage.locator('.workspace-invite-form button').click();
+    await ownerPage.waitForSelector('.workspace-invite-link input');
+    const editorInvite = await ownerPage.locator('.workspace-invite-link input').inputValue();
+    expect(editorInvite).toContain('?invite=');
+
+    await ownerPage.locator('.workspace-invite-form input').fill(viewerEmail);
+    await ownerPage.locator('.workspace-invite-form select').selectOption('viewer');
+    await ownerPage.locator('.workspace-invite-form button').click();
+    await ownerPage.waitForFunction((previous) => {
+      const value = (document.querySelector('.workspace-invite-link input') as HTMLInputElement | null)?.value;
+      return Boolean(value && value !== previous);
+    }, editorInvite);
+    const viewerInvite = await ownerPage.locator('.workspace-invite-link input').inputValue();
+
+    await ownerPage.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Workspace Shared Design' } }));
+    await ownerPage.getByRole('button', { name: 'Save current to cloud' }).click();
+    await ownerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team · owner'));
+    await ownerPage.close();
+
+    const editorPage = await createEditorPage(editorInvite);
+    await editorPage.getByLabel('Email').fill(editorEmail);
+    await editorPage.getByText('Need account?').click();
+    await editorPage.getByLabel('Name', { exact: true }).fill('Workspace Editor');
+    await editorPage.getByLabel('Password').fill('password123');
+    await editorPage.getByRole('button', { name: 'Create account' }).click();
+    await editorPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team · editor'));
+    await editorPage.locator('.cloud-design-row button').first().click();
+    await editorPage.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Workspace Shared Design');
+    expect(await editorPage.getByRole('button', { name: 'Save current to cloud' }).isDisabled()).toBe(false);
+    await editorPage.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Edited in workspace' } }));
+    await editorPage.getByRole('button', { name: 'Save current to cloud' }).click();
+    await editorPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Edited in workspace'));
+    expect((await editorPage.locator('.cloud-design-row').first().textContent()) ?? '').toContain('r2');
+    await editorPage.close();
+
+    const viewerPage = await createEditorPage(viewerInvite);
+    await viewerPage.getByLabel('Email').fill(viewerEmail);
+    await viewerPage.getByText('Need account?').click();
+    await viewerPage.getByLabel('Name', { exact: true }).fill('Workspace Viewer');
+    await viewerPage.getByLabel('Password').fill('password123');
+    await viewerPage.getByRole('button', { name: 'Create account' }).click();
+    await viewerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team · viewer'));
+    await viewerPage.locator('.cloud-design-row button').first().click();
+    await viewerPage.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Edited in workspace');
+    expect(await viewerPage.getByRole('button', { name: 'Save current to cloud' }).isDisabled()).toBe(true);
+    await viewerPage.close();
+  }, 45000);
 
   it('generates an editable design through the GUI and keeps it undoable', async () => {
     const page = await createEditorPage();

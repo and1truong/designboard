@@ -997,7 +997,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       if (normalizeEmail(invite.email) !== normalizeEmail(user.email)) return sendError(response, 403, 'Invite belongs to a different email');
       const membership = transaction(() => {
         const existing = database.prepare('SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?').get(invite.workspaceId, user.id) as { role: WorkspaceRole } | undefined;
-        const role = existing?.role === 'owner' ? 'owner' : invite.role;
+        const roleRank: Record<WorkspaceRole, number> = { owner: 3, editor: 2, viewer: 1 };
+        const role = existing && roleRank[existing.role] >= roleRank[invite.role] ? existing.role : invite.role;
         database.prepare(`
           INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
           ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = excluded.role

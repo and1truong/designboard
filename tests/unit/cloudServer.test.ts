@@ -466,6 +466,11 @@ describe('cloud server', () => {
     const acceptedViewer = await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: viewerInvite.body.invite.token }) }, viewerCookie);
     expect(acceptedViewer.status).toBe(200);
 
+    const downgradeInvite = await api(`/api/workspaces/${workspace.id}/invites`, { method: 'POST', body: JSON.stringify({ email: 'workspace-editor@example.com', role: 'viewer' }) }, ownerCookie);
+    const acceptedDowngrade = await api('/api/workspaces/accept-invite', { method: 'POST', body: JSON.stringify({ token: downgradeInvite.body.invite.token }) }, editorCookie);
+    expect(acceptedDowngrade.status).toBe(200);
+    expect(acceptedDowngrade.body.workspace.role).toBe('editor');
+
     const details = await api(`/api/workspaces/${workspace.id}`, {}, editorCookie);
     expect(details.status).toBe(200);
     expect(details.body.members).toHaveLength(3);
