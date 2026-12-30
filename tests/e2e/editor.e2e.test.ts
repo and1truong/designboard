@@ -367,6 +367,57 @@ describe('Wriven Studio browser regression', () => {
     await viewerPage.close();
   }, 45000);
 
+
+  it('renames a workspace, transfers ownership, and shows audit activity through the GUI', async () => {
+    const suffix = Date.now();
+    const ownerEmail = `ops-owner-${suffix}@example.com`;
+    const editorEmail = `ops-editor-${suffix}@example.com`;
+    const ownerPage = await createEditorPage();
+    await ownerPage.getByLabel('Email').fill(ownerEmail);
+    await ownerPage.getByText('Need account?').click();
+    await ownerPage.getByLabel('Name', { exact: true }).fill('Ops Owner');
+    await ownerPage.getByLabel('Password').fill('password123');
+    await ownerPage.getByRole('button', { name: 'Create account' }).click();
+    await ownerPage.waitForSelector('text=Scope for new saves');
+
+    await ownerPage.getByPlaceholder('New team workspace').fill('Ops Team');
+    await ownerPage.getByRole('button', { name: 'Create', exact: true }).click();
+    await ownerPage.waitForSelector('text=Members');
+    await ownerPage.getByLabel('Workspace name').fill('Ops Team Renamed');
+    await ownerPage.getByRole('button', { name: 'Rename', exact: true }).click();
+    await ownerPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Ops Team Renamed (owner)'));
+    await ownerPage.waitForSelector('text=workspace create');
+    await ownerPage.waitForSelector('text=workspace rename');
+
+    await ownerPage.locator('.workspace-invite-form input').fill(editorEmail);
+    await ownerPage.locator('.workspace-invite-form button').click();
+    await ownerPage.waitForSelector('.workspace-invite-link input');
+    const editorInvite = await ownerPage.locator('.workspace-invite-link input').inputValue();
+    await ownerPage.waitForSelector('text=invite create');
+
+    const editorPage = await createEditorPage(editorInvite);
+    await editorPage.getByLabel('Email').fill(editorEmail);
+    await editorPage.getByText('Need account?').click();
+    await editorPage.getByLabel('Name', { exact: true }).fill('Ops Editor');
+    await editorPage.getByLabel('Password').fill('password123');
+    await editorPage.getByRole('button', { name: 'Create account' }).click();
+    await editorPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Ops Team Renamed (editor)'));
+    await editorPage.close();
+
+    await ownerPage.reload({ waitUntil: 'networkidle' });
+    await ownerPage.waitForSelector('.upper-canvas');
+    await ownerPage.getByLabel('Scope for new saves').selectOption({ label: 'Ops Team Renamed (owner)' });
+    await ownerPage.waitForSelector('text=2/3 seats');
+    await ownerPage.waitForSelector('text=invite accept');
+    await ownerPage.getByLabel('Transfer ownership to').selectOption({ label: 'Ops Editor · editor' });
+    ownerPage.once('dialog', (dialog) => void dialog.accept());
+    await ownerPage.getByRole('button', { name: 'Transfer' }).click();
+    await ownerPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Ops Team Renamed (editor)'));
+    await ownerPage.waitForFunction(() => !document.querySelector('.workspace-panel')?.textContent?.includes('Copy viewer link'));
+    expect(await ownerPage.getByLabel('Transfer ownership to').count()).toBe(0);
+    await ownerPage.close();
+  }, 45000);
+
   it('generates an editable design through the GUI and keeps it undoable', async () => {
     const page = await createEditorPage();
     await page.getByLabel('Prompt').fill('Create a luxury poster for Aurora Coffee launch. Small batch roasted beans.');

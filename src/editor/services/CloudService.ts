@@ -22,6 +22,14 @@ export interface CloudDesignSummary {
 
 export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
 
+export interface WorkspaceUsage {
+  seats: number;
+  limits: {
+    ownedWorkspaces: number;
+    seatsPerWorkspace: number;
+  };
+}
+
 export interface CloudWorkspace {
   id: string;
   name: string;
@@ -29,6 +37,7 @@ export interface CloudWorkspace {
   createdAt: string;
   role: WorkspaceRole;
   memberCount?: number;
+  usage?: WorkspaceUsage;
 }
 
 export interface CloudWorkspaceMember {
@@ -48,10 +57,23 @@ export interface CloudWorkspaceInvite {
   acceptedAt?: string | null;
 }
 
+export interface CloudWorkspaceAuditLog {
+  id: string;
+  actorUserId?: string | null;
+  actorEmail?: string | null;
+  action: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  metadataJson?: string;
+  createdAt: string;
+}
+
 export interface CloudWorkspaceDetails {
   workspace: CloudWorkspace;
   members: CloudWorkspaceMember[];
   invites: CloudWorkspaceInvite[];
+  usage?: WorkspaceUsage;
+  auditLogs: CloudWorkspaceAuditLog[];
 }
 
 export type CloudShareRole = 'viewer' | 'editor';
@@ -196,6 +218,12 @@ export const cloudService = {
   },
   async workspaceDetails(id: string): Promise<CloudWorkspaceDetails> {
     return request<CloudWorkspaceDetails>(`/api/workspaces/${encodeURIComponent(id)}`);
+  },
+  async renameWorkspace(workspaceId: string, name: string): Promise<void> {
+    await request(`/api/workspaces/${encodeURIComponent(workspaceId)}/rename`, { method: 'POST', body: JSON.stringify({ name }) });
+  },
+  async transferWorkspaceOwnership(workspaceId: string, userId: string): Promise<void> {
+    await request(`/api/workspaces/${encodeURIComponent(workspaceId)}/transfer`, { method: 'POST', body: JSON.stringify({ userId }) });
   },
   async createWorkspaceInvite(workspaceId: string, email: string, role: 'editor' | 'viewer'): Promise<CloudWorkspaceInvite> {
     const result = await request<{ invite: CloudWorkspaceInvite }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, {

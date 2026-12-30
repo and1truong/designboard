@@ -3,7 +3,7 @@ import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } 
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
-import { cloudService, type CloudWorkspaceDetails } from '../editor/services/CloudService';
+import { cloudService, type CloudWorkspaceDetails, type CloudWorkspaceMember } from '../editor/services/CloudService';
 import { useEditorStore } from '../stores/editorStore';
 
 function NumberField({ label, value, onCommit, step = 1, min }: { label: string; value: number; onCommit: (value: number) => void; step?: number; min?: number }) {
@@ -381,6 +381,45 @@ function BulkSection() {
   );
 }
 
+function WorkspaceRenameControl({ workspaceId, name, onDone }: { workspaceId: string; name: string; onDone: () => void }) {
+  const renameWorkspace = useEditorStore((state) => state.renameWorkspace);
+  const [draft, setDraft] = useState(name);
+  const clean = draft.trim();
+  return (
+    <div className="workspace-operation-row">
+      <input aria-label="Workspace name" value={draft} onChange={(event) => setDraft(event.target.value)} />
+      <button className="mini-button" disabled={clean.length < 2 || clean === name} onClick={() => {
+        void renameWorkspace(workspaceId, clean).then((ok) => { if (ok) onDone(); });
+      }}>Rename</button>
+    </div>
+  );
+}
+
+function WorkspaceTransferControl({ workspaceId, members, onDone }: { workspaceId: string; members: CloudWorkspaceMember[]; onDone: () => void }) {
+  const transferWorkspaceOwnership = useEditorStore((state) => state.transferWorkspaceOwnership);
+  const [targetUserId, setTargetUserId] = useState('');
+  const candidates = members.filter((member) => member.role !== 'owner');
+  if (!candidates.length) return null;
+  return (
+    <div className="workspace-operation-row">
+      <select aria-label="Transfer ownership to" value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)}>
+        <option value="">Transfer ownership…</option>
+        {candidates.map((member) => <option key={member.id} value={member.id}>{member.name} · {member.role}</option>)}
+      </select>
+      <button className="mini-button danger" disabled={!targetUserId} onClick={() => {
+        const target = candidates.find((member) => member.id === targetUserId);
+        if (!target || !window.confirm(`Transfer workspace ownership to ${target.email}? You will become an editor.`)) return;
+        void transferWorkspaceOwnership(workspaceId, targetUserId).then((ok) => {
+          if (ok) {
+            setTargetUserId('');
+            onDone();
+          }
+        });
+      }}>Transfer</button>
+    </div>
+  );
+}
+
 function CloudSection() {
   const user = useEditorStore((state) => state.cloudUser);
   const designs = useEditorStore((state) => state.cloudDesigns);
@@ -413,6 +452,8 @@ function CloudSection() {
   const [inviteLink, setInviteLink] = useState('');
   const [workspaceDetailsState, setWorkspaceDetailsState] = useState<{ workspaceId: string; details: CloudWorkspaceDetails } | undefined>();
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
+  const ownedWorkspaceCount = workspaces.filter((workspace) => workspace.role === 'owner').length;
+  const ownedWorkspaceLimit = billing?.plan === 'pro' ? 10 : 1;
   const currentCloudDesign = designs.find((design) => design.id === documentId);
   const effectiveCloudRole = currentCloudDesign?.workspaceRole ?? selectedWorkspace?.role ?? 'owner';
 
@@ -496,7 +537,7 @@ function CloudSection() {
       <div className="workspace-panel">
         <div className="workspace-heading">
           <strong>Workspaces</strong>
-          <small>{workspaces.length ? `${workspaces.length} workspace${workspaces.length === 1 ? '' : 's'}` : 'Personal only'}</small>
+          <small>{ownedWorkspaceCount}/{ownedWorkspaceLimit} owned · {workspaces.length ? `${workspaces.length} workspace${workspaces.length === 1 ? '' : 's'}` : 'personal only'}</small>
         </div>
         <label className="field compact">
           <span>Scope for new saves</span>
@@ -515,7 +556,30 @@ function CloudSection() {
         </div>
         {selectedWorkspace && workspaceDetails && (
           <div className="workspace-details">
-            <strong>Members</strong>
+            <div className="workspace-heading">
+              <strong>Members</strong>
+              {workspaceDetails.usage && <small>{workspaceDetails.usage.seats}/{workspaceDetails.usage.limits.seatsPerWorkspace} seats</small>}
+            </div>
+            {selectedWorkspace.role === 'owner' && (
+              <div className="workspace-owner-tools">
+                <WorkspaceRenameControl
+                  key={`rename-${selectedWorkspace.id}`}
+                  workspaceId={selectedWorkspace.id}
+                  name={selectedWorkspace.name}
+                  onDone={() => {
+                    void cloudService.workspaceDetails(selectedWorkspace.id).then((details) => setWorkspaceDetails(details)).catch(() => undefined);
+                  }}
+                />
+                <WorkspaceTransferControl
+                  key={`transfer-${selectedWorkspace.id}`}
+                  workspaceId={selectedWorkspace.id}
+                  members={workspaceDetails.members}
+                  onDone={() => {
+                    void cloudService.workspaceDetails(selectedWorkspace.id).then((details) => setWorkspaceDetails(details)).catch(() => undefined);
+                  }}
+                />
+              </div>
+            )}
             {workspaceDetails.members.map((member) => (
               <div className="workspace-member-row" key={member.id}>
                 <div>
@@ -554,6 +618,17 @@ function CloudSection() {
               <div className="workspace-invite-link">
                 <input readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} />
                 <button className="mini-button" onClick={() => void navigator.clipboard?.writeText(inviteLink)}>Copy</button>
+              </div>
+            )}
+            {selectedWorkspace.role === 'owner' && workspaceDetails.auditLogs.length > 0 && (
+              <div className="workspace-audit-list">
+                <strong>Activity</strong>
+                {workspaceDetails.auditLogs.slice(0, 10).map((entry) => (
+                  <div className="workspace-audit-row" key={entry.id}>
+                    <span>{entry.action.replaceAll('.', ' ')}</span>
+                    <small>{entry.actorEmail ?? 'system'} · {new Date(entry.createdAt).toLocaleString()}</small>
+                  </div>
+                ))}
               </div>
             )}
           </div>

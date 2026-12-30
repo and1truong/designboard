@@ -95,6 +95,8 @@ interface EditorState {
   refreshWorkspaces: () => Promise<void>;
   selectCloudWorkspace: (workspaceId: string | null) => void;
   createWorkspace: (name: string) => Promise<boolean>;
+  renameWorkspace: (workspaceId: string, name: string) => Promise<boolean>;
+  transferWorkspaceOwnership: (workspaceId: string, userId: string) => Promise<boolean>;
   createWorkspaceInvite: (workspaceId: string, email: string, role: 'editor' | 'viewer') => Promise<string | undefined>;
   acceptWorkspaceInvite: (token: string) => Promise<boolean>;
   openBillingCheckout: () => Promise<boolean>;
@@ -812,6 +814,28 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const workspace = await cloudService.createWorkspace(name);
       await get().refreshWorkspaces();
       set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  renameWorkspace: async (workspaceId, name) => {
+    try {
+      await cloudService.renameWorkspace(workspaceId, name);
+      await get().refreshWorkspaces();
+      set({ cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  transferWorkspaceOwnership: async (workspaceId, userId) => {
+    try {
+      await cloudService.transferWorkspaceOwnership(workspaceId, userId);
+      await get().refreshWorkspaces();
+      set({ cloudError: undefined });
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
