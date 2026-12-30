@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4184`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4185`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -144,7 +144,7 @@ Giới hạn MVP: chưa gọi external LLM vì chưa có provider API key; heuri
 
 Giới hạn v0.5 hiện tại: generation provider là deterministic/local heuristic, chưa phải external generative LLM vì chưa có provider API key; chưa generate ảnh bitmap, brand kit, iterative chat refinement hay layout critique nâng cao. Text Properties textarea commit khi blur/Tab, không live-update từng keystroke.
 
-## v0.6 — đang làm
+## v0.6 — đã hoàn thành
 
 Mục tiêu theo roadmap: bulk generation, data binding. Scope MVP chọn cho đợt này:
 
@@ -156,3 +156,12 @@ Mục tiêu theo roadmap: bulk generation, data binding. Scope MVP chọn cho đ
 6. Unit/e2e coverage rồi deploy production.
 
 Giới hạn MVP: chưa connect Google Sheets/database/API data source; chưa batch export zip trong browser; chưa conditional logic/layout adaptation theo độ dài field ngoài validation hiện có; pages vẫn dùng chung width/height/background.
+
+## Log v0.6
+
+- 2026-12-30: implement data-binding core: CSV parser hỗ trợ quote/comma/multiline, JSON array rows, sanitize keys, token substitution `{{field}}`, `data.apply` active page, `bulk.generate` clone active page thành một page/row với element/group/page ids remap và cap 200 rows.
+- 2026-12-30: expose v0.6 qua UI Bulk generation panel, SDK `dataApply`/`bulkGenerate`, CLI `bulk`/`bind`, CLI `render --all-pages`, MCP `bulk_generate`; package/SDK/MCP version `0.6.0`; thêm `examples/data/promo-rows.csv`.
+- 2026-12-30: validation trước deploy: lint/build pass, **35/35 tests pass** gồm CSV parser, data.apply/bulk.generate atomic undo, MCP bulk, GUI bulk pages. CLI smoke bulk + render all pages pass, xuất 2 PNG 800×600 đúng nội dung First/Second.
+- 2026-12-30: deploy production v0.6 App version 12, port `4185`, commit `8014edd`. Production UI recording pass: tạo token template qua GUI, Preview first row thay `{{headline}}`/`{{cta}}`, undo về tokens, Generate pages tạo 3 pages đúng tên/nội dung/layer isolation, SDK bulkGenerate đúng 3 pages, reload persist multipage document; console sạch. Repo đã push lên `https://github.com/and1truong/designboard`.
+
+Ghi chú UX v0.6: `page.select` hiện vẫn nằm trong undo history, nên sau khi chuyển page cần undo các bước select trước khi undo bulk generation; textarea Bulk panel là component-local nên reload không giữ nội dung paste, nhưng document đã generate vẫn persist.
