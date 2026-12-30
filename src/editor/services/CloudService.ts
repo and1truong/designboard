@@ -114,9 +114,9 @@ export const cloudService = {
   async logout(): Promise<void> {
     await request('/api/auth/logout', { method: 'POST' });
   },
-  async me(): Promise<CloudUser> {
-    const result = await request<{ user: CloudUser }>('/api/auth/me');
-    return result.user;
+  async me(): Promise<CloudUser | undefined> {
+    const result = await request<{ user: CloudUser | null }>('/api/auth/me');
+    return result.user ?? undefined;
   },
   async listDesigns(): Promise<CloudDesignSummary[]> {
     const result = await request<{ designs: CloudDesignSummary[] }>('/api/designs');

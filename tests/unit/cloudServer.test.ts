@@ -107,7 +107,9 @@ describe('cloud server', () => {
 
     const logout = await api('/api/auth/logout', { method: 'POST' }, cookie);
     expect(logout.status).toBe(200);
-    expect((await api('/api/auth/me', {}, cookie)).status).toBe(401);
+    const signedOut = await api('/api/auth/me', {}, cookie);
+    expect(signedOut.status).toBe(200);
+    expect(signedOut.body.user).toBeNull();
   });
 
   it('shares documents with viewer/editor links, comments, presence, and revision conflicts', async () => {

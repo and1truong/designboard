@@ -350,7 +350,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
 
     if (pathname === '/api/auth/me' && method === 'GET') {
       const user = userForRequest(request);
-      return sendJson(response, user ? 200 : 401, user ? { ok: true, user } : { ok: false, error: 'Not signed in' });
+      return sendJson(response, 200, { ok: true, user: user ?? null });
     }
 
     const sharedBaseMatch = pathname.match(/^\/api\/shared\/([^/]+)$/);
