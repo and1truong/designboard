@@ -274,3 +274,6 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 ## Log v1.0 phase 2
 
 - 2026-12-30: chốt scope team/workspace permissions sau khi chú chọn bỏ qua Stripe thật.
+- 2026-12-30: implement backend workspace permissions: tables `workspaces`/`workspace_members`/`workspace_invites`, migration nullable `designs.workspace_id`, workspace create/list/details/invite/accept/remove APIs, invite expiry 7 ngày + email match + single-use, không downgrade role cao hiện có, cloud design list/load/save/delete/share/comment access theo owner/editor/viewer, editor update đúng row gốc bằng `rowid` thay vì tạo duplicate. Unit regression permission matrix/invite/isolation pass. Commit `b1660ee`.
+- 2026-12-30: implement client workspace UI: CloudService workspace APIs, workspace selector/create/member list/remove/invite/copy link, auto accept `?invite=` sau signup/login/bootstrap, badge workspace/role trong cloud design list, Save disabled cho viewer scope, editor save workspace document giữ đúng `workspaceId`. E2E workspace owner/editor/viewer pass. Commit `4e8ae9f`.
+- 2026-12-30: full validation trước deploy: lint/build pass, **51/51 tests pass** gồm backend workspace matrix và GUI invite acceptance/editor save/viewer read-only. Version bump `1.0.0-alpha.2`; production deploy/recording đang làm.

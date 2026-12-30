@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.1.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.2.
 
 The product is built around a shared editor engine for two clients:
 
@@ -137,6 +137,11 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/billing/checkout`
 - `POST /api/billing/portal`
 - `POST /api/billing/webhook`
+- `GET|POST /api/workspaces`
+- `GET /api/workspaces/:id`
+- `POST /api/workspaces/accept-invite`
+- `POST /api/workspaces/:id/invites`
+- `DELETE /api/workspaces/:id/members/:userId`
 - `GET|POST /api/designs`
 - `GET|DELETE /api/designs/:id`
 - `GET|POST /api/designs/:id/shares`
@@ -147,6 +152,14 @@ The integrated backend stores users, sessions and documents in `node:sqlite` und
 - `POST /api/shared/:token/comments`
 - `POST /api/shared/:token/comments/:commentId/resolve`
 - `POST /api/shared/:token/presence`
+
+### Team workspaces
+
+v1.0 phase 2 adds personal-by-default cloud scoping plus team workspaces. Workspace owners can create workspaces, invite members by email-generated invite links, and remove non-owner members. Invite links expire after 7 days, are single-use, and can only be accepted by a signed-in account whose email matches the invite; accepting a lower-role invite never downgrades an existing higher role.
+
+Roles are enforced server-side for cloud designs: owners can manage/delete/share workspace documents, editors can load and save document content, and viewers can load but cannot save, delete, or manage share links. Existing personal cloud documents migrate with `workspace_id = NULL` and remain private to their owner. The Cloud panel includes workspace creation/selection, member roles, invite link creation/copying, automatic invite acceptance after signup/login, and workspace badges in the cloud design list.
+
+Workspace limitations: no real email delivery, workspace-level billing/seat limits, audit log, ownership transfer, granular per-document roles beyond existing share links, or CRDT realtime collaboration. Anonymous share links keep their existing viewer/editor token semantics.
 
 ### Billing plans
 
@@ -166,7 +179,7 @@ v0.9 hardening adds restrictive static security headers/CSP, origin/fetch-site r
 
 Dependency-security note: Fabric remains on 6.x because the Fabric 7.4.0 migration regressed drag precision, inline text editing, and crop rendering in browser tests; migration is tracked in [designboard#2](https://github.com/and1truong/designboard/issues/2). The current app does not use the vulnerable Fabric SVG serialization/gradient surfaces (`toSVG`, `fromSVG`, `loadSVG`, `Gradient`, `colorStops`). Optional Node-only `canvas`/`jsdom`/`tar` dependency exposure is not part of the browser runtime but remains visible to `npm audit` and should be revisited during the Fabric 7 migration.
 
-v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, team permissions, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope.
+v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope; workspace roles are now covered by the team workspace section above.
 
 v0.8 animation is finite object playback metadata, not a full timeline editor. Advanced keyframe tracks, motion paths, animated SVG/public players and MP4/GIF muxing are out of scope; PNG/JPEG exports remain static frames. WebM export depends on browser MediaRecorder/canvas capture support.
 
