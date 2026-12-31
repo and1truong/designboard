@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
-import { createEmptyDocument, parseDocument, serializeDocument } from '../../src/editor/models/document';
-import { renderDocumentToSvg } from '../../src/editor/renderer/SvgRenderer';
+import { createEmptyDocument, getPageElements, parseDocument, serializeDocument } from '../../src/editor/models/document';
 
 describe('EditorCore', () => {
   it('creates and inspects semantic elements', () => {
@@ -152,9 +151,7 @@ describe('EditorCore', () => {
     expect(core.find({ id: 'image' })[0].cropWidth).toBe(60);
 
     core.execute({ type: 'element.update', payload: { id: 'one', shadow: { color: '#000000', blur: 20, offsetX: 4, offsetY: 8 } } });
-    const svg = renderDocumentToSvg(core.getDocument());
-    expect(svg).toContain('viewBox="10 8 60 50"');
-    expect(svg).toContain('drop-shadow(4px 8px 20px #000000)');
+    expect(core.find({ id: 'one' })[0].shadow).toMatchObject({ color: '#000000', blur: 20, offsetX: 4, offsetY: 8 });
   });
 
   it('supports multi-page documents, duplication, deletion, and active-page rendering', () => {
@@ -168,9 +165,9 @@ describe('EditorCore', () => {
     expect(core.find({ pageId: 'page_2' })).toHaveLength(1);
     expect(core.inspect()).toMatchObject({ pageCount: 2, activePageId: 'page_2', elementCount: 2, activePageElementCount: 1 });
 
-    const svgPageTwo = renderDocumentToSvg(core.getDocument());
-    expect(svgPageTwo).toContain('TWO');
-    expect(svgPageTwo).not.toContain('ONE');
+    const pageTwoElements = getPageElements(core.getDocument());
+    expect(pageTwoElements.map((element) => element.type === 'text' ? element.content : element.id)).toContain('TWO');
+    expect(pageTwoElements.map((element) => element.type === 'text' ? element.content : element.id)).not.toContain('ONE');
 
     expect(core.execute({ type: 'page.rename', payload: { id: 'page_2', name: 'Renamed page' } }).ok).toBe(true);
     expect(core.getDocument().pages.find((page) => page.id === 'page_2')?.name).toBe('Renamed page');
@@ -238,9 +235,6 @@ describe('EditorCore', () => {
 
     const headline = document.elements.find((element) => element.role === 'headline');
     expect(headline && 'content' in headline ? headline.content : '').toContain('AURORA COFFEE');
-    const svg = renderDocumentToSvg(document);
-    expect(svg).toContain('AURORA COFFEE');
-
     expect(core.undo()).toBe(true);
     expect(core.getDocument().elements).toHaveLength(0);
   });

@@ -8,7 +8,7 @@
     "path": "tests/fixtures/benchmark-1080.design.json"
   },
   "environment": {
-    "sha": "9bbc2c0-dirty",
+    "sha": "5375344-dirty",
     "platform": "linux 6.8.0-1060-aws",
     "cpu": "Intel(R) Xeon(R) Processor",
     "cores": 8,
@@ -16,52 +16,51 @@
     "browserVersion": "161.0.8219.4",
     "node": "v24.22.3",
     "command": "npm run build && npx tsx scripts/auditBenchmark.ts",
-    "note": "Chromium headless trên VM; không phải laptop GPU thật. Interaction dùng 2s/lượt thay vì 10s đề xuất. Worktree đo chạy các thay đổi audit sau đó được commit nguyên vẹn trong 7d3d215.",
+    "note": "Chromium headless trên VM; không phải laptop GPU thật. Interaction dùng 2s/lượt thay vì 10s đề xuất.",
     "devicePixelRatio": 1,
     "hardwareConcurrency": 8,
-    "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
-    "committedAs": "7d3d215"
+    "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
   },
   "openEditorMs": {
-    "median": 173,
-    "min": 165,
-    "max": 195,
+    "median": 285,
+    "min": 247,
+    "max": 320,
     "runs": [
-      195,
-      178,
-      171,
-      165,
-      173
+      320,
+      247,
+      292,
+      285,
+      275
     ]
   },
   "fixtureLoadMs": {
-    "median": 146.29999999701977,
-    "min": 142.39999999850988,
-    "max": 256.8999999985099,
+    "median": 211.60000000149012,
+    "min": 156.69999999552965,
+    "max": 371.30000000447035,
     "runs": [
-      256.9,
-      142.4,
-      143,
-      146.3,
-      156
+      371.3,
+      213.5,
+      211.6,
+      205.2,
+      156.7
     ]
   },
   "rendererFixtureSyncMs": {
-    "median": 5.799999997019768,
-    "min": 4.100000001490116,
-    "max": 98.69999999552965,
+    "median": 11.299999997019768,
+    "min": 5.600000001490116,
+    "max": 119.60000000149012,
     "runs": [
-      98.7,
-      5.9,
-      5.8,
-      5.5,
-      4.1
+      119.6,
+      18.4,
+      11.3,
+      9.5,
+      5.6
     ]
   },
   "lastRendererStats": {
     "documentSyncs": 6,
     "selectionSyncs": 0,
-    "lastDocumentSyncMs": 4.100000001490116,
+    "lastDocumentSyncMs": 5.600000001490116,
     "lastSelectionSyncMs": 0,
     "lastObjectsCreated": 0,
     "lastObjectsReused": 200,
@@ -70,118 +69,118 @@
   },
   "jsHeapDeltaMb": 0,
   "exportPng1080Ms": {
-    "median": 184.19999999552965,
-    "min": 151,
-    "max": 192.5,
+    "median": 232.80000000447035,
+    "min": 188.79999999701977,
+    "max": 332.79999999701977,
     "runs": [
-      185.8,
-      177.6,
-      151,
-      192.5,
-      184.2
+      332.8,
+      279,
+      188.8,
+      232.8,
+      231
     ]
   },
-  "exportPng2160Ms": 296.1,
+  "exportPng2160Ms": 360.2,
   "browserVsHeadless": {
     "sameSize": true,
     "width": 1080,
     "height": 1080,
-    "changedPixels": 165408,
+    "changedPixels": 0,
     "totalPixels": 1166400,
-    "changedRatio": 0.14181069958847736,
-    "meanDelta": 15.318818587105625,
-    "maxDelta": 239
+    "changedRatio": 0,
+    "meanDelta": 0,
+    "maxDelta": 0
   },
   "undo50": {
-    "createMs": 144.6,
-    "frameAwareUndoMs": 2823.6,
-    "averageUndoFrameMs": 56.5
+    "createMs": 223.7,
+    "frameAwareUndoMs": 3855.8,
+    "averageUndoFrameMs": 77.1
   },
   "autosaveMs": {
-    "median": 1017,
-    "min": 1016,
-    "max": 1028,
+    "median": 1016,
+    "min": 1014,
+    "max": 1033,
     "runs": [
-      1028,
-      1016,
-      1017
+      1033,
+      1014,
+      1016
     ]
   },
   "dragBenchmark": {
     "fps": {
-      "median": 29.893168675901464,
-      "min": 29.68239833785132,
-      "max": 59.148068989643804,
+      "median": 27.59164367363029,
+      "min": 23.755272216027528,
+      "max": 56.86920083819921,
       "runs": [
-        29.8,
-        29.9,
-        29.7,
-        58.4,
-        59.1
+        29.1,
+        23.8,
+        27.6,
+        56.9,
+        27.2
       ]
     },
     "p95FrameMs": {
-      "median": 50.100000000000364,
-      "min": 16.700000000000728,
-      "max": 50.100000000000364,
+      "median": 83.29999999999927,
+      "min": 16.799999999999272,
+      "max": 100,
       "runs": [
-        50.1,
-        50.1,
-        50.1,
+        66.7,
+        100,
+        83.3,
         16.8,
-        16.7
+        83.3
       ]
     }
   },
   "zoomBenchmark": {
     "fps": {
-      "median": 31.78794992177588,
-      "min": 29.034599564543825,
-      "max": 35.73200992558476,
+      "median": 25.761920964352107,
+      "min": 23.418036870969072,
+      "max": 27.92885491692797,
       "runs": [
-        31.8,
-        30.9,
-        35.7,
-        35,
-        29
+        25.8,
+        23.4,
+        27.5,
+        25.5,
+        27.9
       ]
     },
     "p95FrameMs": {
-      "median": 66.70000000000073,
-      "min": 50.099999999998545,
-      "max": 83.39999999999782,
+      "median": 116.59999999999854,
+      "min": 100,
+      "max": 116.70000000000073,
       "runs": [
-        66.7,
-        66.7,
-        50.1,
-        66.6,
-        83.4
+        116.6,
+        116.7,
+        100,
+        116.7,
+        100
       ]
     }
   },
   "panBenchmark": {
     "fps": {
-      "median": 32.28851025781136,
-      "min": 31.040599132856894,
-      "max": 41.91528181869174,
+      "median": 27.69946084977993,
+      "min": 26.19094682741697,
+      "max": 29.97751686239792,
       "runs": [
-        31.8,
-        31,
-        32.3,
-        37,
-        41.9
+        28.5,
+        27.1,
+        26.2,
+        27.7,
+        30
       ]
     },
     "p95FrameMs": {
-      "median": 50,
-      "min": 33.400000000001455,
-      "max": 50.099999999998545,
+      "median": 66.70000000000437,
+      "min": 66.70000000000437,
+      "max": 83.40000000000146,
       "runs": [
-        50.1,
-        50.1,
-        50,
-        50,
-        33.4
+        66.7,
+        83.3,
+        83.4,
+        66.7,
+        66.7
       ]
     }
   }

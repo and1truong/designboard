@@ -7,6 +7,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, serializeDocument } from '../../src/editor/models/document';
 import { startCloudServer, type CloudServerHandle } from '../../src/server/cloudServer';
+import { renderDocumentImage } from '../../src/editor/services/HeadlessDesignService';
 
 const PORT = 5199;
 const URL = `http://127.0.0.1:${PORT}`;
@@ -92,6 +93,85 @@ afterAll(async () => {
 });
 
 describe('Wriven Studio browser regression', () => {
+
+  it('matches browser and headless rendering for Vietnamese overflow text', async () => {
+    const core = new EditorCore(createEmptyDocument(220, 120, 'Render parity regression'));
+    const created = core.execute({
+      type: 'element.create',
+      payload: {
+        id: 'vietnamese_overflow',
+        type: 'text',
+        content: 'Thiết kế tiếng Việt với dòng chữ dài để kiểm tra tràn chiều cao',
+        x: 10,
+        y: 10,
+        width: 100,
+        height: 32,
+        fontSize: 16,
+        fontWeight: 600,
+        lineHeight: 1.15,
+        color: '#111827',
+      },
+    });
+    expect(created.ok).toBe(true);
+    const document = core.getDocument();
+    const page = await createEditorPage();
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, document);
+    await page.waitForTimeout(300);
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(document, 'png', 1);
+    await page.evaluate(({ browserDataUrl, headlessBase64 }) => {
+      (window as any).__parityBrowserDataUrl = browserDataUrl;
+      (window as any).__parityHeadlessDataUrl = `data:image/png;base64,${headlessBase64}`;
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    const comparison = await page.evaluate(`(async () => {
+      const decode = async (dataUrl) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(window.__parityBrowserDataUrl),
+        decode(window.__parityHeadlessDataUrl),
+      ]);
+      let changed = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+      }
+      let overflowInkPixels = 0;
+      for (let y = 43; y < 100; y += 1) {
+        for (let x = 10; x < 110; x += 1) {
+          const index = (y * browserImage.width + x) * 4;
+          if (browserImage.data[index] < 150 && browserImage.data[index + 1] < 150 && browserImage.data[index + 2] < 170) overflowInkPixels += 1;
+        }
+      }
+      return {
+        width: browserImage.width,
+        height: browserImage.height,
+        changed,
+        changedRatio: changed / (browserImage.width * browserImage.height),
+        overflowInkPixels,
+      };
+    })()`);
+    expect(comparison).toMatchObject({ width: 220, height: 120 });
+    expect(comparison.changedRatio).toBeLessThanOrEqual(0.005);
+    expect(comparison.overflowInkPixels).toBeGreaterThan(10);
+    await page.context().close();
+  }, 30000);
+
 
   it('avoids unauthorized cloud requests during anonymous bootstrap', async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

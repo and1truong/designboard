@@ -1,10 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import type { EditorCommand } from '../core/EditorCore';
 import { parseDocument, serializeDocument, validateDocument, type DesignDocument } from '../models/document';
 import type { EditorCore } from '../core/EditorCore';
-import { renderDocumentToHtml } from '../renderer/SvgRenderer';
 
 export type HeadlessImageFormat = 'png' | 'jpeg';
 
@@ -45,6 +46,61 @@ export async function saveDocument(path: string, core: EditorCore): Promise<void
   await writeFile(path, serializeDocument(validateDocument(core.getDocument())), 'utf8');
 }
 
+
+const INTER_FONT_SUBSETS = [
+  {
+    name: 'vietnamese',
+    range: 'U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB',
+  },
+  {
+    name: 'latin-ext',
+    range: 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF',
+  },
+  {
+    name: 'latin',
+    range: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
+  },
+] as const;
+const INTER_FONT_WEIGHTS = [400, 500, 600, 700, 800] as const;
+let interFontCssPromise: Promise<string> | undefined;
+
+async function loadInterFontCss(): Promise<string> {
+  interFontCssPromise ??= (async () => {
+    const rules: string[] = [];
+    for (const weight of INTER_FONT_WEIGHTS) {
+      for (const subset of INTER_FONT_SUBSETS) {
+        const fontUrl = new URL(`../../../node_modules/@fontsource/inter/files/inter-${subset.name}-${weight}-normal.woff2`, import.meta.url);
+        const bytes = await readFile(fontUrl);
+        rules.push(`@font-face{font-family:'Inter';font-style:normal;font-display:swap;font-weight:${weight};src:url(data:font/woff2;base64,${bytes.toString('base64')}) format('woff2');unicode-range:${subset.range};}`);
+      }
+    }
+    return rules.join('\n');
+  })();
+  return interFontCssPromise;
+}
+
+
+
+
+let renderHarnessJsPromise: Promise<string> | undefined;
+
+async function loadRenderHarnessJs(): Promise<string> {
+  renderHarnessJsPromise ??= (async () => {
+    const result = await build({
+      entryPoints: [fileURLToPath(new URL('./headlessRenderHarness.ts', import.meta.url))],
+      bundle: true,
+      platform: 'browser',
+      format: 'iife',
+      target: 'chrome120',
+      minify: true,
+      write: false,
+      logLevel: 'silent',
+    });
+    return result.outputFiles[0].text;
+  })();
+  return renderHarnessJsPromise;
+}
+
 export async function renderDocumentImage(
   document: DesignDocument,
   format: HeadlessImageFormat,
@@ -57,13 +113,24 @@ export async function renderDocumentImage(
       viewport: { width: document.width, height: document.height },
       deviceScaleFactor: scale,
     });
-    await page.setContent(renderDocumentToHtml(document), { waitUntil: 'load' });
-    return await page.screenshot({
-      path: outputPath,
-      type: format,
-      quality: format === 'jpeg' ? 92 : undefined,
-      clip: { x: 0, y: 0, width: document.width, height: document.height },
-    });
+    const [fontCss, harnessJs] = await Promise.all([loadInterFontCss(), loadRenderHarnessJs()]);
+    await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${fontCss}</style></head><body></body></html>`, { waitUntil: 'load' });
+    await page.addScriptTag({ content: harnessJs });
+    await page.evaluate(`(async () => {
+      const sample = 'Thiết kế tiếng Việt: nhanh, rõ, ấm áp';
+      await Promise.all([400, 500, 600, 700, 800].map((weight) => document.fonts.load('normal ' + weight + ' 400px "Inter"', sample)));
+      await document.fonts.ready;
+    })()`);
+    const dataUrl = await page.evaluate(async ({ document: designDocument, format: imageFormat, scale: multiplier }) => {
+      const render = (window as unknown as {
+        __wrivenRenderDocument?: (document: DesignDocument, format: 'png' | 'jpeg', multiplier: number) => Promise<string>;
+      }).__wrivenRenderDocument;
+      if (!render) throw new Error('Headless Fabric render harness did not initialize');
+      return await render(designDocument, imageFormat, multiplier);
+    }, { document, format, scale });
+    const buffer = Buffer.from(dataUrl.split(',')[1], 'base64');
+    if (outputPath) await writeFile(outputPath, buffer);
+    return buffer;
   } finally {
     await browser.close();
   }

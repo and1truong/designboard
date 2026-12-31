@@ -12,6 +12,7 @@ const OUT_DIR = resolve('audit/a3');
 const FIXTURE_PATH = resolve('tests/fixtures/benchmark-1080.design.json');
 const RUNS = 5;
 const INTERACTION_MS = 2000;
+const PARITY_CHANGED_RATIO_THRESHOLD = 0.005;
 
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -126,6 +127,7 @@ export function createBenchmarkDocument(): DesignDocument {
   const result = core.transaction('Create A3 benchmark fixture', commands);
   if (!result.ok) throw new Error(`Unable to create fixture: ${result.error}`);
   const document = core.getDocument();
+  document.id = 'benchmark_1080';
   document.createdAt = '2026-01-01T00:00:00.000Z';
   document.updatedAt = '2026-01-01T00:00:00.000Z';
   return document;
@@ -347,9 +349,15 @@ async function main() {
     results.exportPng2160Ms = Number(export2x.toFixed(1));
     await writeFile(join(OUT_DIR, 'browser-fabric.png'), Buffer.from(browserPng.split(',')[1], 'base64'));
 
-    const headlessPng = await renderDocumentImage(fixture, 'png', 1, join(OUT_DIR, 'headless-svg.png'));
+    const headlessPng = await renderDocumentImage(fixture, 'png', 1, join(OUT_DIR, 'headless-fabric.png'));
     const comparison = await comparePngsInBrowser(page, browserPng, headlessPng);
-    results.browserVsHeadless = { ...comparison, diffDataUrl: undefined };
+    results.browserVsHeadless = {
+      ...comparison,
+      diffDataUrl: undefined,
+      threshold: 'changed pixels with max RGB delta > 8 must be <= 0.5%',
+      thresholdChangedRatio: PARITY_CHANGED_RATIO_THRESHOLD,
+      withinThreshold: comparison.sameSize && comparison.changedRatio <= PARITY_CHANGED_RATIO_THRESHOLD,
+    };
     if ('diffDataUrl' in comparison && typeof comparison.diffDataUrl === 'string') {
       await writeFile(join(OUT_DIR, 'browser-vs-headless-diff.png'), Buffer.from(comparison.diffDataUrl.split(',')[1], 'base64'));
     }
@@ -442,6 +450,9 @@ async function main() {
     results.panBenchmark = await measureInteraction('pan');
 
     await writeFile(join(OUT_DIR, 'benchmark-results.json'), JSON.stringify(results, null, 2), 'utf8');
+    if ((results.browserVsHeadless as { withinThreshold?: boolean }).withinThreshold === false) {
+      process.exitCode = 1;
+    }
     console.log(JSON.stringify(results, null, 2));
     await context.close();
   } finally {
