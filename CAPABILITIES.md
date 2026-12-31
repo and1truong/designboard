@@ -105,11 +105,11 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Thêm text/shape/image | `element.create`, `asset.import` | insert/upload/reinsert E2E | V |
 | Move/resize/rotate/nudge | `element.update` / transform aliases | drag/snap/resize/text E2E | V |
 | Typography và nội dung tiếng Việt | `element.update` | inline text E2E + roundtrip Vietnamese | V |
-| Fill/stroke/radius/opacity | `element.update` | crop/shadow E2E có liên quan; chưa đủ từng field | Structural parity, test gap |
+| Fill/stroke/radius/opacity | `element.update` | browser regression cho fill/stroke color, stroke width, radius và opacity range | V |
 | Crop image | `element.update(crop*)` | crop panel E2E | V |
 | Shadow | `element.update(shadow)` | shadow panel E2E | V |
 | Visibility/lock | `element.update` | Hide/Show và Lock/Unlock layer buttons có browser click regression B5 | V |
-| Semantic metadata | `element.update(name/role/tags/description)` | panel tồn tại, thiếu regression | Structural parity, test gap |
+| Semantic metadata | `element.update(name/role/tags/description)` | browser regression cho Name/Role/Description/Tags và panel vẫn mở khi edit | V |
 | Animation | `element.update(animation)` hoặc `animation.set/clear` | panel/export/preview E2E + Enable animation set/clear click regression B5 | V |
 | Copy/paste/duplicate/delete | transaction `element.create/delete` | keyboard workflow E2E | V |
 | Group/ungroup | `element.group/ungroup` | GUI E2E | V |
@@ -122,7 +122,7 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Export animation WebM | SDK `exportAnimationWebm` / animation export adapter | GUI/WebM export E2E | V |
 | Inspect/validate | `document.inspect/validate.*` | SDK/MCP tests + GUI Inspect/Validate click regression B5 | V |
 
-Ước tính audit sau B5: **24/24 nhóm outcome GUI có mapping API structural**. Trong đó **22/24** có browser/API regression khá trực tiếp; chỉ còn **2/24** structural parity/test gap là fill/stroke/radius/opacity từng field và semantic metadata. Đây là test/mapping-evidence gap, không phải bằng chứng thiếu tính năng.
+Ước tính audit sau B5/issue #16: **24/24 nhóm outcome GUI có mapping API structural và browser/API regression khá trực tiếp**. Không còn nhóm structural parity/test gap trong ma trận outcome; các N/A trong command matrix là alias/composition/read-model đã ghi ngoại lệ riêng.
 
 ## Phát hiện A1 cần xử lý
 

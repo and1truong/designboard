@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-- B5 GUI regression coverage DONE trong commit `a897029`: document/page/data/animation/layer/layout/inspect/validate controls đã có browser click regression; full suite 78/78 pass. Không deploy vì đây là test/docs hardening, không thay đổi user-visible behavior. Evidence gap còn lại là style fields/semantic metadata ở issue #16.
+- B5 GUI regression coverage DONE trong commit `a897029`; follow-up issue #16 DONE trong commit `2586757`. CAPABILITIES hiện 24/24 GUI outcome groups có direct browser/API regression, full suite 79/79 pass. Commit `2586757` cũng fix bug thật Semantic metadata panel collapse khi edit Name và thêm accessible label cho Role select.
 - B2 interaction/undo #15 DONE: code/test commit `36aa6b9`, docs/benchmark commit `50af1ec`, production App v32 port `4205` deployed. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
@@ -28,15 +28,15 @@ Phạm vi đợt này: bổ sung browser click regression cho các GUI control c
 
 - Thêm e2e `covers document, page, data preview, and animation controls through the GUI`: document rename/resize/background, add/duplicate/rename/delete page, Preview first row data binding, Enable animation set/clear.
 - Thêm e2e `covers layer visibility, lock, ordering, center, inspect, and validate controls through the GUI`: hide/show, lock/unlock, layer forward/backward, center H/V, Inspect output, Validate output và statusbar validation popover.
-- `CAPABILITIES.md` cập nhật từ 14/24 direct + 3 mostly + 7 structural thành **22/24 direct browser/API regression**; chỉ còn 2 evidence gaps là fill/stroke/radius/opacity từng field và semantic metadata, ticket [issue #16](https://github.com/and1truong/designboard/issues/16).
+- `CAPABILITIES.md` cập nhật từ 14/24 direct + 3 mostly + 7 structural thành **24/24 direct browser/API regression** sau follow-up [issue #16](https://github.com/and1truong/designboard/issues/16). Regression mới cover fill/stroke color, stroke width, radius, opacity range, Name/Role/Description/Tags; nó cũng phát hiện bug panel metadata collapse khi edit Name.
 
 ### Validation
 
 - Targeted Vitest cho hai regression mới PASS.
 - `npm run lint` PASS.
 - `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
-- `npm test` PASS **78/78** trên 9 files.
-- Không deploy production vì không có user-visible behavior change; App v32 vẫn là production snapshot hiện tại.
+- `npm test` PASS **79/79** trên 9 files sau follow-up issue #16.
+- Commit `2586757` bump SDK/MCP/package version `1.0.0-alpha.9` vì có user-visible bug fix nhỏ trong Semantic metadata panel. Production redeploy đang được chuẩn bị; App v32 vẫn là snapshot trước deploy này.
 
 ## B2 performance — interaction/undo/benchmark hardening
 
