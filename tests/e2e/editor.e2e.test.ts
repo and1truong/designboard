@@ -1368,6 +1368,89 @@ describe('Wriven Studio browser regression', () => {
 
 
 
+
+  it('covers typography controls through the GUI and export rendering', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(600, 300, 'Typography regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'typography_text', type: 'text', name: 'Typography regression text', content: 'Typography', x: 50, y: 70, width: 500, height: 110, fontSize: 42, fontWeight: 700, color: '#111827', lineHeight: 1.2 },
+      });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.locator('.layer-row').filter({ hasText: 'Typography regression text' }).first().locator('.layer-label').click();
+
+    const exportMetrics = async () => {
+      const dataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+      const metrics = await page.evaluate(`(async (source) => {
+        const image = new Image();
+        image.src = source;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let minX = canvas.width;
+        let minY = canvas.height;
+        let maxX = -1;
+        let maxY = -1;
+        let inkPixels = 0;
+        for (let y = 0; y < canvas.height; y += 1) {
+          for (let x = 0; x < canvas.width; x += 1) {
+            const offset = (y * canvas.width + x) * 4;
+            const dark = pixels[offset] + pixels[offset + 1] + pixels[offset + 2] < 240;
+            if (!dark) continue;
+            inkPixels += 1;
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+        }
+        return { width: maxX - minX + 1, height: maxY - minY + 1, inkPixels, canvasWidth: canvas.width, canvasHeight: canvas.height };
+      })(${JSON.stringify(dataUrl)})`);
+      return { dataUrl, metrics };
+    };
+
+    const baseline = await exportMetrics();
+    expect(baseline.metrics.canvasWidth).toBe(600);
+    expect(baseline.metrics.canvasHeight).toBe(300);
+    expect(baseline.metrics.inkPixels).toBeGreaterThan(1000);
+
+    await page.locator('.properties-content label:has-text("Style") select').first().selectOption('italic');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.fontStyle === 'italic');
+    const italic = await exportMetrics();
+    expect(italic.dataUrl).not.toBe(baseline.dataUrl);
+
+    await page.getByLabel('Underline', { exact: true }).check();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.underline === true);
+    const underlined = await exportMetrics();
+    expect(underlined.metrics.inkPixels).toBeGreaterThan(italic.metrics.inkPixels);
+
+    const spacing = page.locator('.properties-content label:has-text("Spacing") input[type="number"]').first();
+    await spacing.fill('4');
+    await spacing.press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.letterSpacing === 4);
+    const spaced = await exportMetrics();
+    expect(spaced.metrics.width).toBeGreaterThan(underlined.metrics.width + 20);
+
+    const lineHeight = page.locator('.properties-content label:has-text("Line") input[type="number"]').first();
+    await lineHeight.fill('1.5');
+    await lineHeight.press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.lineHeight === 1.5);
+
+    const finalElement = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text'));
+    expect(finalElement).toMatchObject({ fontStyle: 'italic', underline: true, letterSpacing: 4, lineHeight: 1.5 });
+    await page.close();
+  }, 30000);
+
   it('covers style fields and semantic metadata through the GUI', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {
