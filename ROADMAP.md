@@ -25,6 +25,6 @@ Chỉ xét mở lại commercial phase 6 sau khi B1/B2 có kết quả, mức đ
 
 - v0.1–0.3 đã ghi nhận editor, SDK/CLI/MCP, group, crop, shadow, nhiều trang, biến mẫu và dùng lại asset. Kiểm chứng độ phủ qua A1–A3.
 - v0.4 và v0.6 đã ghi nhận auth/cloud và tạo hàng loạt từ CSV/JSON. Giữ test hồi quy.
-- v0.5/B3+B6 DONE cho phạm vi offline: provider interface, mock offline tests, structural quality loop và raster visual evaluation CLI/CI đã có. Phần sinh bằng external model vẫn mở cho tới khi có quyết định và credentials; visual geometry/contrast nâng cao ở issue #18.
+- v0.5/B3+B6 DONE cho phạm vi offline: provider interface, mock offline tests, structural quality loop và raster visual evaluation CLI/CI đã có. Phần sinh bằng external model vẫn mở cho tới khi có quyết định và credentials; raster geometry/contrast nâng cao đang được hoàn thiện ở issue #18.
 - v0.7 có polling, chia sẻ và bình luận. v0.8 có preset, playback và WebM. CRDT và timeline nâng cao là hướng mở rộng.
 - v0.9 đã có bảo vệ server. Chỉ tiêu editor còn cần đo. v1.0 có nền tảng billing và workspace. Xem [nhật ký](PROGRESS.md) cho từng phase.

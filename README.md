@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.11.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.12.
 
 The product is built around a shared editor engine for two clients:
 
@@ -111,7 +111,7 @@ For raster visual verification, the CLI exposes an external headless-Chromium or
 npm run design -- generate --visual --prompt "Create a luxury coffee poster" --output poster.design.json
 ```
 
-`--visual` first applies the fast structural evaluator, then renders each visible text layer in isolation through the same Fabric export pipeline. It measures real glyph ink bounds, catches horizontal/vertical overflow that font-size estimates miss, detects actual glyph overlap, maps findings back to element IDs, and feeds them into the same bounded revise/repair/retest loop. The visual path is intentionally CLI/CI-only for now; GUI/MCP generation keep the synchronous structural gate.
+`--visual` first applies the fast structural evaluator, then renders visible text layers in isolation through the same Fabric export pipeline. It measures real glyph ink bounds with rotation-aware geometry on an expanded analysis canvas, catches horizontal/vertical/off-artboard overflow that font-size estimates miss, detects actual glyph overlap, scores raster contrast only when the local backing is uniform enough to avoid guesses, maps findings back to element IDs, and feeds them into the same bounded revise/repair/retest loop. The visual path is intentionally CLI/CI-only for now; GUI/MCP generation keep the synchronous structural gate.
 
 ## Editor capabilities
 
@@ -125,7 +125,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
 - Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.
 - Bulk generation/data binding MVP: CSV or JSON rows bind into `{{field}}` tokens through `data.apply` and `bulk.generate`; active page acts as the template, each row becomes an editable page, the Bulk generation panel supports paste-and-generate, and CLI/MCP expose the same workflow.
-- Editable generation MVP: prompt-to-document generation through `design.generate`, `wrivenStudio.generate()`, the Generate design panel, CLI `generate`, and MCP `generate_design`. Generation uses a core-compatible `DesignGenerationProvider` interface with default deterministic `offline-rules-v1`; every candidate is quality-evaluated for editability, bounds, text overflow, contrast and text overlap, repaired up to 3 rounds, and rejected atomically if it still fails. Summaries expose provider, rounds, repair actions and attempt history. Generated objects are semantic text/shape layers humans can keep editing; real external model providers remain deferred until credentials/product decisions exist.
+- Editable generation MVP: prompt-to-document generation through `design.generate`, `wrivenStudio.generate()`, the Generate design panel, CLI `generate`, and MCP `generate_design`. Generation uses a core-compatible `DesignGenerationProvider` interface with default deterministic `offline-rules-v1`; every candidate is quality-evaluated for editability, bounds, text overflow, contrast and text overlap, repaired up to 3 rounds, and rejected atomically if it still fails. The CLI visual gate adds raster glyph overflow/overlap and uniform-backing contrast checks. Summaries expose provider, rounds, repair actions and attempt history. Generated objects are semantic text/shape layers humans can keep editing; real external model providers remain deferred until credentials/product decisions exist.
 - Cloud storage MVP: email/password signup/login with scrypt password hashes and HttpOnly session cookies, per-user cloud document list/save/load/delete, manual cloud save by default, explicit opt-in Auto-sync after local autosave while signed in, local-first offline fallback.
 - Collaboration foundation: owner-created viewer/editor share links, public shared-document loading by unguessable token, comments attached to the current page or selected element, resolve/reopen workflow, lightweight presence heartbeats, polling sync, server-revision conflict detection, explicit reload/overwrite recovery, and view-only client/server enforcement. This is not CRDT realtime co-editing yet.
 - Finite object animation metadata and preview: fade, slide, zoom and spin presets with duration/delay/easing/loop, editable through GUI or `animation.set`/`animation.clear`; page playback and Chromium WebM export through MediaRecorder.
