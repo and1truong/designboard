@@ -43,7 +43,7 @@ describe('design CLI audit surface', () => {
       commands: [
         { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'CLI rich text', x: 100, y: 20, width: 300, height: 60, fontSize: 28 } },
         { type: 'text.format', payload: { id: 'headline', start: 4, end: 8, style: { fontWeight: 700, color: '#FF00FF' } } },
-        { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111' } },
+        { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111', gradient: { type: 'linear', angle: 30, stops: [{ offset: 0, color: '#111111' }, { offset: 0.5, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#EC4899' }] }, strokeOpacity: 0.6, shadow: { color: '#000000', opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 } } },
         { type: 'element.create', payload: { id: 'b', type: 'rectangle', x: 250, y: 100, width: 100, height: 80, fill: '#222222' } },
         { type: 'element.create', payload: { id: 'c', type: 'rectangle', x: 700, y: 100, width: 100, height: 80, fill: '#333333' } },
         { type: 'style.copy', payload: { sourceId: 'a', targetId: 'b' } },
@@ -65,7 +65,10 @@ describe('design CLI audit surface', () => {
     expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     const output = JSON.parse(await readFile(input, 'utf8'));
     const b = output.elements.find((element: { id: string }) => element.id === 'b');
-    expect(b).toMatchObject({ fill: '#111111', flipX: true, flipY: true });
+    expect(b).toMatchObject({ fill: '#111111', flipX: true, flipY: true, strokeOpacity: 0.6 });
+    expect(b.gradient).toMatchObject({ type: 'linear', angle: 30 });
+    expect(b.gradient.stops).toHaveLength(3);
+    expect(b.shadow).toMatchObject({ opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 });
     const headline = output.elements.find((element: { id: string }) => element.id === 'headline');
     expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { color: '#FF00FF', fontWeight: 700 } }]);
     expect(output.revision).toBe(1);

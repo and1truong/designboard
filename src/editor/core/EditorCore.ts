@@ -15,6 +15,7 @@ import { generateEditableDesign, type DesignGenerationProvider } from '../genera
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 import { validatePayloadForCommand } from './commandRegistry';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
+import { normalizeShapeGradient } from '../models/paint';
 
 export type CommandPayload = Record<string, unknown>;
 
@@ -193,7 +194,7 @@ export class EditorCore {
     try {
       this.pushHistory(command.type, before);
       const data = this.applyCommand(command) as T;
-      validateDocument(this.document);
+      this.document = validateDocument(this.document);
       this.bumpRevision();
       this.redoStack = [];
       this.emit();
@@ -255,6 +256,7 @@ export class EditorCore {
 
     if (!failure && !validationError) {
       if (hasMutation) {
+        this.document = validateDocument(this.document);
         this.bumpRevision();
         this.redoStack = [];
         this.emit();
@@ -616,6 +618,7 @@ export class EditorCore {
             rotation: source.rotation,
             flipX: source.flipX,
             flipY: source.flipY,
+            shadow: source.shadow ? structuredClone(source.shadow) : undefined,
           };
           if (source.type === 'text' && target.type === 'text') {
             Object.assign(patch, {
@@ -636,6 +639,8 @@ export class EditorCore {
               stroke: source.stroke,
               strokeWidth: source.strokeWidth,
               radius: source.radius,
+              gradient: source.gradient ? structuredClone(source.gradient) : undefined,
+              strokeOpacity: source.strokeOpacity,
             });
           }
           return this.updateElement(id, patch);
@@ -888,6 +893,8 @@ export class EditorCore {
         stroke: String(payload.stroke ?? (type === 'line' ? '#111827' : '#4F46E5')),
         strokeWidth: Number(payload.strokeWidth ?? (type === 'line' ? 4 : 0)),
         radius: Number(payload.radius ?? 0),
+        gradient: payload.gradient === undefined ? undefined : structuredClone(payload.gradient) as Extract<DesignElement, { type: 'rectangle' }>['gradient'],
+        strokeOpacity: Number(payload.strokeOpacity ?? 1),
       };
     }
     throw new Error(`Unsupported element type: ${type}`);
@@ -904,9 +911,13 @@ export class EditorCore {
       }
       next.styleRanges = normalizeTextStyleRanges(next.content, next.styleRanges);
     }
-    validateDocument({ ...this.document, elements: this.document.elements.map((element, itemIndex) => itemIndex === index ? next : element) });
-    this.document.elements[index] = next;
-    return cloneElement(next);
+    const validated = validateDocument({ ...this.document, elements: this.document.elements.map((element, itemIndex) => itemIndex === index ? next : element) });
+    const canonicalNext = validated.elements[index];
+    if ((canonicalNext.type === 'rectangle' || canonicalNext.type === 'ellipse' || canonicalNext.type === 'line') && canonicalNext.gradient) {
+      canonicalNext.gradient = normalizeShapeGradient(canonicalNext.gradient);
+    }
+    this.document.elements[index] = canonicalNext;
+    return cloneElement(canonicalNext);
   }
 
   private requireElement(id: string): DesignElement {

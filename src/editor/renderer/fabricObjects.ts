@@ -1,13 +1,16 @@
 import {
+  Color,
   Ellipse,
   FabricImage,
   Line,
   Rect,
   Shadow,
   Textbox,
+  Gradient,
   type FabricObject,
 } from 'fabric';
-import type { DesignDocument, DesignElement } from '../models/document';
+import type { DesignDocument, DesignElement, ShapeElement } from '../models/document';
+import type { ShapeGradient } from '../models/paint';
 import { normalizeTextStyleRanges, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
 
 const fabricImageElementCache = new Map<string, Promise<HTMLImageElement>>();
@@ -30,6 +33,70 @@ function loadCachedImage(_assetId: string, dataUrl: string): Promise<HTMLImageEl
   return promise;
 }
 
+
+function colorWithOpacity(hex: string, opacity: number): string {
+  const color = new Color(hex);
+  return color.setAlpha(color.getAlpha() * opacity).toRgba();
+}
+
+function linearGradientCoords(angle: number): { x1: number; y1: number; x2: number; y2: number } {
+  const radians = (angle * Math.PI) / 180;
+  const dx = Math.cos(radians);
+  const dy = Math.sin(radians);
+  const projections = [0, dx, dy, dx + dy];
+  const centerProjection = (Math.min(...projections) + Math.max(...projections)) / 2;
+  const halfRange = (Math.max(...projections) - Math.min(...projections)) / 2;
+  const centerX = 0.5;
+  const centerY = 0.5;
+  const centerDot = centerX * dx + centerY * dy;
+  const startT = centerProjection - halfRange - centerDot;
+  const endT = centerProjection + halfRange - centerDot;
+  return {
+    x1: centerX + startT * dx,
+    y1: centerY + startT * dy,
+    x2: centerX + endT * dx,
+    y2: centerY + endT * dy,
+  };
+}
+
+function gradientColorStops(gradient: ShapeGradient): Array<{ offset: number; color: string; opacity: number }> {
+  return gradient.stops.map((stop) => {
+    const color = new Color(stop.color);
+    const alpha = color.getAlpha() * stop.opacity;
+    return { offset: stop.offset, color: color.setAlpha(1).toRgb(), opacity: alpha };
+  });
+}
+
+function fabricFillForShape(element: ShapeElement): string | Gradient<'linear', 'linear'> | Gradient<'radial', 'radial'> {
+  const gradient = element.gradient;
+  if (!gradient) return element.fill;
+  if (gradient.type === 'linear') {
+    return new Gradient({
+      type: 'linear',
+      gradientUnits: 'percentage',
+      coords: linearGradientCoords(gradient.angle),
+      colorStops: gradientColorStops(gradient),
+    });
+  }
+  return new Gradient({
+    type: 'radial',
+    gradientUnits: 'percentage',
+    coords: {
+      x1: gradient.centerX,
+      y1: gradient.centerY,
+      r1: 0,
+      x2: gradient.centerX,
+      y2: gradient.centerY,
+      r2: gradient.radius,
+    },
+    colorStops: gradientColorStops(gradient),
+  });
+}
+
+function strokePaintForShape(element: ShapeElement): string {
+  return colorWithOpacity(element.stroke, element.strokeOpacity ?? 1);
+}
+
 export type WrivenFabricObject = FabricObject & {
   data?: {
     elementId?: string;
@@ -47,7 +114,7 @@ function commonOptions(element: DesignElement) {
     flipY: element.flipY,
     opacity: element.opacity,
     shadow: element.shadow ? new Shadow({
-      color: element.shadow.color,
+      color: colorWithOpacity(element.shadow.color, element.shadow.opacity ?? 1),
       blur: element.shadow.blur,
       offsetX: element.shadow.offsetX,
       offsetY: element.shadow.offsetY,
@@ -225,8 +292,8 @@ export async function createFabricObject(element: DesignElement, document: Desig
       ...commonOptions(element),
       rx: element.width / 2,
       ry: element.height / 2,
-      fill: element.fill,
-      stroke: element.strokeWidth > 0 ? element.stroke : 'transparent',
+      fill: fabricFillForShape(element),
+      stroke: element.strokeWidth > 0 ? strokePaintForShape(element) : 'transparent',
       strokeWidth: element.strokeWidth,
     });
     return mark(object, element);
@@ -235,7 +302,7 @@ export async function createFabricObject(element: DesignElement, document: Desig
   if (element.type === 'line') {
     const object = new Line([0, 0, Math.max(1, element.width), Math.max(1, element.height)], {
       ...commonOptions(element),
-      stroke: element.stroke,
+      stroke: strokePaintForShape(element),
       strokeWidth: Math.max(1, element.strokeWidth),
       fill: 'transparent',
       strokeLineCap: 'round',
@@ -247,8 +314,8 @@ export async function createFabricObject(element: DesignElement, document: Desig
     ...commonOptions(element),
     width: element.width,
     height: element.height,
-    fill: element.fill,
-    stroke: element.strokeWidth > 0 ? element.stroke : 'transparent',
+    fill: fabricFillForShape(element),
+    stroke: element.strokeWidth > 0 ? strokePaintForShape(element) : 'transparent',
     strokeWidth: element.strokeWidth,
     rx: element.radius,
     ry: element.radius,

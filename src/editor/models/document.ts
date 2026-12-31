@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { normalizeTextStyleRanges, textStyleRangeSchema } from './textStyles';
+import { hexColorSchema, normalizeShapeGradient, shapeGradientSchema } from './paint';
 
 export const DOCUMENT_SCHEMA_VERSION = 1;
 
@@ -14,7 +15,7 @@ export type ElementRole =
   | 'decoration'
   | 'unknown';
 
-const hexColor = z.string().regex(/^#(?:[0-9a-fA-F]{3}){1,2}(?:[0-9a-fA-F]{2})?$/, 'Expected a hex color');
+const hexColor = hexColorSchema;
 
 const semanticFields = {
   name: z.string().optional(),
@@ -23,8 +24,9 @@ const semanticFields = {
   tags: z.array(z.string()).default([]),
 };
 
-const shadowSchema = z.object({
+export const shadowSchema = z.object({
   color: hexColor.default('#000000'),
+  opacity: z.number().min(0).max(1).default(1),
   blur: z.number().min(0).default(12),
   offsetX: z.number().default(0),
   offsetY: z.number().default(6),
@@ -87,8 +89,10 @@ export const imageElementSchema = baseElementSchema.extend({
 export const shapeElementSchema = baseElementSchema.extend({
   type: z.enum(['rectangle', 'ellipse', 'line']),
   fill: hexColor.default('#6366F1'),
+  gradient: shapeGradientSchema.optional(),
   stroke: hexColor.default('#111827'),
   strokeWidth: z.number().min(0).default(0),
+  strokeOpacity: z.number().min(0).max(1).default(1),
   radius: z.number().min(0).default(0),
 });
 
@@ -185,6 +189,7 @@ export function createStarterDocument(): DesignDocument {
     fill: '#F8FAFC',
     stroke: '#F8FAFC',
     strokeWidth: 0,
+    strokeOpacity: 1,
     radius: 0,
     name: 'Canvas background',
     role: 'background',
@@ -235,6 +240,7 @@ export function createStarterDocument(): DesignDocument {
     fill: '#6366F1',
     stroke: '#4F46E5',
     strokeWidth: 0,
+    strokeOpacity: 1,
     radius: 0,
     name: 'Accent circle',
     role: 'decoration',
@@ -299,6 +305,9 @@ export function validateDocument(input: unknown): DesignDocument {
   }
   for (const element of parsed.elements) {
     if (element.type === 'text') element.styleRanges = normalizeTextStyleRanges(element.content, element.styleRanges);
+    if ((element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line') && element.gradient) {
+      element.gradient = normalizeShapeGradient(element.gradient);
+    }
   }
   for (const element of parsed.elements) {
     if (element.type !== 'image') continue;

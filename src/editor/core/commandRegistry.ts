@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { assetSchema, designDocumentSchema } from '../models/document';
+import { assetSchema, designDocumentSchema, shadowSchema } from '../models/document';
+import { shapeGradientSchema } from '../models/paint';
 import { richTextStyleSchema } from '../models/textStyles';
 
 const id = z.string().min(1);
@@ -25,6 +26,13 @@ const elementPatchPayload = z.looseObject({
   opacity: numberValue.optional(),
   visible: booleanValue.optional(),
   locked: booleanValue.optional(),
+  fill: stringValue.optional(),
+  gradient: shapeGradientSchema.optional(),
+  stroke: stringValue.optional(),
+  strokeWidth: numberValue.optional(),
+  strokeOpacity: numberValue.optional(),
+  radius: numberValue.optional(),
+  shadow: shadowSchema.optional(),
 });
 const queryPayload = z.looseObject({
   id: optionalId,
@@ -177,8 +185,14 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   }),
   defineCommand({
     type: 'element.create', description: 'Create a text, image, rectangle, ellipse, or line element.',
-    payloadSchema: z.looseObject({ id: optionalId, type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(), x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(), pageId: stringValue.optional(), assetId: stringValue.optional(), content: stringValue.optional() }),
-    examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120 }, gui: directGui('src/stores/editorStore.ts'),
+    payloadSchema: z.looseObject({
+      id: optionalId,
+      type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
+      x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(),
+      pageId: stringValue.optional(), assetId: stringValue.optional(), content: stringValue.optional(),
+      fill: stringValue.optional(), gradient: shapeGradientSchema.optional(), stroke: stringValue.optional(), strokeWidth: numberValue.optional(), strokeOpacity: numberValue.optional(), radius: numberValue.optional(), shadow: shadowSchema.optional(),
+    }),
+    examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120, gradient: { type: 'linear', angle: 25, stops: [{ offset: 0, color: '#6366F1' }, { offset: 1, color: '#EC4899' }] } }, gui: directGui('src/stores/editorStore.ts'),
   }),
   defineCommand({
     type: 'element.update', description: 'Patch arbitrary semantic fields on one element.',

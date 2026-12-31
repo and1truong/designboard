@@ -84,7 +84,7 @@ describe('Wriven design MCP server', () => {
           { type: 'document.background', payload: { color: '#111827' } },
           { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
           { type: 'text.format', payload: { id: 'headline', start: 0, end: 3, style: { fontWeight: 700, fontStyle: 'italic' } } },
-          { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', role: 'cta', shadow: { color: '#000000', blur: 12, offsetX: 0, offsetY: 6 } } },
+          { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', gradient: { type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 0.4, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#312E81' }] }, strokeOpacity: 0.75, role: 'cta', shadow: { color: '#000000', opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } } },
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
         ],
       },
@@ -100,6 +100,10 @@ describe('Wriven design MCP server', () => {
     expect(persisted.elements.find((element: { id: string }) => element.id === 'headline').styleRanges).toEqual([
       { start: 0, end: 3, style: { fontStyle: 'italic', fontWeight: 700 } },
     ]);
+    const cta = persisted.elements.find((element: { id: string }) => element.id === 'cta');
+    expect(cta).toMatchObject({ strokeOpacity: 0.75, shadow: { opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } });
+    expect(cta.gradient).toMatchObject({ type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7 });
+    expect(cta.gradient.stops).toHaveLength(3);
 
     const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
     expect(found).toHaveLength(1);

@@ -32,7 +32,7 @@ describe('EditorCore command coverage audit', () => {
       { type: 'page.rename', payload: { id: 'page_1', name: 'First renamed' } },
       { type: 'asset.import', payload: { asset: { id: 'asset_coverage', name: 'pixel.png', mimeType: 'image/png', dataUrl: pixelDataUrl, width: 100, height: 80 } } },
       { type: 'element.create', payload: { id: 'headline', type: 'text', content: '{{headline}}', x: 80, y: 80, width: 500, height: 80, color: '#111827', fontSize: 42, role: 'headline' } },
-      { type: 'element.create', payload: { id: 'shape_a', type: 'rectangle', x: 80, y: 220, width: 120, height: 90, fill: '#111111', role: 'decoration' } },
+      { type: 'element.create', payload: { id: 'shape_a', type: 'rectangle', x: 80, y: 220, width: 120, height: 90, fill: '#111111', gradient: { type: 'linear', angle: 20, stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#6366F1' }] }, strokeOpacity: 0.7, role: 'decoration' } },
       { type: 'element.create', payload: { id: 'shape_b', type: 'ellipse', x: 280, y: 220, width: 120, height: 90, fill: '#222222', role: 'decoration' } },
       { type: 'element.create', payload: { id: 'shape_c', type: 'line', x: 680, y: 240, width: 140, height: 4, stroke: '#333333', strokeWidth: 4, role: 'decoration' } },
       { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset_coverage', x: 80, y: 380, width: 100, height: 80, cropX: 5, cropY: 5, cropWidth: 80, cropHeight: 60, role: 'image' } },

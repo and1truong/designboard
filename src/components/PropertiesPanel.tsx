@@ -3,6 +3,7 @@ import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, FlipHorizonta
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
+import type { ShapeGradient } from '../editor/models/paint';
 import { cloudService, type CloudWorkspaceDetails, type CloudWorkspaceMember } from '../editor/services/CloudService';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -114,15 +115,126 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
   );
 }
 
+function defaultGradient(element: ShapeElement): ShapeGradient {
+  return {
+    type: 'linear',
+    angle: 0,
+    stops: [
+      { offset: 0, color: element.fill, opacity: 1 },
+      { offset: 1, color: '#EC4899', opacity: 1 },
+    ],
+  };
+}
+
+function GradientProperties({ element, update }: { element: ShapeElement; update: (patch: Record<string, unknown>) => void }) {
+  const gradient = element.gradient;
+  const updateGradient = (next: ShapeGradient | undefined) => update({ gradient: next });
+  const patchGradient = (patch: Partial<ShapeGradient>) => {
+    if (!gradient) return;
+    updateGradient({ ...gradient, ...patch } as ShapeGradient);
+  };
+  const patchStop = (index: number, patch: Record<string, unknown>) => {
+    if (!gradient) return;
+    updateGradient({
+      ...gradient,
+      stops: gradient.stops.map((stop, stopIndex) => stopIndex === index ? { ...stop, ...patch } : stop),
+    } as ShapeGradient);
+  };
+
+  return (
+    <section className="gradient-panel">
+      <label className="check-field">
+        <input
+          type="checkbox"
+          checked={Boolean(gradient)}
+          onChange={(event) => updateGradient(event.target.checked ? (gradient ?? defaultGradient(element)) : undefined)}
+        />
+        <span>Gradient fill</span>
+      </label>
+      {gradient && (
+        <>
+          <div className="field-grid">
+            <label className="field compact">
+              <span>Gradient type</span>
+              <select
+                value={gradient.type}
+                onChange={(event) => {
+                  const type = event.target.value;
+                  if (type === gradient.type) return;
+                  updateGradient(type === 'linear'
+                    ? { type: 'linear', angle: 0, stops: gradient.stops }
+                    : { type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.5, stops: gradient.stops });
+                }}
+              >
+                <option value="linear">Linear</option>
+                <option value="radial">Radial</option>
+              </select>
+            </label>
+            {gradient.type === 'linear' && (
+              <NumberField label="Gradient angle" value={gradient.angle} step={5} onCommit={(angle) => patchGradient({ angle })} />
+            )}
+          </div>
+          {gradient.type === 'radial' && (
+            <>
+              <div className="field-grid">
+                <NumberField label="Center X" value={gradient.centerX} min={0} step={0.05} onCommit={(centerX) => patchGradient({ centerX: Math.min(1, centerX) })} />
+                <NumberField label="Center Y" value={gradient.centerY} min={0} step={0.05} onCommit={(centerY) => patchGradient({ centerY: Math.min(1, centerY) })} />
+              </div>
+              <NumberField label="Radius" value={gradient.radius} min={0.05} step={0.05} onCommit={(radius) => patchGradient({ radius: Math.min(2, radius) })} />
+            </>
+          )}
+          <div className="gradient-stops">
+            {gradient.stops.map((stop, index) => (
+              <div className="gradient-stop-row" key={`${index}-${stop.offset}-${stop.color}`}>
+                <input
+                  aria-label={`Gradient stop ${index + 1} color`}
+                  type="color"
+                  value={stop.color.slice(0, 7)}
+                  onChange={(event) => patchStop(index, { color: event.target.value.toUpperCase() })}
+                />
+                <NumberField label="Offset" value={stop.offset} min={0} step={0.05} onCommit={(offset) => patchStop(index, { offset: Math.min(1, offset) })} />
+                <NumberField label="Opacity" value={stop.opacity} min={0} step={0.05} onCommit={(opacity) => patchStop(index, { opacity: Math.min(1, opacity) })} />
+                <button
+                  className="mini-button danger"
+                  aria-label={`Remove gradient stop ${index + 1}`}
+                  disabled={gradient.stops.length <= 2}
+                  onClick={() => updateGradient({ ...gradient, stops: gradient.stops.filter((_, stopIndex) => stopIndex !== index) } as ShapeGradient)}
+                >×</button>
+              </div>
+            ))}
+          </div>
+          <button
+            className="mini-button"
+            disabled={gradient.stops.length >= 16}
+            onClick={() => {
+              const last = gradient.stops[gradient.stops.length - 1];
+              updateGradient({
+                ...gradient,
+                stops: [...gradient.stops, { offset: Math.min(1, last.offset + 0.25), color: element.fill, opacity: 1 }],
+              } as ShapeGradient);
+            }}
+          >Add stop</button>
+        </>
+      )}
+    </section>
+  );
+}
+
 function ShapeProperties({ element, update }: { element: ShapeElement; update: (patch: Record<string, unknown>) => void }) {
   return (
     <>
       <ColorField label="Fill" value={element.fill} onCommit={(fill) => update({ fill })} />
+      <GradientProperties element={element} update={update} />
       <ColorField label="Stroke" value={element.stroke} onCommit={(stroke) => update({ stroke })} />
       <div className="field-grid">
         <NumberField label="Stroke" value={element.strokeWidth} min={0} onCommit={(strokeWidth) => update({ strokeWidth })} />
         {element.type === 'rectangle' && <NumberField label="Radius" value={element.radius} min={0} onCommit={(radius) => update({ radius })} />}
       </div>
+      <label className="field compact opacity-field">
+        <span>Stroke opacity</span>
+        <input type="range" min="0" max="100" value={Math.round(element.strokeOpacity * 100)} onChange={(event) => update({ strokeOpacity: Number(event.target.value) / 100 })} />
+        <code>{Math.round(element.strokeOpacity * 100)}%</code>
+      </label>
     </>
   );
 }
@@ -163,7 +275,7 @@ function ImageProperties({ element, update }: { element: ImageElement; update: (
 
 function ShadowProperties({ element, update }: { element: DesignElement; update: (patch: Record<string, unknown>) => void }) {
   const shadow = element.shadow;
-  const current = shadow ?? { color: '#000000', blur: 12, offsetX: 0, offsetY: 6 };
+  const current = shadow ?? { color: '#000000', opacity: 1, blur: 12, offsetX: 0, offsetY: 6 };
   const updateShadow = (patch: Record<string, unknown>) => update({ shadow: { ...current, ...patch } });
   return (
     <section>
@@ -179,6 +291,11 @@ function ShadowProperties({ element, update }: { element: DesignElement; update:
       {shadow && (
         <>
           <ColorField label="Shadow" value={current.color} onCommit={(color) => updateShadow({ color })} />
+          <label className="field compact opacity-field">
+            <span>Shadow opacity</span>
+            <input type="range" min="0" max="100" value={Math.round(current.opacity * 100)} onChange={(event) => updateShadow({ opacity: Number(event.target.value) / 100 })} />
+            <code>{Math.round(current.opacity * 100)}%</code>
+          </label>
           <div className="field-grid">
             <NumberField label="Blur" value={current.blur} min={0} onCommit={(blur) => updateShadow({ blur })} />
             <NumberField label="Offset X" value={current.offsetX} onCommit={(offsetX) => updateShadow({ offsetX })} />

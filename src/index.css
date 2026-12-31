@@ -1278,3 +1278,35 @@ code {
   align-self: end;
   margin-bottom: 7px;
 }
+
+.gradient-panel {
+  margin: 8px 0 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.gradient-stops {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.gradient-stop-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 1fr 28px;
+  gap: 6px;
+  align-items: end;
+}
+
+.gradient-stop-row > input[type='color'] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 7px;
+  background: transparent;
+}
+
+.gradient-stop-row .field {
+  margin: 0;
+}
