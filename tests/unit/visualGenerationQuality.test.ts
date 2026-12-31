@@ -60,6 +60,70 @@ function wideTextDocument(fontSize = 40): DesignDocument {
   return validateDocument(document);
 }
 
+
+function narrowLowContrastDocument(): DesignDocument {
+  const document = createEmptyDocument(300, 160, 'Raster contrast fixture');
+  document.background = '#FFFFFF';
+  document.elements = [
+    {
+      id: 'backing',
+      type: 'rectangle',
+      x: 0,
+      y: 0,
+      width: 199,
+      height: 160,
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      opacity: 1,
+      locked: false,
+      visible: true,
+      tags: [],
+      fill: '#111827',
+      stroke: '#111827',
+      strokeWidth: 0,
+      radius: 0,
+      role: 'background',
+      name: 'Backing',
+    },
+    {
+      id: 'narrow_text',
+      type: 'text',
+      content: 'I',
+      x: 100,
+      y: 50,
+      width: 200,
+      height: 60,
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      opacity: 1,
+      locked: false,
+      visible: true,
+      tags: [],
+      fontFamily: 'Inter',
+      fontSize: 40,
+      fontWeight: 700,
+      color: '#111827',
+      align: 'left',
+      lineHeight: 1.2,
+      role: 'headline',
+      name: 'Narrow text',
+    },
+  ];
+  return validateDocument(document);
+}
+
+function narrowLowContrastProvider(): DesignGenerationProvider {
+  return {
+    id: 'mock-raster-low-contrast',
+    generate: () => ({
+      document: narrowLowContrastDocument(),
+      metadata: { kind: 'promo', palette: 'minimal', headline: 'Narrow text' },
+    }),
+  };
+}
+
 function wideTextProvider(): DesignGenerationProvider {
   return {
     id: 'mock-raster-wide-text',
@@ -164,6 +228,85 @@ describe('raster visual generation quality', () => {
     expect(result.visualMetrics.evaluatedTexts).toBe(1);
   }, 30000);
 
+
+
+  it('detects raster low contrast that semantic backing inference misses', async () => {
+    const document = narrowLowContrastDocument();
+    const structural = evaluateGeneratedDesign(document);
+    const visual = await evaluateGeneratedDesignVisual(document);
+
+    expect(structural.passed).toBe(true);
+    expect(visual.passed).toBe(false);
+    expect(visual.issues).toHaveLength(1);
+    expect(visual.issues[0]).toMatchObject({
+      code: 'LOW_CONTRAST',
+      severity: 'error',
+      elementId: 'narrow_text',
+    });
+    expect(visual.issues[0].details).toMatchObject({
+      source: 'raster',
+      textColor: '#111827',
+      backgroundColor: '#111827',
+    });
+    expect(Number(visual.issues[0].details?.contrastRatio)).toBeLessThan(1.1);
+    expect(visual.metrics.texts[0]).toMatchObject({ contrastEvaluated: true, contrastRatio: 1 });
+  }, 20000);
+
+  it('skips raster contrast scoring on non-uniform backing instead of guessing', async () => {
+    const document = narrowLowContrastDocument();
+    const backing = document.elements.find((element) => element.id === 'backing');
+    if (!backing) throw new Error('missing backing fixture');
+    document.elements = document.elements.filter((element) => element.id !== 'backing');
+    for (let x = 0; x < 199; x += 2) {
+      document.elements.unshift({
+        id: `stripe_${x}`,
+        type: 'rectangle',
+        x,
+        y: 0,
+        width: 1,
+        height: 160,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
+        opacity: 1,
+        locked: false,
+        visible: true,
+        tags: [],
+        fill: x % 4 === 0 ? '#111827' : '#F8FAFC',
+        stroke: x % 4 === 0 ? '#111827' : '#F8FAFC',
+        strokeWidth: 0,
+        radius: 0,
+        role: 'background',
+        name: `Stripe ${x}`,
+      });
+    }
+    validateDocument(document);
+
+    const visual = await evaluateGeneratedDesignVisual(document);
+
+    expect(visual.issues.filter((issue) => issue.code === 'LOW_CONTRAST')).toEqual([]);
+    expect(visual.metrics.texts[0]?.contrastEvaluated).toBe(false);
+    expect(visual.metrics.texts[0]?.contrastSkippedReason).toBe('non-uniform-raster-backing');
+  }, 20000);
+
+  it('repairs raster low contrast through the bounded generation loop', async () => {
+    const result = await generateVisuallyCheckedDesign(
+      { prompt: 'low contrast visual defect', width: 300, height: 160 },
+      { provider: narrowLowContrastProvider(), maxRounds: 3 },
+    );
+
+    expect(result.summary.provider).toBe('mock-raster-low-contrast');
+    expect(result.summary.quality.passed).toBe(true);
+    expect(result.summary.quality.rounds).toBe(2);
+    expect(result.summary.quality.attempts).toEqual([
+      { round: 1, passed: false, issueCodes: ['LOW_CONTRAST'] },
+      { round: 2, passed: true, issueCodes: [] },
+    ]);
+    expect(result.summary.quality.repairActions.join(' ')).toContain('raster contrast measurement');
+    const text = result.document.elements.find((element) => element.id === 'narrow_text');
+    expect(text?.type).toBe('text');
+    if (text?.type === 'text') expect(text.color).toBe('#F8FAFC');
+  }, 30000);
 
   it('exposes raster-checked generation through the CLI', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'wriven-visual-cli-'));

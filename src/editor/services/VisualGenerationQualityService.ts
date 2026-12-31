@@ -35,6 +35,10 @@ export interface VisualTextMetric {
   outsideArtboard?: boolean;
   measurementClipped?: boolean;
   analysisMargin?: number;
+  contrastEvaluated?: boolean;
+  contrastRatio?: number;
+  contrastSamples?: number;
+  contrastSkippedReason?: string;
 }
 
 export interface VisualDesignQualityReport extends DesignQualityReport {
@@ -177,6 +181,132 @@ const visualEvaluationScript = `(async (source) => {
     return overlap;
   }
 
+  function shiftedFullDocument(pageId) {
+    const clone = JSON.parse(JSON.stringify(source));
+    clone.width = analysisWidth;
+    clone.height = analysisHeight;
+    clone.activePageId = pageId;
+    clone.elements = source.elements.map((element) => Object.assign({}, element, {
+      x: element.x + margin,
+      y: element.y + margin,
+    }));
+    return clone;
+  }
+
+  function coreTextColor(pixels, mask) {
+    let count = 0;
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    for (let index = 0; index < mask.length; index += 1) {
+      if (!mask[index]) continue;
+      const alpha = pixels[index * 4 + 3];
+      if (alpha < 160) continue;
+      red += pixels[index * 4];
+      green += pixels[index * 4 + 1];
+      blue += pixels[index * 4 + 2];
+      count += 1;
+    }
+    if (!count) return undefined;
+    return { r: red / count, g: green / count, b: blue / count, samples: count };
+  }
+
+  function ringMask(mask) {
+    const ring = new Uint8Array(mask.length);
+    const radius = 3;
+    for (let y = 0; y < analysisHeight; y += 1) {
+      const row = y * analysisWidth;
+      for (let x = 0; x < analysisWidth; x += 1) {
+        if (!mask[row + x]) continue;
+        for (let dy = -radius; dy <= radius; dy += 1) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= analysisHeight) continue;
+          for (let dx = -radius; dx <= radius; dx += 1) {
+            if (dx * dx + dy * dy > radius * radius + 1) continue;
+            const nx = x + dx;
+            if (nx < 0 || nx >= analysisWidth) continue;
+            ring[ny * analysisWidth + nx] = 1;
+          }
+        }
+      }
+    }
+    for (let index = 0; index < ring.length; index += 1) {
+      if (mask[index]) ring[index] = 0;
+    }
+    return ring;
+  }
+
+  function luminanceRgb(color) {
+    const channels = [color.r, color.g, color.b].map((value) => {
+      const channel = value / 255;
+      return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  function contrastRgb(first, second) {
+    const firstLuminance = luminanceRgb(first);
+    const secondLuminance = luminanceRgb(second);
+    return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
+  }
+
+  function rgbHex(color) {
+    return '#' + [color.r, color.g, color.b].map((value) => Math.round(value).toString(16).padStart(2, '0')).join('');
+  }
+
+  function contrastStats(entry, entriesForPage, fullPixels) {
+    if (!entry.coreColor || entry.coreColor.samples < 4) return { evaluated: false, skippedReason: 'no-core-text-color' };
+    const ring = ringMask(entry.mask);
+    for (const other of entriesForPage) {
+      if (other.element.id === entry.element.id) continue;
+      for (let index = 0; index < ring.length; index += 1) {
+        if (other.mask[index]) ring[index] = 0;
+      }
+    }
+
+    let count = 0;
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    const samples = [];
+    for (let y = margin; y < margin + height; y += 1) {
+      const row = y * analysisWidth;
+      for (let x = margin; x < margin + width; x += 1) {
+        const index = row + x;
+        if (!ring[index]) continue;
+        const offset = index * 4;
+        const sample = { r: fullPixels[offset], g: fullPixels[offset + 1], b: fullPixels[offset + 2] };
+        samples.push(sample);
+        red += sample.r;
+        green += sample.g;
+        blue += sample.b;
+        count += 1;
+      }
+    }
+    if (count < 12) return { evaluated: false, skippedReason: 'insufficient-background-samples', samples: count };
+
+    const background = { r: red / count, g: green / count, b: blue / count };
+    let spreadTotal = 0;
+    for (const sample of samples) {
+      spreadTotal += Math.sqrt(
+        Math.pow(sample.r - background.r, 2)
+        + Math.pow(sample.g - background.g, 2)
+        + Math.pow(sample.b - background.b, 2),
+      );
+    }
+    const spread = spreadTotal / count;
+    if (spread > 24) {
+      return { evaluated: false, skippedReason: 'non-uniform-raster-backing', samples: count, backgroundSpread: spread };
+    }
+    return {
+      evaluated: true,
+      samples: count,
+      background,
+      backgroundSpread: spread,
+      contrastRatio: contrastRgb(entry.coreColor, background),
+    };
+  }
+
   const texts = source.elements.filter((element) => element.type === 'text' && element.visible);
   const entries = [];
   const issues = [];
@@ -185,7 +315,8 @@ const visualEvaluationScript = `(async (source) => {
     const pixels = await pixelsFor(transparentDocument(element));
     const mask = alphaMask(pixels);
     const measured = measure(mask, element);
-    entries.push({ element, mask, measured });
+    const coreColor = measured.inkPixels ? coreTextColor(pixels, mask) : undefined;
+    entries.push({ element, mask, measured, coreColor, contrast: undefined });
 
     if (!measured.inkPixels) {
       issues.push({
@@ -254,6 +385,33 @@ const visualEvaluationScript = `(async (source) => {
     }
   }
 
+  const fullPixelsByPage = new Map();
+  for (const entry of meaningful) {
+    if (!entry.measured.inkPixels) continue;
+    const pageId = entry.element.pageId || source.activePageId || ((source.pages[0] || {}).id) || 'page_1';
+    if (!fullPixelsByPage.has(pageId)) {
+      fullPixelsByPage.set(pageId, await pixelsFor(shiftedFullDocument(pageId)));
+    }
+    const entriesForPage = meaningful.filter((other) => (other.element.pageId || source.activePageId || ((source.pages[0] || {}).id) || 'page_1') === pageId);
+    entry.contrast = contrastStats(entry, entriesForPage, fullPixelsByPage.get(pageId));
+    if (entry.contrast.evaluated && entry.contrast.contrastRatio < 3) {
+      issues.push({
+        code: 'LOW_CONTRAST',
+        severity: 'error',
+        elementId: entry.element.id,
+        message: (entry.element.name || entry.element.id) + ' rendered raster contrast ' + entry.contrast.contrastRatio.toFixed(2) + ':1 against its local backing',
+        details: {
+          source: 'raster',
+          contrastRatio: Math.round(entry.contrast.contrastRatio * 100) / 100,
+          textColor: rgbHex(entry.coreColor),
+          backgroundColor: rgbHex(entry.contrast.background),
+          backgroundSpread: Math.round(entry.contrast.backgroundSpread * 100) / 100,
+          samples: entry.contrast.samples,
+        },
+      });
+    }
+  }
+
   return {
     issues,
     texts: entries.map((entry) => Object.assign({
@@ -264,6 +422,10 @@ const visualEvaluationScript = `(async (source) => {
       rotation: entry.element.rotation || 0,
       overflowEvaluated: !entry.element.flipX && !entry.element.flipY,
       analysisMargin: margin,
+      contrastEvaluated: Boolean(entry.contrast && entry.contrast.evaluated),
+      contrastRatio: entry.contrast && entry.contrast.evaluated ? Math.round(entry.contrast.contrastRatio * 100) / 100 : undefined,
+      contrastSamples: entry.contrast ? entry.contrast.samples : undefined,
+      contrastSkippedReason: entry.contrast ? entry.contrast.skippedReason : undefined,
     }, entry.measured)),
   };
 })`;
@@ -311,6 +473,39 @@ function repairVisualOverflows(document: DesignDocument, issues: DesignQualityIs
   return { document: validateDocument(repaired), actions };
 }
 
+function luminanceHex(hex: string): number {
+  const raw = hex.replace('#', '');
+  const channels = [0, 2, 4].map((index) => Number.parseInt(raw.slice(index, index + 2), 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastHex(first: string, second: string): number {
+  const firstLuminance = luminanceHex(first);
+  const secondLuminance = luminanceHex(second);
+  return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
+}
+
+function repairVisualContrasts(document: DesignDocument, issues: DesignQualityIssue[]): { document: DesignDocument; actions: string[] } {
+  const repaired = structuredClone(document);
+  const actions: string[] = [];
+  for (const issue of issues) {
+    if (issue.code !== 'LOW_CONTRAST' || issue.details?.source !== 'raster' || !issue.elementId) continue;
+    const element = repaired.elements.find((item) => item.id === issue.elementId && item.type === 'text');
+    if (!element || element.type !== 'text') continue;
+    const background = typeof issue.details.backgroundColor === 'string' ? issue.details.backgroundColor : undefined;
+    if (!background) continue;
+    const dark = '#111827';
+    const light = '#F8FAFC';
+    const next = contrastHex(dark, background) >= contrastHex(light, background) ? dark : light;
+    if (contrastHex(next, background) > contrastHex(element.color, background)) {
+      element.color = next;
+      actions.push(`adjusted ${element.name ?? element.id} text color using raster contrast measurement`);
+    }
+  }
+  return { document: validateDocument(repaired), actions };
+}
+
 function emptyVisualMetrics(): VisualDesignQualityReport['metrics'] {
   return { evaluatedTexts: 0, durationMs: 0, texts: [] };
 }
@@ -337,10 +532,11 @@ export async function generateVisuallyCheckedDesign(input: DesignGenerationInput
         const structuralIssues = lastReport.issues.filter((issue) => issue.details?.source !== 'raster');
         const visualIssues = lastReport.issues.filter((issue) => issue.details?.source === 'raster');
         const structuralRepair = repairGeneratedDocument(lastDocument, structuralIssues);
-        const visualRepair = repairVisualOverflows(structuralRepair.document, visualIssues);
-        const actions = [...structuralRepair.actions, ...visualRepair.actions].filter((action, index, all) => all.indexOf(action) === index);
+        const overflowRepair = repairVisualOverflows(structuralRepair.document, visualIssues);
+        const contrastRepair = repairVisualContrasts(overflowRepair.document, visualIssues);
+        const actions = [...structuralRepair.actions, ...overflowRepair.actions, ...contrastRepair.actions].filter((action, index, all) => all.indexOf(action) === index);
         repairActions.push(...actions.filter((action) => !repairActions.includes(action)));
-        draft = { document: visualRepair.document, metadata };
+        draft = { document: contrastRepair.document, metadata };
       }
     }
     if (!draft) break;
@@ -349,13 +545,21 @@ export async function generateVisuallyCheckedDesign(input: DesignGenerationInput
     const kind = metadata.kind ?? 'promo';
     const candidate = prepareGenerationCandidate(draft, kind);
     const structuralReport = evaluateGeneratedDesign(candidate);
-    const visualReport = structuralReport.passed
+    const hasNonContrastStructuralError = structuralReport.issues.some((issue) => issue.severity === 'error' && issue.code !== 'LOW_CONTRAST');
+    const visualReport = !hasNonContrastStructuralError
       ? await evaluateGeneratedDesignVisual(candidate)
       : { passed: false, issues: [], metrics: emptyVisualMetrics() };
     visualMetrics = visualReport.metrics;
+    const rasterContrastEvaluated = new Set(visualReport.metrics.texts.filter((metric) => metric.contrastEvaluated).map((metric) => metric.elementId));
+    const structuralIssues = structuralReport.issues.filter((issue) => !(
+      issue.code === 'LOW_CONTRAST'
+      && issue.elementId
+      && rasterContrastEvaluated.has(issue.elementId)
+    ));
+    const structuralPassed = !structuralIssues.some((issue) => issue.severity === 'error');
     const report: DesignQualityReport = {
-      passed: structuralReport.passed && visualReport.passed,
-      issues: [...structuralReport.issues, ...visualReport.issues],
+      passed: structuralPassed && visualReport.passed,
+      issues: [...structuralIssues, ...visualReport.issues],
     };
     attempts.push({ round, passed: report.passed, issueCodes: report.issues.map((issue) => issue.code) });
     if (report.passed) {
