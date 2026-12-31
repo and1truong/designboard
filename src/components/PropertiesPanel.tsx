@@ -500,12 +500,12 @@ function CloudSection() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!user || !workspaceId) return;
+    if (!user || !workspaceId || !selectedWorkspace) return;
     cloudService.workspaceDetails(workspaceId)
       .then((details) => { if (!cancelled) setWorkspaceDetailsState({ workspaceId, details }); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [user, workspaceId]);
+  }, [user, workspaceId, selectedWorkspace]);
   const workspaceDetails = workspaceDetailsState?.workspaceId === workspaceId ? workspaceDetailsState.details : undefined;
   const setWorkspaceDetails = (details: CloudWorkspaceDetails) => {
     if (workspaceId) setWorkspaceDetailsState({ workspaceId, details });
@@ -713,7 +713,7 @@ function CloudSection() {
               </small>
             </div>
             <button className="mini-button" onClick={() => void loadCloudDesign(design.id)}>Load</button>
-            <button className="mini-button danger" disabled={design.workspaceRole !== 'owner'} onClick={() => {
+            <button className="mini-button danger" disabled={Boolean(design.workspaceId) && design.workspaceRole !== 'owner'} onClick={() => {
               if (window.confirm(`Xóa cloud document "${design.name}"?`)) void deleteCloudDesign(design.id);
             }}>Delete</button>
           </div>

@@ -294,6 +294,7 @@ describe('Wriven Studio browser regression', () => {
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Cloud E2E Design');
     expect(await page.locator('.cloud-design-row').count()).toBe(1);
     expect((await page.locator('.cloud-design-row').first().textContent()) ?? '').toContain(`r${savedRevision}`);
+    expect(await page.locator('.cloud-design-row button').nth(1).isDisabled()).toBe(false);
     expect(shareStatuses).not.toContain(404);
     await page.close();
   }, 30000);
@@ -352,6 +353,7 @@ describe('Wriven Studio browser regression', () => {
     await editorPage.getByRole('button', { name: 'Save current to cloud' }).click();
     await editorPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Edited in workspace'));
     expect((await editorPage.locator('.cloud-design-row').first().textContent()) ?? '').toContain('r2');
+    expect(await editorPage.locator('.cloud-design-row button').nth(1).isDisabled()).toBe(true);
     await editorPage.close();
 
     const viewerPage = await createEditorPage(viewerInvite);
@@ -364,6 +366,7 @@ describe('Wriven Studio browser regression', () => {
     await viewerPage.locator('.cloud-design-row button').first().click();
     await viewerPage.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Edited in workspace');
     expect(await viewerPage.getByRole('button', { name: 'Save current to cloud' }).isDisabled()).toBe(true);
+    expect(await viewerPage.locator('.cloud-design-row button').nth(1).isDisabled()).toBe(true);
     await viewerPage.close();
   }, 45000);
 
@@ -448,7 +451,6 @@ describe('Wriven Studio browser regression', () => {
     await editorPage.getByLabel('Password').fill('password123');
     await editorPage.getByRole('button', { name: 'Create account' }).click();
     await editorPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Lifecycle GUI Team (editor)'));
-    await editorPage.close();
 
     await ownerPage.reload({ waitUntil: 'networkidle' });
     await ownerPage.waitForSelector('.upper-canvas');
@@ -456,6 +458,11 @@ describe('Wriven Studio browser regression', () => {
     await ownerPage.getByLabel(`Role for ${editorEmail}`).selectOption('viewer');
     await ownerPage.waitForFunction((email) => document.querySelector('.workspace-panel')?.textContent?.includes(`${email} · viewer`), editorEmail);
     await ownerPage.waitForSelector('text=member role');
+
+    await editorPage.reload({ waitUntil: 'networkidle' });
+    await editorPage.waitForSelector('.upper-canvas');
+    await editorPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Lifecycle GUI Team (viewer)'));
+    expect(await editorPage.getByRole('button', { name: 'Save current to cloud' }).isDisabled()).toBe(true);
 
     const downloadPromise = ownerPage.waitForEvent('download');
     await ownerPage.getByRole('button', { name: 'Export backup' }).click();
@@ -478,6 +485,18 @@ describe('Wriven Studio browser regression', () => {
     expect(await ownerPage.locator('.workspace-member-row').count()).toBe(0);
     expect(await ownerPage.locator('.cloud-design-row').count()).toBe(0);
     expect(await ownerPage.getByRole('button', { name: 'Delete workspace' }).count()).toBe(0);
+
+    const staleWorkspaceDetailRequests: number[] = [];
+    editorPage.on('response', (response) => {
+      const path = new globalThis.URL(response.url()).pathname;
+      if (/^\/api\/workspaces\/workspace_[^/]+$/.test(path)) staleWorkspaceDetailRequests.push(response.status());
+    });
+    await editorPage.reload({ waitUntil: 'networkidle' });
+    await editorPage.waitForSelector('.upper-canvas');
+    await editorPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('personal only'));
+    expect(await editorPage.locator('.cloud-design-row').count()).toBe(0);
+    expect(staleWorkspaceDetailRequests).toHaveLength(0);
+    await editorPage.close();
     await ownerPage.close();
   }, 45000);
 
