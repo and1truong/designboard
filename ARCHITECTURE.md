@@ -1,0 +1,28 @@
+# Wriven Studio · Kiến trúc
+
+## Kiến trúc nền đã chọn
+
+- Browser UI: React + HTML DOM.
+- Interactive canvas: Canvas 2D qua Fabric hiện tại.
+- Document/render core: TypeScript.
+- Chưa cần WASM ở giai đoạn này.
+- CLI headless render và MCP server là các agent surfaces chính ngoài browser SDK.
+- Backend hiện tại: Node built-in HTTP + `node:sqlite`, single-node, phục vụ static production bundle và API.
+- Collaboration hiện tại: polling/snapshot-based, không phải CRDT realtime.
+
+## Hợp đồng cần duy trì và kiểm chứng
+
+- GUI, SDK, CLI và MCP dùng chung schema có phiên bản, ID ổn định và metadata ngữ nghĩa. Core chạy trong Node mà không khởi tạo DOM, renderer hay nhà cung cấp AI.
+- Khi kéo, renderer có thể hiển thị tạm. Khi thả, commit một transaction. Dry-run giữ nguyên tài liệu và history. Lỗi giữa batch phải trả mã lỗi, vị trí lệnh và giữ nguyên revision. Undo một lần khôi phục cả batch.
+- Agent đọc cấu trúc, bounds và preview. Kiểm tra overflow, font, asset và vùng vẽ trước khi xuất. Giới hạn số vòng sửa, báo lỗi còn lại và giữ bản có thể phục hồi.
+- So sánh GUI với headless bằng cùng fixture, font, asset và kích thước. Ghi khác biệt giữa các renderer theo [benchmark](BENCHMARKS.md).
+- Giữ khả năng đọc tài liệu cũ. Thay đổi schema cần fixture trước và sau migration. Chỉ cân nhắc thay renderer sau khi đo nút thắt.
+
+## Non-goals trừ khi user chốt lại
+
+- Không realtime CRDT/multiplayer cursor sync trong các phase hiện tại.
+- Không timeline/keyframe editor nâng cao, motion path, MP4/GIF muxing chuyên sâu.
+- Không plugin ecosystem, mobile editor, print-specialized PDF hay WASM renderer nếu chưa có scope riêng.
+- Không external generative AI provider khi chưa có key.
+- Không bypass security/compliance gates; không commit secrets; không destructive git.
+

@@ -1,0 +1,28 @@
+# Wriven Studio · Việc còn mở
+
+## Cam kết cần kiểm chứng hoặc hoàn thiện
+
+- [ ] A1–A3 · P0 · Thực hiện [audit](ROADMAP.md), liên kết từng phát hiện với test hoặc ví dụ tái hiện.
+- [ ] B1 · P0 · Registry đọc được bằng máy, schema từng lệnh, lỗi có cấu trúc và CI so sánh GUI/API. Thử bỏ một mapping để chứng minh CI báo lỗi.
+- [ ] B2 · P0 · So sánh render trình duyệt và headless, kiểm tra font, crop, shadow và overflow. Đo lại kéo 200 object.
+- [ ] B3 · P1 · v0.5 cần interface cho provider, mock offline và kiểm thử preview → đánh giá → sửa → kiểm tra lại. Dừng khi đạt hoặc hết số vòng. Tách kiểm thử mô hình thật khi có quyết định và credentials. Giữ bộ quy tắc offline.
+- [ ] B4 · Xác minh phase 5 bằng test restore hợp lệ, rollback khi lỗi, giới hạn plan, cô lập quyền và bằng chứng deploy. Đã có code và test trong Git.
+
+## Đề xuất mở rộng cần chọn phạm vi riêng
+
+- Editor · Typography nâng cao, rich text, gradient, mask, vector/Bézier, Boolean, chỉnh ảnh, constraints, responsive layout, components, design tokens, SVG import/export, quản lý asset và template nâng cao.
+- Agent · Diff/patch, xung đột revision, lịch sử theo tác nhân, truy vấn từng phần và kiểm thử workflow.
+- Rendering · Profiling bộ nhớ, dirty regions, worker, WebGL/WASM khi có số đo. Fabric 7 theo [issue #2](https://github.com/and1truong/designboard/issues/2).
+- AI · Bố cục theo ngữ nghĩa, tương phản, chấm điểm, Brand Kit, ảnh tham chiếu, tạo bitmap và tinh chỉnh qua hội thoại.
+- SaaS · P2, tạm hoãn mở rộng. Giữ các hướng cũ bên dưới.
+
+1. Archive/undelete grace period hoặc purge policy sau hard-delete/backup lifecycle.
+2. Granular per-document permissions ngoài share links hiện tại.
+3. External/tamper-proof audit shipping.
+4. Email delivery thật cho invites và account flows.
+5. Stripe thật khi đã có secrets/production payment decision.
+6. Realtime collaboration/CRDT khi product cần multiplayer mạnh hơn polling.
+7. Fabric 7 migration sau khi regression drag/text/crop được giải quyết, tracked ở issue #2.
+
+Không tự ý làm các hướng cần secret/bên thứ ba như Stripe/email/generative LLM nếu chưa có quyết định và credentials.
+

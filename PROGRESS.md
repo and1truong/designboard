@@ -2,9 +2,13 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
-Cập nhật gần nhất: 2026-12-30
+## Trạng thái điều phối
 
-## Trạng thái hiện tại
+- Tiếp theo là [audit A1–A3](ROADMAP.md). Tạm hoãn mở rộng thương mại phase 6. [Backlog](BACKLOG.md) giữ các mục tiêu chưa đạt.
+- Phase 5 UNVERIFIED về nghiệm thu. Đã có backend (6f1bdf1), GUI (cc66704) và test (2bcbf05). Cần đối chiếu kết quả và deploy theo B4.
+- Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
+
+## Môi trường ghi nhận ngày 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
@@ -81,7 +85,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 - Blend modes, filters nâng cao.
 - WASM/rendering engine mới.
 
-## Cách tiếp tục khi context cạn
+## Ghi chú vận hành lịch sử cho phiên Devin cũ
 
 1. `cd /home/ubuntu/repos/wriven-studio`
 2. Đọc `GOAL.md`, `NOTES.md`, file này, `git status`, `git log --oneline -10`.
@@ -89,7 +93,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
 6. Production server mới nhất hiện chạy port `4199`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
-7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
+7. Xem AGENTS.md và kiểm tra nhánh hiện tại trước khi đồng bộ.
 
 ## Log v0.2
 
@@ -125,7 +129,7 @@ Giới hạn MVP: chưa có email verification/password reset/OAuth/sharing/team
 - 2026-12-30: production confirmation version 9 vẫn phát hiện fingerprint miss sau real edit vì fingerprint phụ thuộc object key order/defaults trước khi reload validate canonicalize document. Đã fix bằng canonical stable fingerprint: validate document rồi serialize stable-sorted keys trước khi hash. Full validation: lint/build pass, **27/27 tests pass**, gồm unit fingerprint độc lập key order/defaults và e2e restore sau Cloud Load.
 - 2026-12-30: deploy production v0.4 final ở App version 10, port `4183`, commit `ad0981e`. Production UI recording pass với fresh account: manual cloud save không silent sync; Cloud Load + reload restore đúng cloud document thay vì scratch; revision ổn định; Auto-sync sync real edits nhưng unchanged reload giữ nguyên backend revision và `updatedAt` qua hai vòng kiểm tra; console sạch. Đã cleanup server cũ, chỉ còn production port `4183`.
 
-## v0.5 — đã hoàn thành
+## v0.5 — PARTIAL · đã hoàn thành bộ quy tắc offline
 
 Mục tiêu theo roadmap: AI-assisted design, editable generation. Scope MVP chọn cho đợt này:
 
@@ -282,7 +286,7 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 - 2026-12-30: deploy production App version 21 port `4194`; production recording phát hiện một UI/console regression thật: editor/viewer load workspace design thì Sharing panel tự gọi owner-only `/shares` và browser log 403, đồng thời vẫn hiển thị share buttons dù server deny. Không có permission bypass; editor save revision `r1→r2`, viewer direct save đúng 403.
 - 2026-12-30: fix regression bằng cách skip `/shares` cho workspace non-owner và hiển thị owner-only note thay share controls. Commit `a59afeb`; metadata lock commit `4dbc3be`. Deploy production App version 22 port `4195`; focused recording pass: anonymous/editor/viewer/owner console đều sạch, editor/viewer không phát sinh `/shares` request, chỉ thấy owner-only note, viewer Save disabled và direct save 403, owner vẫn thấy share controls và `/shares` 200. Disposable production users/workspace/design đã cleanup; remaining rows kiểm tra = 0. Final validation sau fix: lint/build pass, **51/51 tests pass**. Evidence v22: `/home/ubuntu/screencasts/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298-edited.mp4`, `/home/ubuntu/screenshots/wriven_v22_editor_viewer_sharing_readonly_composite.png`, `/home/ubuntu/screenshots/wriven_v22_owner_share_controls.png`; evidence workflow đầy đủ v21: `/home/ubuntu/screencasts/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87-edited.mp4`, `/home/ubuntu/screenshots/wriven_v21_owner_workspace_evidence.png`, `/home/ubuntu/screenshots/wriven_v21_editor_viewer_permission_evidence.png`.
 
-## v1.0 phase 5 — đang làm
+## v1.0 phase 5 — đã có code và test, chờ xác minh nghiệm thu
 
 Mục tiêu tiếp theo của data governance là đóng vòng backup/restore sau khi phase 4 đã có export/delete:
 

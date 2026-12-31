@@ -1,0 +1,9 @@
+# Hướng dẫn làm việc trong Wriven Studio
+
+Đọc [GOAL](GOAL.md), [ROADMAP](ROADMAP.md), [BACKLOG](BACKLOG.md) và phần liên quan của [PROGRESS](PROGRESS.md). Kiểm tra trạng thái Git trước khi sửa. Ưu tiên audit A1–A3 trước khi mở rộng SaaS.
+
+- Giữ nguyên mục tiêu đã thống nhất. Ghi rõ thay đổi phạm vi, lý do và quyết định của chủ dự án. Việc hoãn vẫn phải có mục trong backlog.
+- Dùng PARTIAL khi chỉ có một phần hoặc giải pháp thay thế. Dùng UNVERIFIED khi thiếu bằng chứng. Chỉ ghi DONE cho phạm vi có tiêu chí đo được, test và kết quả gắn với commit. Tách trạng thái code, test và deploy.
+- Theo [kiến trúc](ARCHITECTURE.md). Mọi thao tác thiết kế phải có API. Cập nhật [ma trận](CAPABILITIES.md) và test hai chiều khi thay đổi tính năng. Ghi ngoại lệ có lý do.
+- Khi sửa code, chạy lint, build, test liên quan và ghi lệnh, kết quả, phần chưa chạy. Khi sửa renderer, đối chiếu [benchmark](BENCHMARKS.md). Giữ log cũ và cập nhật trạng thái hiện hành ở đầu PROGRESS.
+- Giữ dữ liệu người dùng, không commit secrets, không force-push. Kiểm tra môi trường thực tế trước khi dùng thông tin deploy lịch sử. Không tự bật dịch vụ bên ngoài có phí.
