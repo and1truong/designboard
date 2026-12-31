@@ -70,4 +70,5 @@ Không tự ý làm các hướng cần secret/bên thứ ba như Stripe/email/g
 
 - `GOAL.md` giữ phương hướng dài hạn và các nguyên tắc ít đổi.
 - `PROGRESS.md` giữ trạng thái hiện tại, phase đang làm/hoàn thành, validation evidence, deployment và gotchas.
+- `NOTES.md` giữ curated review notes, decisions/caveats, tech-debt tickets và operational gotchas đáng lưu tâm.
 - Khi context cạn: đọc `GOAL.md` trước để biết “vì sao/đi đâu”, sau đó đọc đầu và các log cuối của `PROGRESS.md` để biết “đang ở đâu/việc tiếp theo”.

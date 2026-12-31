@@ -1,0 +1,55 @@
+# Wriven Studio notes
+
+Curated review notes for decisions, caveats, tech debt và operational gotchas. Không thay thế `GOAL.md`/`PROGRESS.md`: file này giữ những điểm đáng nhớ khi review hoặc tiếp tục phát triển.
+
+## Hiện trạng cần nhớ
+
+- 2026-12-31: Production hiện là single-node `node:sqlite` + in-memory rate limiting. Đây là MVP infrastructure, chưa phải HA/managed cloud; ticket scaling ở issue #7.
+- 2026-12-31: Collaboration là polling/snapshot-based với conflict detection, không phải realtime CRDT; ticket evaluation ở issue #10.
+- 2026-12-31: Workspace delete vẫn là destructive hard-delete sau exact-name confirmation; chưa có archive/undelete/grace period. Ticket ở issue #3.
+- 2026-12-31: Workspace backup restore là security-preserving disaster recovery, không exact clone: members/invites/share links/audit cũ không restore; importer là sole owner và phải invite lại. Ticket thiết kế exact restore ở issue #4.
+- 2026-12-31: Audit logs là local SQLite và retention cap 500/workspace, không tamper-proof/compliance-grade. Ticket external shipping ở issue #5.
+- 2026-12-31: Workspace permissions hiện là workspace-wide owner/editor/viewer + anonymous share links, chưa granular per-document ACL. Ticket ở issue #6.
+- 2026-12-31: Billing đã enforce entitlements và Stripe-ready lifecycle nhưng chưa dùng Stripe thật vì user defer credentials/payment decision. Ticket ở issue #9.
+- 2026-12-31: Invite links copy thủ công; chưa email delivery/verification/password reset. Ticket ở issue #8.
+- 2026-12-31: Fabric 7 migration vẫn risky vì đã regression drag/text/crop trong lần thử trước; issue #2.
+
+## Tickets đang mở
+
+- #2 — Migrate renderer to Fabric.js 7 without interaction regressions: https://github.com/and1truong/designboard/issues/2
+- #3 — Workspace archive/undelete grace period: https://github.com/and1truong/designboard/issues/3
+- #4 — Safe exact restoration of members/invites/shares: https://github.com/and1truong/designboard/issues/4
+- #5 — External/tamper-evident audit shipping: https://github.com/and1truong/designboard/issues/5
+- #6 — Granular per-document workspace permissions: https://github.com/and1truong/designboard/issues/6
+- #7 — Backend scaling beyond single-node SQLite/in-memory rate limits: https://github.com/and1truong/designboard/issues/7
+- #8 — Real email delivery/account flows: https://github.com/and1truong/designboard/issues/8
+- #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
+- #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
+
+## Review/security decisions đáng nhớ
+
+- Workspace backup export redacts invite/share tokens và cả token values trong audit `targetId`; backup là data portability artifact, không phải credential export.
+- Restore backup remap design/comment ids để tránh collision và cho phép restore nhiều lần.
+- Restore backup validate toàn bộ documents/comments trước khi transaction; max 200 designs và 1000 comments/design trong một backup.
+- Restore backup enforce cả workspace ownership entitlement và cloud design entitlement của importer.
+- Workspace export dùng POST vì nó ghi audit event, không phải pure read.
+- Presence là ephemeral và cố ý không nằm trong backup export.
+- User accounts không bao giờ bị xóa khi delete workspace.
+- Share links không revive sau restore; muốn share phải tạo link mới.
+
+## Testing/deployment gotchas đã gặp
+
+- Luôn rebuild `dist` sau khi bump version/source trước khi deploy; v25 từng deploy bundle cũ alpha.3 dù source đã alpha.4.
+- Khi thêm input/accessibility label trong Cloud panel, tránh label trùng substring với control cũ; `Restored workspace name` từng làm Playwright fill nhầm rename control. Dùng label rõ như `Restore name override`.
+- Sau delete workspace, local document hiện tại có thể vẫn giữ id cũ cho tới khi load document khác; UI state phụ thuộc cloud membership phải react theo cloud design list, không chỉ document id.
+- File picker GTK trên Linux đôi khi double-click đóng dialog nhưng không import; chọn file rồi bấm Open là hành vi ổn định, không phải app regression.
+- Production testing nên dùng localhost-backed production server để tránh preview auth, nhưng phải ghi rõ đó là production process/static bundle.
+- Disposable production users/workspaces/designs phải cleanup thủ công trong SQLite vì foreign-key cascade không được giả định.
+- Deploy production phải dùng port mới, deploy xong chờ khoảng 15s trước khi tắt server cũ.
+
+## Bugs đáng nhớ đã fix trong phase lifecycle/restore
+
+- v25/v26: persisted deleted workspace id gây stale workspace-details 404 sau reload; fixed bằng validate selection sau workspace refresh.
+- v25/v26: personal cloud design Delete bị disabled do predicate workspace-only; fixed bằng chỉ khóa Delete cho workspace non-owner.
+- v27: sau restore workspace, stale invite/share link UI từ workspace đã delete vẫn hiển thị dù backend rows không restore; fixed bằng derive link visibility từ current pending invites/share rows và scope feedback theo document.
+- v28: ngay sau delete workspace nhưng trước khi load document mới, share UI cũ vẫn còn vì refresh chỉ phụ thuộc document id; fixed bằng refresh share links theo cloud design membership/workspace role changes.
