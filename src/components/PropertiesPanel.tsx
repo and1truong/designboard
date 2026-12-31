@@ -180,7 +180,7 @@ function GradientProperties({ element, update }: { element: ShapeElement; update
                 <NumberField label="Center X" value={gradient.centerX} min={0} step={0.05} onCommit={(centerX) => patchGradient({ centerX: Math.min(1, centerX) })} />
                 <NumberField label="Center Y" value={gradient.centerY} min={0} step={0.05} onCommit={(centerY) => patchGradient({ centerY: Math.min(1, centerY) })} />
               </div>
-              <NumberField label="Radius" value={gradient.radius} min={0.05} step={0.05} onCommit={(radius) => patchGradient({ radius: Math.min(2, radius) })} />
+              <NumberField label="Gradient radius" value={gradient.radius} min={0.05} step={0.05} onCommit={(radius) => patchGradient({ radius: Math.min(2, radius) })} />
             </>
           )}
           <div className="gradient-stops">

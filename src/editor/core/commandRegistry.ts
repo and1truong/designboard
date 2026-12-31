@@ -193,10 +193,12 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
       fill: stringValue.optional(), gradient: shapeGradientSchema.optional(), stroke: stringValue.optional(), strokeWidth: numberValue.optional(), strokeOpacity: numberValue.optional(), radius: numberValue.optional(), shadow: shadowSchema.optional(),
     }),
     examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120, gradient: { type: 'linear', angle: 25, stops: [{ offset: 0, color: '#6366F1' }, { offset: 1, color: '#EC4899' }] } }, gui: directGui('src/stores/editorStore.ts'),
+    testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'element.update', description: 'Patch arbitrary semantic fields on one element.',
     payloadSchema: elementPatchPayload, examplePayload: { id: 'headline', x: 120 }, gui: directGui('src/stores/editorStore.ts'),
+    testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'text.format', description: 'Apply or remove rich-text style attributes for a character range inside one text element.',
