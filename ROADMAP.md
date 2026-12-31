@@ -4,7 +4,7 @@
 
 Thực hiện theo thứ tự C1 → C8. [Backlog](BACKLOG.md) chứa tiêu chí nghiệm thu và trạng thái từng mục.
 
-- **C1 · P0** — Typography và rich text
+- **C1 · P0** — Typography và rich text · DONE App v37
 - **C2 · P0** — Gradient, viền và bóng
 - **C3 · P0** — Mask, clipping và chỉnh ảnh
 - **C4 · P0** — SVG import/export
@@ -17,7 +17,7 @@ Thực hiện theo thứ tự C1 → C8. [Backlog](BACKLOG.md) chứa tiêu chí
 
 - Chứng minh hai chiều GUI ↔ agent bằng tài liệu mẫu chỉnh sửa được. Kiểm tra SDK, CLI và MCP qua lệnh chung hoặc API tương ứng. Cập nhật registry, ma trận và test hồi quy theo [AGENTS](AGENTS.md).
 - Kiểm tra undo/redo, lưu rồi mở lại, tương thích tài liệu cũ và so preview với xuất headless. Ghi SHA, lệnh, kết quả, giới hạn và tình trạng deploy riêng trong [PROGRESS](PROGRESS.md).
-- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. Tiếp tục C1 trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
+- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. C1 đã xong; tiếp tục C2 trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
 
 ## Năm hướng phát triển
 

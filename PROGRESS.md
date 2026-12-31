@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C1 · PARTIAL — tiếp tục typography và rich text.** [72d5593](https://github.com/and1truong/designboard/commit/72d5593) thêm fontStyle, underline, lineHeight, letterSpacing và test unit. Kiểm tra lại các thay đổi mới hơn, sau đó bổ sung định dạng theo vùng chọn trong một ô chữ. Dùng mẫu “Ưu đãi mùa hè” với hai kiểu chữ, sửa qua GUI và API, kiểm tra lưu/mở, undo và PNG headless. Chưa xác nhận nghiệm thu toàn bộ C1. Xem [C1–C8](BACKLOG.md).
+**C1 · DONE — typography và rich text.** Implementation `a85450d`, release/deploy `7445a9f`, production App v37 port `4210`. Hai chiều GUI ↔ agent, insert/delete/newline/width resize, undo và legacy document đều pass trong production regression; follow-up scaling/parity nhỏ ở #19–#21. Mục tiếp theo là C2 gradient/viền/bóng.
 
 ## Kết quả các đợt trước
 
@@ -21,10 +21,46 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `5abe290 chore: release raster visual quality alpha12` (alpha.12)
+- Commit production đang chạy: `7445a9f chore: release rich text alpha13` (alpha.13)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
+
+
+## C1 — typography và rich text
+
+Phạm vi đợt này: hoàn thành nghiệm thu C1 bằng rich text spans semantic trong một ô chữ tiếng Việt, có GUI và agent parity, undo/legacy compatibility, và exported raster evidence. Không làm Markdown/HTML markup editor; source of truth vẫn là plain text content.
+
+### Kết quả code/test
+
+- `a85450d`: text schema có canonical UTF-16 `styleRanges` non-overlapping; overlap được normalize deterministic; legacy documents default `styleRanges=[]`; content edits từ agent/core adjust ranges theo prefix/suffix thay vì reset.
+- `text.format` là command registry thứ 51, expose qua SDK/CLI/MCP generic transaction path với payload schema và evidence metadata; generated [CAPABILITY_MATRIX](CAPABILITY_MATRIX.md) cập nhật.
+- GUI inline selection hỗ trợ Ctrl/Cmd+B/I/U. Renderer giữ live semantic editing state khi editing; Fabric visual styles chỉ là adapter representation, tránh mất ranges khi text wrap/newline.
+- `7445a9f`: package/SDK/MCP/README bump `1.0.0-alpha.13`; width-resize e2e tweak committed; ARCHITECTURE/README ghi ranh giới rich text semantic renderer-independent.
+- `editorStore` fix fit sau `document.open/document.create`, tránh wrong scene coordinates khi agent mở document nhỏ hơn.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm test` PASS **103/103** trên 12 files trong implementation run và final rerun sau release/docs cũng PASS **103/103**.
+- Targeted rich-text e2e cover GUI formatting hai cụm tiếng Việt, insert/delete/newline/undo, agent `text.format`, width resize và magenta pixel export.
+- CLI/MCP transaction regression assert persisted `styleRanges`; command coverage count 51 pass.
+
+### Production evidence App v37
+
+- Production App v37 port `4210` deployed từ commit `7445a9f`; old port `4209` đã stop sau traffic switch.
+- Localhost-backed production regression pass: SDK exact `1.0.0-alpha.13`; actual inline keyboard selection format `Việt Nam` bold `9–17` và `đẹp` italic+underline `18–21`; ranges persist sau exit editing.
+- Insert/delete trailing `!` và newline trước `đẹp` giữ dấu/content; range `đẹp` shift đúng `19–22`; hai GUI undo restore original content/ranges.
+- Agent `text.format` tạo magenta+bold range `0–5`, resize width xuống `120` vẫn giữ range; exported PNG có 748 magenta pixels, nonblank và đúng 500×300 của fixture.
+- Legacy raw document JSON thiếu `styleRanges` mở được qua SDK và default arrays không lỗi. Console errors/warnings/page errors = 0.
+- Recording `/home/ubuntu/screencasts/rec-ba05f10f-d39a-43aa-9d3e-2b63db2747ed/rec-ba05f10f-d39a-43aa-9d3e-2b63db2747ed-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v37_rich_text_composite.png`; machine result `/home/ubuntu/wriven-v37-rich-text-results.json`.
+
+### Giới hạn/tickets
+
+- GUI rich-text controls hiện cover inline bold/italic/underline; agent schema còn fontFamily/fontSize/color per-range. Gap parity/ticket ở [issue #20](https://github.com/and1truong/designboard/issues/20).
+- Range normalization dùng canonical per-character compression, chưa có bounds/performance optimization cho text/range counts rất lớn: [issue #19](https://github.com/and1truong/designboard/issues/19).
+- `style.copy` chưa define/test rõ semantic cho `styleRanges`: [issue #21](https://github.com/and1truong/designboard/issues/21).
 
 
 ## B6 — raster visual evaluation cho generation quality loop

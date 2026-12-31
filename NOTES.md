@@ -21,11 +21,17 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2026-12-31: Generation provider interface ở B3 là synchronous/core-compatible vì `EditorCore.execute` và undo history hiện synchronous; default `offline-rules-v1` chạy local. External async LLM provider chưa được tích hợp và sẽ cần orchestration/credentials riêng thay vì gọi mạng trực tiếp từ core.
 - 2026-12-31: B3 quality gate hiện structural/deterministic chứ không phải pixel visual review; raster visual evaluator được tách thành [issue #17](https://github.com/and1truong/designboard/issues/17) để không coupling core với Fabric/DOM.
 - 2026-12-31: Issue #17/#18 implementation render từng visible text layer isolated trên nền trong suốt bằng shared Fabric headless pipeline, đo alpha ink theo rotation-aware local coordinates trên expanded analysis canvas để bắt horizontal/vertical/rotated/off-artboard glyph overflow và overlap thật. Raster contrast chỉ chấm khi ring backing uniform; non-uniform backing được skip với reason thay vì đoán. CLI `generate --visual` là surface hiện tại; GUI/MCP vẫn dùng synchronous structural gate.
+- 2027-01-01: Rich text semantic model là plain `content` + canonical UTF-16 `styleRanges`; Fabric styles là adapter representation theo visual wrapped lines, không phải source of truth. Renderer giữ live semantic editing state khi inline edit vì Fabric extraction có thể mất/misalign style khi wrapping. `patchAlreadyApplied` tránh duplicate object-modified commits làm bẩn undo history.
+- 2027-01-01: C1 regression dùng keyboard path Ctrl+A → ArrowRight để collapse end rồi ArrowLeft/Shift+ArrowLeft vì Fabric intercept Home/End và map chúng thành movement một ký tự.
 
 ## Tickets đang mở
 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast. Danh sách dưới đây chỉ giữ ticket mở.
 
+
+- #19 — Rich text scaling/input bounds and normalization optimization: https://github.com/and1truong/designboard/issues/19
+- #20 — GUI parity for per-range font family/size/color: https://github.com/and1truong/designboard/issues/20
+- #21 — Define/test style.copy behavior for rich-text ranges: https://github.com/and1truong/designboard/issues/21
 - #2 — Migrate renderer to Fabric.js 7 without interaction regressions: https://github.com/and1truong/designboard/issues/2
 - #3 — Workspace archive/undelete grace period: https://github.com/and1truong/designboard/issues/3
 - #4 — Safe exact restoration of members/invites/shares: https://github.com/and1truong/designboard/issues/4
