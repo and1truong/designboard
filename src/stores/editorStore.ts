@@ -422,11 +422,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         const user = await cloudService.me();
         const designs = user ? await cloudService.listDesigns() : [];
         const billing = user ? await cloudService.billingStatus().catch(() => undefined) : undefined;
-        const workspaces = user ? await cloudService.listWorkspaces().catch(() => []) : [];
+        const workspaces = user ? await cloudService.listWorkspaces().catch(() => undefined) : undefined;
         const selectedWorkspaceId = get().cloudWorkspaceId;
-        const validWorkspaceId = selectedWorkspaceId && workspaces.some((workspace) => workspace.id === selectedWorkspaceId) ? selectedWorkspaceId : null;
-        persistCloudWorkspaceId(validWorkspaceId);
-        set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudWorkspaces: workspaces, cloudWorkspaceId: validWorkspaceId, cloudError: undefined });
+        const validWorkspaceId = user && workspaces && selectedWorkspaceId && workspaces.some((workspace) => workspace.id === selectedWorkspaceId)
+          ? selectedWorkspaceId
+          : user && workspaces ? null : selectedWorkspaceId;
+        if (user && workspaces) persistCloudWorkspaceId(validWorkspaceId);
+        set({ cloudUser: user, cloudDesigns: designs, cloudBilling: billing, cloudWorkspaces: workspaces ?? [], cloudWorkspaceId: validWorkspaceId, cloudError: undefined });
         const inviteToken = workspaceInviteTokenFromUrl();
         if (user && inviteToken && await get().acceptWorkspaceInvite(inviteToken)) clearWorkspaceInviteFromUrl();
       } catch {
