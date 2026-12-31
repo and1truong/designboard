@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C2 · IN PROGRESS — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`; release alpha.14 đang validate. Browser regression C2 pass với rotated preview/export/headless exact `0/150000` pixels khác. C1 DONE trong App v37; follow-up rich-text scaling/parity nhỏ ở #19–#21.
+**C2 · DONE — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`, release/deploy `2904fca`; production App v38 port `4211` recording pass. Browser regression và production đều có rotated preview/export exact `0/150000` pixels khác; full suite **108/108** pass. Mục tiếp theo là C3 mask/clipping/chỉnh ảnh; follow-up rich-text #19–#21 và visual gradient editor UX #22.
 
 ## Kết quả các đợt trước
 
@@ -17,11 +17,11 @@
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
 
-## Môi trường ghi nhận ngày 2026-12-31
+## Môi trường ghi nhận ngày 2027-01-01
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `7445a9f chore: release rich text alpha13` (alpha.13)
+- Commit production đang chạy: `2904fca chore: release semantic paint alpha14` (alpha.14)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -32,7 +32,7 @@
 
 Phạm vi đợt này: semantic linear/radial multi-stop gradient cho shape, stroke/element/shadow opacity độc lập, shadow blur/offset độc lập, GUI và agent parity, undo/reopen/legacy compatibility, rotated preview/export/headless comparison. Không làm visual gradient stop editor trên canvas hay gradient text/image trong đợt này.
 
-### Kết quả code/test đang ghi nhận
+### Kết quả code/test
 
 - `ee4b3cd`: schema `src/editor/models/paint.ts` cho linear/radial gradient 2–16 stops, normalized sorted stops, stop opacity; shape schema thêm `gradient`, `strokeOpacity`; shadow schema thêm `opacity`.
 - Registry `element.create`/`element.update` nhận paint payload có zod schema/examples; generated `CAPABILITY_MATRIX.md` cập nhật. `style.copy` copy gradient/strokeOpacity/shadow.
@@ -48,7 +48,18 @@ Phạm vi đợt này: semantic linear/radial multi-stop gradient cho shape, str
 - `npm run lint` PASS; chỉ còn dynamic-import warnings đã có trước.
 - `npm run build` PASS.
 - Targeted paint browser regression PASS sau khi thêm gradient line.
-- Full suite đang chạy trước release/deploy; kết quả cuối và production evidence sẽ được ghi dưới đây.
+- `npm test` PASS **108/108** trên 13 files trong final run sau release alpha.14.
+- `2904fca`: package/SDK/MCP/README bump `1.0.0-alpha.14`; line gradient stroke support, docs contract/security note và regression locator fix included.
+
+### Production evidence App v38
+
+- Production App v38 port `4211` deployed từ commit `2904fca`; old port `4210` đã stop sau traffic switch.
+- Localhost-backed production regression pass trong isolated browser profile, không dùng cloud auth/data: SDK exact `1.0.0-alpha.14`.
+- GUI controls commit đúng linear/radial switching, angle `35`, 3 stops `#FF0000/#FACC15/#0000FF`, middle stop offset `0.5`/opacity `0.8`, stroke width `8`, stroke opacity `0.55`, element opacity `0.85`, shadow opacity `0.4`, blur `18`, offset `7/9`, rotation `15`.
+- Undo restore rotation `0`, redo restore `15`; shape vẫn editable. Agent tạo rotated radial ellipse và rotated linear-gradient line đúng semantic fields; cả hai selectable/editable.
+- Semantic document reopen giữ paint fields. Browser `preview(500)` vs `exportPng(1)` exact `0/150000` pixels khác, maxDelta 0. Export PNG nonblank đúng `500×300`, 108210 bytes, mean 211.958/stddev 64.6997; pixel color evidence red 4680/yellow 22205/blue 3692/green 14452/nonwhite 59794/unique buckets 416.
+- Console errors/warnings/page errors = 0. Recording `/home/ubuntu/screencasts/rec-9ec55091-390b-419b-87de-7e4ebe974b7f/rec-9ec55091-390b-419b-87de-7e4ebe974b7f-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v38_paint_composite.png`; machine results `/home/ubuntu/wriven-v38-paint-results.json`.
+- Giới hạn: production harness không import trực tiếp headless renderer, nhưng e2e browser regression đã so browser/headless exact trên cùng fixture; production evidence so browser preview/export exact. Visual stop bar/on-canvas gradient handles là enhancement #22.
 
 ## C1 — typography và rich text
 

@@ -5,7 +5,7 @@
 Áp dụng [điều kiện nghiệm thu chung](ROADMAP.md) cho từng mục. Ô trống là chưa nghiệm thu toàn bộ.
 
 - [x] **C1 · P0** · Typography và rich text · DONE trong `a85450d`/`7445a9f`. Định dạng riêng hai cụm từ trong cùng ô chữ tiếng Việt qua GUI và agent; insert/delete/newline/width resize giữ dấu và phạm vi; undo và legacy document regression pass trong production App v37. Follow-ups #19–#21.
-- [ ] **C2 · P0** · Gradient, viền và bóng · Tạo gradient tuyến tính và hướng tâm có nhiều điểm màu. Sửa viền, độ mờ, độ nhòe và độ lệch bóng độc lập. So ảnh xuất khi xoay hình với preview.
+- [x] **C2 · P0** · Gradient, viền và bóng · DONE trong `ee4b3cd`/`2904fca`. Linear/radial multi-stop gradient qua GUI và agent; stroke/element/shadow opacity, blur và offset độc lập; undo/reopen/legacy regression và rotated preview/export/headless comparison pass trong production App v38. Visual editor UX nâng cao ở #22.
 - [ ] **C3 · P0** · Mask, clipping và chỉnh ảnh · Áp mặt nạ hình học, dịch ảnh trong khung và chỉnh sáng, tương phản. Gỡ mặt nạ và đặt lại hiệu chỉnh phải phục hồi ảnh gốc, giữ crop đã lưu.
 - [ ] **C4 · P0** · SVG import/export · Công bố tập hỗ trợ ban đầu gồm hình cơ bản, chữ, nhóm và transform. Xuất rồi nhập lại vẫn sửa từng lớp. Cảnh báo thuộc tính chưa hỗ trợ, chặn script và tham chiếu ngoài.
 - [ ] **C5 · P1** · Vector và Bézier · Thêm, di chuyển, xóa nút, chỉnh tay nắm và đóng/mở đường. Kiểm tra undo từng thao tác và xuất/nhập SVG giữ hình học.

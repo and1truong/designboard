@@ -31,6 +31,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast. Danh sách dưới đây chỉ giữ ticket mở.
 
 
+- #22 — Visual gradient editor UX beyond numeric controls: https://github.com/and1truong/designboard/issues/22
 - #19 — Rich text scaling/input bounds and normalization optimization: https://github.com/and1truong/designboard/issues/19
 - #20 — GUI parity for per-range font family/size/color: https://github.com/and1truong/designboard/issues/20
 - #21 — Define/test style.copy behavior for rich-text ranges: https://github.com/and1truong/designboard/issues/21
