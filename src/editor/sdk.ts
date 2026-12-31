@@ -1,4 +1,5 @@
 import type { EditorCommand } from './core/EditorCore';
+import { commandRegistrySnapshot } from './core/commandRegistry';
 import type { DataRow } from './dataBinding';
 import type { ElementAnimation } from './models/document';
 import { getEditorCore, useEditorStore } from '../stores/editorStore';
@@ -6,6 +7,7 @@ import { getEditorCore, useEditorStore } from '../stores/editorStore';
 export interface WrivenStudioSdk {
   version: string;
   execute: (command: EditorCommand) => unknown;
+  commandRegistry: () => unknown;
   generate: (prompt: string, width?: number, height?: number) => unknown;
   dataApply: (row: DataRow) => unknown;
   bulkGenerate: (rows: DataRow[] | string) => unknown;
@@ -37,6 +39,7 @@ export function createStudioSdk(): WrivenStudioSdk {
   return {
     version: '1.0.0-alpha.5',
     execute: (command) => useEditorStore.getState().execute(command),
+    commandRegistry: () => commandRegistrySnapshot(),
     generate: (prompt, width, height) => useEditorStore.getState().generateDesign(prompt, width, height),
     dataApply: (row) => useEditorStore.getState().execute({ type: 'data.apply', payload: { row } }),
     bulkGenerate: (rows) => useEditorStore.getState().execute({ type: 'bulk.generate', payload: { rows } }),

@@ -49,6 +49,7 @@ npm run lint
 The editor installs `window.wrivenStudio` in the browser console:
 
 ```js
+wrivenStudio.commandRegistry() // canonical command metadata + payload JSON schemas
 wrivenStudio.inspect()
 wrivenStudio.find({ role: 'headline', pageId: 'page_1' })
 wrivenStudio.execute({
@@ -98,7 +99,7 @@ Every GUI mutation goes through the same command-oriented document model, so age
 - Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
 - Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.
 - Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
-- Semantic properties, alignment/centering commands, border radius, stroke, opacity, validation and agent inspection output.
+- Semantic properties, edge alignment/distribution, copy/paste style, centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
 - Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.
 - Bulk generation/data binding MVP: CSV or JSON rows bind into `{{field}}` tokens through `data.apply` and `bulk.generate`; active page acts as the template, each row becomes an editable page, the Bulk generation panel supports paste-and-generate, and CLI/MCP expose the same workflow.
@@ -119,10 +120,11 @@ npm run design -- render bulk.design.json --all-pages --output-dir exports/pages
 npm run design -- apply poster.design.json examples/commands/promo-banner.json --output poster.design.json
 npm run design -- inspect poster.design.json
 npm run design -- validate poster.design.json
+npm run design -- commands
 npm run design -- render poster.design.json --output poster.png
 ```
 
-`apply` supports batch transactions with rollback and one-step undo semantics in the core. `asset.import` accepts either `asset.dataUrl` or a local `asset.path` that the CLI embeds as a data URL.
+`commands` prints the canonical machine-readable command registry: descriptions, payload JSON schemas, examples, surface mappings and test evidence. `apply` supports batch transactions with rollback and one-step undo semantics in the core. `asset.import` accepts either `asset.dataUrl` or a local `asset.path` that the CLI embeds as a data URL.
 
 ## Cloud API
 
@@ -222,6 +224,7 @@ Example MCP client configuration:
 
 Exposed tools:
 
+- `list_commands`
 - `create_document`
 - `generate_design`
 - `bulk_generate`
@@ -236,7 +239,7 @@ Exposed tools:
 - `export_png`
 - `export_jpeg`
 
-`apply_transaction` is atomic: every command is validated, all mutations roll back on failure, successful batches create one undo step, and `dryRun` never writes to disk. Inspection and query commands are read-only and do not increment document revisions.
+`list_commands` returns the same canonical registry as the browser SDK and CLI. `apply_transaction` is atomic: every command is validated, all mutations roll back on failure, successful batches create one undo step, and `dryRun` never writes to disk. Inspection and query commands are read-only and do not increment document revisions.
 
 ## Document principles
 

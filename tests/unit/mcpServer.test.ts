@@ -40,6 +40,7 @@ describe('Wriven design MCP server', () => {
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
       'create_document',
+      'list_commands',
       'generate_design',
       'bulk_generate',
       'apply_transaction',
@@ -48,6 +49,13 @@ describe('Wriven design MCP server', () => {
       'render_preview',
       'export_png',
     ]));
+
+    const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
+    expect(registry).toHaveLength(50);
+    expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
+      payloadJsonSchema: expect.objectContaining({ type: 'object' }),
+      surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
+    });
 
     const generatedPath = join(directory, 'generated.design.json');
     const generated = payload(await client.callTool({

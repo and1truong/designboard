@@ -1019,6 +1019,7 @@ export function PropertiesPanel() {
   const centerSelected = useEditorStore((state) => state.centerSelected);
   const reorderSelected = useEditorStore((state) => state.reorderSelected);
   const execute = useEditorStore((state) => state.execute);
+  const [styleSourceId, setStyleSourceId] = useState<string | null>(null);
   const selected = document.elements.find((element) => element.id === selectedIds[0]);
 
   if (!selected) {
@@ -1047,6 +1048,22 @@ export function PropertiesPanel() {
           <button className="mini-button" onClick={() => execute({ type: 'transform.flip', payload: { id: selected.id, axis: 'horizontal' } })} title="Flip horizontal"><FlipHorizontal2 size={14} /></button>
           <button className="mini-button" onClick={() => execute({ type: 'transform.flip', payload: { id: selected.id, axis: 'vertical' } })} title="Flip vertical"><FlipVertical2 size={14} /></button>
         </div>
+
+        <section>
+          <h3>Arrange</h3>
+          <div className="quick-row">
+            <button className="mini-button" onClick={() => execute({ type: 'layout.align', payload: { ids: selectedIds, edge: 'left' } })} title="Align left">Left</button>
+            <button className="mini-button" onClick={() => execute({ type: 'layout.align', payload: { ids: selectedIds, edge: 'centerX' } })} title="Align center X">Center X</button>
+            <button className="mini-button" onClick={() => execute({ type: 'layout.align', payload: { ids: selectedIds, edge: 'right' } })} title="Align right">Right</button>
+            <button className="mini-button" onClick={() => execute({ type: 'layout.align', payload: { ids: selectedIds, edge: 'top' } })} title="Align top">Top</button>
+            <button className="mini-button" onClick={() => execute({ type: 'layout.align', payload: { ids: selectedIds, edge: 'centerY' } })} title="Align center Y">Center Y</button>
+            <button className="mini-button" onClick={() => execute({ type: 'layout.align', payload: { ids: selectedIds, edge: 'bottom' } })} title="Align bottom">Bottom</button>
+          </div>
+          <div className="quick-row">
+            <button className="mini-button" disabled={selectedIds.length < 3} onClick={() => execute({ type: 'layout.distribute', payload: { ids: selectedIds, axis: 'horizontal' } })} title="Distribute horizontally">Distribute H</button>
+            <button className="mini-button" disabled={selectedIds.length < 3} onClick={() => execute({ type: 'layout.distribute', payload: { ids: selectedIds, axis: 'vertical' } })} title="Distribute vertically">Distribute V</button>
+          </div>
+        </section>
 
         <section>
           <h3>Position</h3>
@@ -1078,6 +1095,18 @@ export function PropertiesPanel() {
 
         <section>
           <h3>Style</h3>
+          <div className="quick-row">
+            <button className="mini-button" onClick={() => setStyleSourceId(selected.id)} title="Copy style">Copy style</button>
+            <button
+              className="mini-button"
+              disabled={!styleSourceId || !selectedIds.some((id) => id !== styleSourceId)}
+              onClick={() => {
+                if (!styleSourceId) return;
+                execute({ type: 'style.copy', payload: { sourceId: styleSourceId, targetIds: selectedIds.filter((id) => id !== styleSourceId) } });
+              }}
+              title={styleSourceId ? `Paste style from ${styleSourceId}` : 'Copy a style first'}
+            >Paste style</button>
+          </div>
           {selected.type === 'text' && <TextProperties element={selected} update={update} />}
           {selected.type !== 'text' && selected.type !== 'image' && <ShapeProperties element={selected} update={update} />}
           {selected.type === 'image' && <ImageProperties element={selected} update={update} />}

@@ -892,6 +892,40 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('uses GUI arrange and style copy controls for layout parity operations', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.transaction('Arrange parity fixture', [
+        { type: 'element.create', payload: { id: 'alpha_shape', type: 'rectangle', name: 'Alpha shape', x: 100, y: 100, width: 100, height: 80, fill: '#111111', opacity: 0.5 } },
+        { type: 'element.create', payload: { id: 'beta_shape', type: 'rectangle', name: 'Beta shape', x: 300, y: 180, width: 100, height: 80, fill: '#222222', opacity: 1 } },
+        { type: 'element.create', payload: { id: 'gamma_shape', type: 'rectangle', name: 'Gamma shape', x: 600, y: 260, width: 100, height: 80, fill: '#333333', opacity: 1 } },
+      ]);
+    });
+    await page.waitForTimeout(300);
+
+    await page.locator('.layer-row').filter({ hasText: 'Alpha shape' }).locator('.layer-label').click();
+    await page.locator('.layer-row').filter({ hasText: 'Beta shape' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.locator('.layer-row').filter({ hasText: 'Gamma shape' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.getByTitle('Align top').click();
+    await page.waitForFunction(() => ['alpha_shape', 'beta_shape', 'gamma_shape'].every((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.y === 100));
+
+    await page.getByTitle('Distribute horizontally').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return ['alpha_shape', 'beta_shape', 'gamma_shape'].map((id) => doc.elements.find((item: any) => item.id === id)?.x).join(',') === '100,350,600';
+    });
+
+    await page.locator('.layer-row').filter({ hasText: 'Alpha shape' }).locator('.layer-label').click();
+    await page.getByTitle('Copy style').click();
+    await page.locator('.layer-row').filter({ hasText: 'Beta shape' }).locator('.layer-label').click();
+    await page.getByTitle(/Paste style from alpha_shape/).click();
+    await page.waitForFunction(() => {
+      const beta = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'beta_shape');
+      return beta?.fill === '#111111' && beta?.opacity === 0.5;
+    });
+    await page.close();
+  }, 30000);
+
   it('matches the browser preview with the PNG export pixel pipeline', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {

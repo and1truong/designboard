@@ -1,6 +1,6 @@
 # Ma trận chức năng thiết kế
 
-Audit A1 tại commit `7d3d215` (trước commit tài liệu này). Trạng thái:
+Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau commit `736322c`. Trạng thái:
 
 - **V** = có test tự động hoặc bằng chứng browser gắn với commit.
 - **G** = code path GUI/API tồn tại nhưng chưa có regression riêng cho đúng thao tác đó.
@@ -18,8 +18,22 @@ Audit A1 tại commit `7d3d215` (trước commit tài liệu này). Trạng thá
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
 | GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/shadow/share/animation. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
+| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 50 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
 Kết luận dependency A1: **PASS có bằng chứng**. Core command/model/data/generation/template chỉ phụ thuộc TypeScript/Zod và các module cùng core; không phụ thuộc React, DOM, Canvas, Fabric, MCP, browser APIs hay cloud services. Điều này được guard bằng D1.
+
+
+## B1 canonical registry update
+
+Sau audit A1, canonical source of truth không còn là test constant. `src/editor/core/commandRegistry.ts` hiện chứa cho mỗi command: mô tả, mutation/read-only classification, zod payload schema, JSON schema generated, example payload, test evidence, và GUI/SDK/CLI/MCP surface mapping. `npm run generate:capabilities` render [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md); `tests/unit/commandRegistry.test.ts` fail khi:
+
+- core switch và registry lệch nhau;
+- thiếu schema/example/evidence;
+- generated matrix stale;
+- evidence file không tồn tại hoặc regex mapping không còn match, nghĩa là xóa GUI/API mapping sẽ phá build;
+- payload sai type được thực thi thay vì trả `INVALID_COMMAND_PAYLOAD` trước mutation.
+
+Registry được expose qua SDK `window.wrivenStudio.commandRegistry()`, CLI `npm run design -- commands`, và MCP tool `list_commands`. Bảng dưới vẫn là human-readable audit matrix; generated file là machine-facing matrix.
 
 ## Ma trận command core
 
@@ -50,7 +64,7 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `transform.resize` | transform | N/A | V | V | V | Alias semantic của element.update; GUI resize commit element.update. |
 | `transform.rotate` | transform | N/A | V | V | V | Alias semantic của element.update; GUI rotate/properties commit element.update. |
 | `style.apply` | element | N/A | V | V | V | Batch convenience; GUI multi-edit dùng transaction element.update cùng kết quả. |
-| `style.copy` | element | X | V | V | V | Thiếu GUI style copy/paste; issue #12. Core C1. |
+| `style.copy` | element | V | V | V | V | GUI Copy/Paste style + browser regression arrange/style-copy; core C1. |
 | `transform.flip` | transform | V | V | V | V | GUI flip buttons + E2E từ audit commit 7d3d215; core C1. |
 | `animation.set` | animation | G | V | V | V | GUI animation panel có code path; E2E kiểm panel nhưng chưa click set trực tiếp. Core C1. |
 | `animation.clear` | animation | G | V | V | V | Cùng animation panel; chưa có click regression riêng. Core C1. |
@@ -63,10 +77,10 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `asset.inspect` | asset | N/A | V | V | V | Metadata read-only API; GUI asset panel không hiển thị đủ metadata nên không có human operation tương đương. |
 | `layer.forward` | layer | G | V | V | V | GUI buttons có code path; chưa click regression riêng. Core C1. |
 | `layer.backward` | layer | G | V | V | V | GUI buttons có code path; chưa click regression riêng. Core C1. |
-| `layer.reorder` | layer | X | V | V | V | Thiếu arbitrary-index reorder GUI; issue #12. Có thể compose forward/backward. |
+| `layer.reorder` | layer | N/A | V | V | V | Composition helper documented trong registry/CAPABILITY_MATRIX: GUI forward/backward compose arbitrary reordering; không cần numeric-index control riêng. |
 | `layout.center` | layout | G | V | V | V | GUI H/V center có code path; chưa click regression riêng. Core C1. |
-| `layout.align` | layout | X | V | V | V | GUI chỉ center qua layout.center, thiếu align edges; issue #12. |
-| `layout.distribute` | layout | X | V | V | V | Thiếu GUI distribute; issue #12. Core/CLI đã test. |
+| `layout.align` | layout | V | V | V | V | GUI Align edge buttons + browser regression arrange/style-copy; core C1. |
+| `layout.distribute` | layout | V | V | V | V | GUI Distribute H/V buttons + browser regression arrange/style-copy; core/CLI test. |
 | `query.find` | query | N/A | V | V | V | API/read model, không phải human design operation; core C1/MCP find. |
 | `query.get` | query | N/A | V | V | V | API/read model; core C1. |
 | `query.list` | query | N/A | V | V | V | API/read model; CLI sequential apply test. |
@@ -114,6 +128,6 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 
 1. **DONE trong audit** — batch lỗi/dry-run đã được sửa và test: structured `errorCode`, `commandIndex`, `failedCommandIndex`; dry-run chạy sequential trong sandbox và không đổi document/revision/history.
 2. **DONE trong audit** — flip đã có GUI control và browser regression; trước audit đây là agent-only visual operation.
-3. **OPEN** — `style.copy`, arbitrary `layer.reorder`, edge `layout.align`, `layout.distribute` thiếu GUI hoặc chưa có lý do composition-helper được ghi chính thức: [issue #12](https://github.com/and1truong/designboard/issues/12).
-4. **OPEN** — chưa có machine-readable registry/payload schema làm source of truth; test constant chỉ là guard tạm thời: [issue #14](https://github.com/and1truong/designboard/issues/14).
+3. **DONE trong B1** — `style.copy`, edge `layout.align`, `layout.distribute` có GUI và browser regression; arbitrary `layer.reorder` được document là composition helper của forward/backward trong canonical registry.
+4. **DONE trong B1** — `src/editor/core/commandRegistry.ts` là source of truth cho command metadata/payload schema/surface mapping; `CAPABILITY_MATRIX.md` generated và CI freshness/mapping guards trong `tests/unit/commandRegistry.test.ts`.
 5. **OPEN** — render parity browser/headless khác biệt đáng kể ở text/font/overflow: [issue #11](https://github.com/and1truong/designboard/issues/11).

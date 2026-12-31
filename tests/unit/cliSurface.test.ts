@@ -22,6 +22,17 @@ async function runCli(args: string[]): Promise<{ stdout: string; stderr: string 
 }
 
 describe('design CLI audit surface', () => {
+  it('exports the canonical machine-readable command registry', async () => {
+    const result = await runCli(['commands']);
+    const registry = JSON.parse(result.stdout);
+    expect(registry).toHaveLength(50);
+    expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
+      description: expect.any(String),
+      payloadJsonSchema: expect.objectContaining({ type: 'object' }),
+      surfaces: expect.objectContaining({ cli: expect.objectContaining({ support: 'generic' }) }),
+    });
+  }, 30000);
+
   it('applies generic core commands transactionally and preserves dry-run state', async () => {
     const input = join(directory, 'audit.design.json');
     const commandsPath = join(directory, 'commands.json');

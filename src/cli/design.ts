@@ -2,6 +2,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
+import { commandRegistrySnapshot } from '../editor/core/commandRegistry';
 import { createEmptyDocument } from '../editor/models/document';
 import { hydrateAssetPaths, loadDocument, renderDocumentFile, renderDocumentImage, saveDocument } from '../editor/services/HeadlessDesignService';
 
@@ -71,6 +72,11 @@ async function main(): Promise<void> {
     const core = new EditorCore(createEmptyDocument(width, height, name));
     await saveDocument(output, core);
     console.log(JSON.stringify({ ok: true, output, width, height }, null, 2));
+    return;
+  }
+
+  if (command === 'commands') {
+    console.log(JSON.stringify(commandRegistrySnapshot(), null, 2));
     return;
   }
 

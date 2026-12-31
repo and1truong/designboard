@@ -1,17 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
+import { COMMAND_REGISTRY } from '../../src/editor/core/commandRegistry';
 import { createEmptyDocument, serializeDocument, parseDocument } from '../../src/editor/models/document';
 
-export const CORE_COMMAND_TYPES = [
-  'data.apply', 'bulk.generate', 'design.generate', 'template.apply', 'document.create', 'document.open', 'document.save',
-  'document.rename', 'document.resize', 'document.background', 'page.add', 'page.select', 'page.rename', 'page.duplicate',
-  'page.delete', 'element.create', 'element.update', 'element.style', 'style.set', 'transform.move', 'transform.resize',
-  'transform.rotate', 'style.apply', 'style.copy', 'transform.flip', 'animation.set', 'animation.clear', 'element.delete',
-  'element.duplicate', 'element.group', 'element.ungroup', 'asset.import', 'asset.list', 'asset.inspect', 'layer.forward',
-  'layer.backward', 'layer.reorder', 'layout.center', 'layout.align', 'layout.distribute', 'query.find', 'query.get', 'query.list',
-  'query.bounds', 'document.inspect', 'validate.document', 'validate.layout', 'validate.overflow', 'history.undo', 'history.redo',
-] as const;
+export const CORE_COMMAND_TYPES = COMMAND_REGISTRY.map((definition) => definition.type);
 
 const pixelDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 

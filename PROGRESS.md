@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-- Audit A1–A3 đã DONE ở mức publish baseline; xem [CAPABILITIES](CAPABILITIES.md), [BENCHMARKS](BENCHMARKS.md), `audit/a3/`. Ưu tiên tiếp theo là B1/B2 và các issue #11–#15. Vẫn tạm hoãn mở rộng thương mại phase 6.
+- B1 command registry/parity đã DONE ở mức code/test/docs; production deploy/evidence đang được hoàn tất. Ưu tiên tiếp theo là B2 (#11/#13/#15) rồi B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
 
@@ -17,6 +17,32 @@
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
 
+## B1 — machine-readable command registry và GUI parity
+
+Phạm vi: hoàn thành issue #14 và #12 sau audit A1.
+
+### Kết quả code/test
+
+- `src/editor/core/commandRegistry.ts` là canonical source of truth cho 50 command: description, mutation/read-only, zod payload schema, generated JSON schema, example payload, test evidence, GUI/SDK/CLI/MCP surface mapping và CI-checkable evidence regex.
+- Core validate payload trước khi mutate; sai type trả structured `INVALID_COMMAND_PAYLOAD`, transaction rollback giữ nguyên document/revision.
+- Registry được expose qua SDK `window.wrivenStudio.commandRegistry()`, CLI `npm run design -- commands`, MCP `list_commands`.
+- `npm run generate:capabilities` generate [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md); freshness được test bằng `tests/unit/commandRegistry.test.ts`.
+- GUI parity mới: edge align (`left/centerX/right/top/centerY/bottom`), distribute horizontal/vertical, copy/paste style. `layer.reorder` được quyết định là composition helper vì forward/backward compose được arbitrary ordering; lý do nằm trong registry/generated matrix.
+- Browser regression mới đi qua GUI thật: ctrl-select 3 layers, Align top, Distribute horizontally, Copy style từ Alpha, Paste style vào Beta.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm run test -- --reporter=dot` PASS **72/72** trên 9 files.
+- Negative mapping proof: tạm xóa literal `layout.align` khỏi `PropertiesPanel.tsx` làm `tests/unit/commandRegistry.test.ts` exit 1 với đúng lỗi `layout.align mapping missing`; restore file thì test exit 0.
+
+### Giới hạn/caveat
+
+- `evidencePattern` là source-level CI guard, không thay thế UX/browser test; nó chỉ chứng minh mapping chưa bị xóa khỏi source.
+- Một số alias/composition/read-model operations vẫn N/A trong GUI theo lý do đã document; đây là intentional exception, không phải gap mở.
+- Production deploy/evidence của B1 được ghi ở phần deploy tiếp theo sau khi hoàn tất.
+
 ## Audit A1–A3 — baseline đã hoàn thành
 
 Phạm vi theo [ROADMAP](ROADMAP.md): kiểm tra core/design operations, chạy hai chiều human ↔ agent, đo performance/render comparison, publish gaps trước khi mở rộng SaaS.
@@ -27,7 +53,7 @@ Phạm vi theo [ROADMAP](ROADMAP.md): kiểm tra core/design operations, chạy 
 - Command inventory PASS: 50/50 command case labels trong `EditorCore` được chạy trong `tests/unit/commandCoverage.test.ts`; test đồng bộ command list với core switch để CI báo khi thêm command chưa audit.
 - Surface pass-through PASS: CLI generic `apply` trong `tests/unit/cliSurface.test.ts`, MCP `apply_transaction` trong `tests/unit/mcpServer.test.ts`, browser SDK `execute/transaction` trong browser regression. CAPABILITIES đánh giá theo quy ước generic apply đã kiểm chứng cùng core.
 - Matrix đã publish trong [CAPABILITIES.md](CAPABILITIES.md): 24/24 nhóm outcome GUI có structural API mapping; 14/24 có browser/API regression khá trực tiếp, 3/24 mostly verified; 7/24 còn test/evidence gap, tracked B5.
-- Gap mở: style copy/arbitrary reorder/edge align/distribute chưa có GUI hoặc chưa có justification chính thức — [issue #12](https://github.com/and1truong/designboard/issues/12). Machine-readable registry/payload schema chưa có — [issue #14](https://github.com/and1truong/designboard/issues/14).
+- Gap phát hiện tại thời điểm audit: style copy/arbitrary reorder/edge align/distribute thiếu GUI hoặc justification — issue #12; thiếu machine-readable registry/payload schema — issue #14. Cả hai đã xử lý trong B1 phía trên.
 
 ### A2 — hai chiều human ↔ agent: DONE
 

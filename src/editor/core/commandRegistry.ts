@@ -1,0 +1,336 @@
+import { z } from 'zod';
+import { assetSchema, designDocumentSchema } from '../models/document';
+
+const id = z.string().min(1);
+const optionalId = id.optional();
+const numberValue = z.number();
+const stringValue = z.string();
+const booleanValue = z.boolean();
+const unknownValue = z.unknown();
+const stringArray = z.array(z.string());
+const ids = z.array(id).min(1);
+const patch = z.record(z.string(), z.unknown());
+
+const emptyPayload = z.looseObject({});
+const idPayload = z.looseObject({ id });
+const optionalIdPayload = z.looseObject({ id: optionalId });
+const elementPatchPayload = z.looseObject({
+  id,
+  x: numberValue.optional(),
+  y: numberValue.optional(),
+  width: numberValue.optional(),
+  height: numberValue.optional(),
+  rotation: numberValue.optional(),
+  opacity: numberValue.optional(),
+  visible: booleanValue.optional(),
+  locked: booleanValue.optional(),
+});
+const queryPayload = z.looseObject({
+  id: optionalId,
+  type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
+  role: stringValue.optional(),
+  groupId: stringValue.optional(),
+  pageId: stringValue.optional(),
+  tag: stringValue.optional(),
+  text: stringValue.optional(),
+});
+const validationPayload = z.looseObject({ checks: stringArray.optional() });
+
+export type GuiSupport = 'direct' | 'composition' | 'agent-facing' | 'adapter';
+export type SurfaceSupport = 'generic' | 'convenience' | 'direct';
+
+export interface SurfaceMapping {
+  support: SurfaceSupport | GuiSupport;
+  evidence: string;
+  evidencePattern?: string;
+  notes?: string;
+}
+
+export interface CommandDefinition {
+  type: string;
+  description: string;
+  mutating: boolean;
+  payloadSchema: z.ZodTypeAny;
+  payloadJsonSchema: Record<string, unknown>;
+  examplePayload?: Record<string, unknown>;
+  testEvidence: string[];
+  surfaces: {
+    gui: SurfaceMapping;
+    sdk: SurfaceMapping;
+    cli: SurfaceMapping;
+    mcp: SurfaceMapping;
+  };
+}
+
+function guiMapping(support: GuiSupport, evidence: string, notes?: string, evidencePattern?: string): SurfaceMapping {
+  return { support, evidence, ...(evidencePattern ? { evidencePattern } : {}), ...(notes ? { notes } : {}) };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function defaultSurfaces(gui: SurfaceMapping, notes?: string): CommandDefinition['surfaces'] {
+  return {
+    gui,
+    sdk: { support: 'generic', evidence: 'src/editor/sdk.ts', evidencePattern: 'execute:\\s*\\(command\\)', notes: 'window.wrivenStudio.execute/transaction pass core commands through' },
+    cli: { support: 'generic', evidence: 'src/cli/design.ts', evidencePattern: "command === 'apply'", notes: 'design apply accepts arbitrary core command JSON' },
+    mcp: { support: 'generic', evidence: 'src/mcp/designServer.ts', evidencePattern: 'apply_transaction', notes: 'apply_transaction accepts arbitrary core command JSON', ...(notes ? { notes } : {}) },
+  };
+}
+
+function defineCommand(input: {
+  type: string;
+  description: string;
+  mutating?: boolean;
+  payloadSchema?: z.ZodTypeAny;
+  examplePayload?: Record<string, unknown>;
+  testEvidence?: string[];
+  gui?: SurfaceMapping;
+}): CommandDefinition {
+  const payloadSchema = input.payloadSchema ?? emptyPayload;
+  return {
+    type: input.type,
+    description: input.description,
+    mutating: input.mutating ?? true,
+    payloadSchema,
+    payloadJsonSchema: z.toJSONSchema(payloadSchema) as Record<string, unknown>,
+    ...(input.examplePayload ? { examplePayload: input.examplePayload } : {}),
+    testEvidence: input.testEvidence ?? ['tests/unit/commandCoverage.test.ts'],
+    surfaces: defaultSurfaces((() => {
+      const gui = input.gui ?? guiMapping('agent-facing', 'src/editor/core/EditorCore.ts', 'Agent/read-model operation without a direct user editing gesture');
+      return !gui.evidencePattern ? { ...gui, evidencePattern: escapeRegExp(input.type) } : gui;
+    })()),
+  };
+}
+
+const directGui = (evidence: string, notes?: string, evidencePattern?: string) => guiMapping('direct', evidence, notes, evidencePattern);
+const compositionGui = (notes: string, evidencePattern?: string) => guiMapping('composition', 'src/components/PropertiesPanel.tsx', notes, evidencePattern);
+const agentFacing = (notes: string, evidencePattern?: string) => guiMapping('agent-facing', 'src/editor/core/EditorCore.ts', notes, evidencePattern);
+
+export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
+  defineCommand({
+    type: 'data.apply', description: 'Apply one CSV/JSON-like data row to token fields in the current document.',
+    payloadSchema: z.looseObject({ row: unknownValue.optional(), values: unknownValue.optional(), rows: unknownValue.optional(), data: unknownValue.optional(), pageId: stringValue.optional() }),
+    examplePayload: { row: { headline: 'Tết Sale 50%' } }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'bulk.generate', description: 'Generate one page per data row using the active page as a token template.',
+    payloadSchema: z.looseObject({ rows: unknownValue.optional(), data: unknownValue.optional(), csv: unknownValue.optional() }),
+    examplePayload: { rows: 'headline\nOne\nTwo' }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'design.generate', description: 'Generate a new editable design from a prompt and replace the document atomically.',
+    payloadSchema: z.looseObject({ prompt: stringValue.optional(), width: numberValue.optional(), height: numberValue.optional(), name: stringValue.optional() }),
+    examplePayload: { prompt: 'Coffee launch poster', width: 1080, height: 1080 }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'generateDesign\\('),
+  }),
+  defineCommand({
+    type: 'template.apply', description: 'Replace the document with a built-in template rendered with variable values.',
+    payloadSchema: z.looseObject({ template: stringValue.optional(), width: numberValue.optional(), height: numberValue.optional(), variables: z.record(z.string(), z.unknown()).optional() }),
+    examplePayload: { template: 'promo', variables: { headline: 'New collection' } }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'document.create', description: 'Create a new empty document with the requested size and name.',
+    payloadSchema: z.looseObject({ width: numberValue.optional(), height: numberValue.optional(), name: stringValue.optional() }),
+    examplePayload: { width: 1080, height: 1080, name: 'Untitled Design' }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'document.open', description: 'Replace the editing session with a validated semantic design document.',
+    payloadSchema: z.looseObject({ document: designDocumentSchema }), examplePayload: { document: { id: 'doc', version: 1, revision: 0, name: 'Opened', width: 1080, height: 1080, background: '#FFFFFF', pages: [{ id: 'page_1', name: 'Page 1' }], activePageId: 'page_1', assets: [], elements: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' } }, gui: directGui('src/components/TopBar.tsx', undefined, 'openDocumentJson'),
+  }),
+  defineCommand({
+    type: 'document.save', description: 'Serialize and return the current semantic document; persistence belongs to adapters.', mutating: false,
+    gui: guiMapping('adapter', 'src/editor/services/StorageService.ts', 'GUI persistence uses autosave/cloud/file adapters; this core command is a read/serialize operation', 'save\\(document'), testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'document.rename', description: 'Rename the current design document.',
+    payloadSchema: z.looseObject({ name: stringValue.optional() }), examplePayload: { name: 'Tết poster' }, gui: directGui('src/components/TopBar.tsx'),
+  }),
+  defineCommand({
+    type: 'document.resize', description: 'Resize the design canvas.',
+    payloadSchema: z.looseObject({ width: numberValue, height: numberValue }), examplePayload: { width: 1080, height: 1080 }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'document.background', description: 'Set the canvas background color.',
+    payloadSchema: z.looseObject({ color: stringValue }), examplePayload: { color: '#FFFFFF' }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'page.add', description: 'Add a page and select it.',
+    payloadSchema: z.looseObject({ id: optionalId, name: stringValue.optional() }), examplePayload: { name: 'Page 2' }, gui: directGui('src/components/Viewport.tsx'),
+  }),
+  defineCommand({
+    type: 'page.select', description: 'Select the active page.',
+    payloadSchema: z.looseObject({ id }), examplePayload: { id: 'page_1' }, gui: directGui('src/components/Viewport.tsx'),
+  }),
+  defineCommand({
+    type: 'page.rename', description: 'Rename a page, defaulting to the active page.',
+    payloadSchema: optionalIdPayload.extend({ name: stringValue.optional() }), examplePayload: { id: 'page_1', name: 'Cover' }, gui: directGui('src/components/Viewport.tsx'),
+  }),
+  defineCommand({
+    type: 'page.duplicate', description: 'Duplicate a page and its elements with remapped ids.',
+    payloadSchema: z.looseObject({ id: optionalId, newId: optionalId, name: stringValue.optional() }), examplePayload: { id: 'page_1' }, gui: directGui('src/components/Viewport.tsx'),
+  }),
+  defineCommand({
+    type: 'page.delete', description: 'Delete a page and its elements, except the last remaining page.',
+    payloadSchema: optionalIdPayload, examplePayload: { id: 'page_2' }, gui: directGui('src/components/Viewport.tsx'),
+  }),
+  defineCommand({
+    type: 'element.create', description: 'Create a text, image, rectangle, ellipse, or line element.',
+    payloadSchema: z.looseObject({ id: optionalId, type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(), x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(), pageId: stringValue.optional(), assetId: stringValue.optional(), content: stringValue.optional() }),
+    examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120 }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'element.update', description: 'Patch arbitrary semantic fields on one element.',
+    payloadSchema: elementPatchPayload, examplePayload: { id: 'headline', x: 120 }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'element.style', description: 'Compatibility alias for patching style fields on one element.',
+    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', fill: '#111827' }, gui: compositionGui('GUI edits style through element.update/property controls; alias exists for API compatibility', 'updateElement'),
+  }),
+  defineCommand({
+    type: 'style.set', description: 'Compatibility alias for setting style fields on one element.',
+    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', opacity: 0.8 }, gui: compositionGui('GUI edits style through element.update/property controls; alias exists for API compatibility', 'updateElement'),
+  }),
+  defineCommand({
+    type: 'transform.move', description: 'Move an element by setting its x/y position.',
+    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', x: 100, y: 100 }, gui: compositionGui('GUI moves elements through pointer transforms and numeric fields committed as element.update', 'label="X"'),
+  }),
+  defineCommand({
+    type: 'transform.resize', description: 'Resize an element by setting width/height.',
+    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', width: 200, height: 100 }, gui: compositionGui('GUI resizes elements through handles and numeric fields committed as element.update', 'label="W"'),
+  }),
+  defineCommand({
+    type: 'transform.rotate', description: 'Rotate an element by setting its rotation angle.',
+    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', rotation: 15 }, gui: compositionGui('GUI rotates through canvas controls/numeric fields committed as element.update', 'label="Rotate"'),
+  }),
+  defineCommand({
+    type: 'style.apply', description: 'Apply the same style patch to multiple elements.',
+    payloadSchema: z.looseObject({ id: optionalId, ids: ids.optional(), style: patch.optional(), patch: patch.optional() }), examplePayload: { ids: ['a', 'b'], style: { opacity: 0.8 } }, gui: compositionGui('GUI multi-selection property edits produce equivalent per-element updates', 'selectedIds'),
+  }),
+  defineCommand({
+    type: 'style.copy', description: 'Copy compatible visual style fields from one source element to target elements.',
+    payloadSchema: z.looseObject({ sourceId: optionalId, from: optionalId, targetId: optionalId, targetIds: ids.optional(), id: optionalId }), examplePayload: { sourceId: 'a', targetIds: ['b', 'c'] }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'transform.flip', description: 'Flip an element horizontally, vertically, or both.',
+    payloadSchema: z.looseObject({ id, axis: z.enum(['horizontal', 'vertical', 'both']).optional(), flipX: booleanValue.optional(), flipY: booleanValue.optional() }), examplePayload: { id: 'shape', axis: 'horizontal' }, gui: directGui('src/components/PropertiesPanel.tsx'), testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'animation.set', description: 'Set semantic animation metadata on an element.',
+    payloadSchema: z.looseObject({ id, preset: z.enum(['fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'zoom', 'spin']).optional(), durationMs: numberValue.optional(), delayMs: numberValue.optional(), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(), loop: booleanValue.optional() }), examplePayload: { id: 'headline', preset: 'fade', durationMs: 700 }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'updateAnimation'),
+  }),
+  defineCommand({
+    type: 'animation.clear', description: 'Remove animation metadata from an element.',
+    payloadSchema: idPayload, examplePayload: { id: 'headline' }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'Enable animation'),
+  }),
+  defineCommand({
+    type: 'element.delete', description: 'Delete one element.',
+    payloadSchema: idPayload, examplePayload: { id: 'shape' }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'element.duplicate', description: 'Duplicate one element with a remapped id and positional offset.',
+    payloadSchema: z.looseObject({ id, newId: optionalId, offsetX: numberValue.optional(), offsetY: numberValue.optional() }), examplePayload: { id: 'shape' }, gui: directGui('src/stores/editorStore.ts', undefined, 'duplicateSelected'),
+  }),
+  defineCommand({
+    type: 'element.group', description: 'Assign two or more elements to a semantic group.',
+    payloadSchema: z.looseObject({ id: optionalId, ids: z.array(id).min(2).optional(), groupId: optionalId }), examplePayload: { ids: ['a', 'b'] }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'element.ungroup', description: 'Remove grouping from element ids or every member of a group.',
+    payloadSchema: z.looseObject({ id: optionalId, ids: ids.optional(), groupId: optionalId }), examplePayload: { groupId: 'group_1' }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'asset.import', description: 'Import or replace an embedded asset in the document.',
+    payloadSchema: z.looseObject({ asset: assetSchema }), examplePayload: { asset: { id: 'asset_1', name: 'image.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,xxx' } }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'asset.list', description: 'List document assets without embedded data URLs.', mutating: false,
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Asset manager UI lists document assets', 'asset-row'),
+  }),
+  defineCommand({
+    type: 'asset.inspect', description: 'Inspect one asset without returning its data URL.', mutating: false,
+    payloadSchema: idPayload, examplePayload: { id: 'asset_1' }, gui: agentFacing('Asset metadata is visible in the asset/image UI, but there is no separate user-facing inspect operation'),
+  }),
+  defineCommand({
+    type: 'layer.forward', description: 'Move an element one step upward in layer order.',
+    payloadSchema: idPayload, examplePayload: { id: 'shape' }, gui: directGui('src/components/LayersPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'layer.backward', description: 'Move an element one step downward in layer order.',
+    payloadSchema: idPayload, examplePayload: { id: 'shape' }, gui: directGui('src/components/LayersPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'layer.reorder', description: 'Move an element to an arbitrary layer index.',
+    payloadSchema: z.looseObject({ id, index: numberValue }), examplePayload: { id: 'shape', index: 0 }, gui: compositionGui('Forward/backward controls compose arbitrary reordering; no separate index field is exposed', 'reorderSelected'),
+  }),
+  defineCommand({
+    type: 'layout.center', description: 'Center an element on the canvas horizontally, vertically, or both.',
+    payloadSchema: z.looseObject({ id, axis: z.enum(['horizontal', 'vertical', 'both']).optional() }), examplePayload: { id: 'shape', axis: 'both' }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'centerSelected'),
+  }),
+  defineCommand({
+    type: 'layout.align', description: 'Align one or more elements to a shared edge/center or to the canvas when one element is supplied.',
+    payloadSchema: z.looseObject({ id: optionalId, ids: ids.optional(), edge: z.enum(['left', 'right', 'centerX', 'horizontal', 'top', 'bottom', 'centerY', 'vertical']).optional(), axis: stringValue.optional() }), examplePayload: { ids: ['a', 'b'], edge: 'left' }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'layout.distribute', description: 'Distribute three or more elements evenly along horizontal or vertical space.',
+    payloadSchema: z.looseObject({ ids: z.array(id).min(3), axis: z.enum(['horizontal', 'vertical']).optional() }), examplePayload: { ids: ['a', 'b', 'c'], axis: 'horizontal' }, gui: directGui('src/components/PropertiesPanel.tsx'),
+  }),
+  defineCommand({
+    type: 'query.find', description: 'Find elements by semantic id/type/role/group/page/tag/text.', mutating: false,
+    payloadSchema: queryPayload, examplePayload: { role: 'headline' }, gui: agentFacing('Read-model query intended for agents; humans inspect elements visually/in layers'),
+  }),
+  defineCommand({
+    type: 'query.get', description: 'Return one full semantic element by id.', mutating: false,
+    payloadSchema: idPayload, examplePayload: { id: 'headline' }, gui: agentFacing('Read-model query intended for agents'),
+  }),
+  defineCommand({
+    type: 'query.list', description: 'Return all elements in document layer order.', mutating: false,
+    gui: agentFacing('Read-model query intended for agents; humans use the Layers panel'),
+  }),
+  defineCommand({
+    type: 'query.bounds', description: 'Return document bounds or one element bounds.', mutating: false,
+    payloadSchema: optionalIdPayload, examplePayload: { id: 'headline' }, gui: agentFacing('Read-model query intended for agents'),
+  }),
+  defineCommand({
+    type: 'document.inspect', description: 'Return a compact semantic map of pages, elements, roles, tags, bounds, and layer order.', mutating: false,
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Agent-first Inspect button', 'showInspection'),
+  }),
+  defineCommand({
+    type: 'validate.document', description: 'Run deterministic document validation checks.', mutating: false,
+    payloadSchema: validationPayload, gui: directGui('src/components/PropertiesPanel.tsx', 'Agent-first Validate button and pre-export validation', 'showValidation'),
+  }),
+  defineCommand({
+    type: 'validate.layout', description: 'Run layout validation checks for bounds and overlap.', mutating: false,
+    payloadSchema: emptyPayload, gui: compositionGui('Validate button runs document validation including layout rules', 'showValidation'),
+  }),
+  defineCommand({
+    type: 'validate.overflow', description: 'Run text-overflow validation.', mutating: false,
+    payloadSchema: emptyPayload, gui: compositionGui('Validate button runs document validation including overflow rules', 'showValidation'),
+  }),
+  defineCommand({
+    type: 'history.undo', description: 'Undo the latest mutation batch.',
+    gui: directGui('src/components/TopBar.tsx', undefined, 'onClick=\\{undo\\}'), testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'history.redo', description: 'Redo the latest undone mutation batch.',
+    gui: directGui('src/components/TopBar.tsx', undefined, 'onClick=\\{redo\\}'), testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+] as const;
+
+export const COMMAND_REGISTRY_MAP: ReadonlyMap<string, CommandDefinition> = new Map(COMMAND_REGISTRY.map((definition) => [definition.type, definition]));
+
+export function getCommandDefinition(type: string): CommandDefinition | undefined {
+  return COMMAND_REGISTRY_MAP.get(type);
+}
+
+export function commandRegistrySnapshot(): Array<Omit<CommandDefinition, 'payloadSchema'>> {
+  return COMMAND_REGISTRY.map(({ payloadSchema: _payloadSchema, ...definition }) => structuredClone(definition));
+}
+
+export function validatePayloadForCommand(type: string, payload: unknown): string | undefined {
+  const definition = getCommandDefinition(type);
+  if (!definition) return `Unknown command: ${type}`;
+  const result = definition.payloadSchema.safeParse(payload ?? {});
+  if (result.success) return undefined;
+  return `Invalid command payload for ${type}: ${result.error.issues.map((issue) => `${issue.path.join('.') || 'payload'} ${issue.message}`).join('; ')}`;
+}

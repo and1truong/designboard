@@ -56,6 +56,14 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - Disposable production users/workspaces/designs phải cleanup thủ công trong SQLite vì foreign-key cascade không được giả định.
 - Deploy production phải dùng port mới, deploy xong chờ khoảng 15s trước khi tắt server cũ.
 
+## Registry/hardening notes
+
+- `src/editor/core/commandRegistry.ts` là canonical command source of truth. Khi thêm command phải cập nhật registry trước, rồi chạy `npm run generate:capabilities`; generated file không sửa tay.
+- `payloadSchema` có thể strict hơn hành vi coerce cũ của core. Đây là intentional để agent nhận `INVALID_COMMAND_PAYLOAD` trước mutation, nhưng cần kiểm tra compatibility khi nới schema.
+- Surface `evidencePattern` là regex CI guard, không phải proof UX đầy đủ. Nó chứng minh mapping còn tồn tại trong source; behavior vẫn cần browser regression.
+- Negative proof B1: xóa literal `layout.align` khỏi PropertiesPanel làm `tests/unit/commandRegistry.test.ts` exit 1 với đúng lỗi mapping missing; restore file thì test pass.
+- `layer.reorder` cố ý là composition helper: forward/backward có thể đạt mọi ordering, không expose numeric-index control riêng.
+
 ## Bugs/gotchas đáng nhớ từ audit A1–A3
 
 - Dry-run transaction cần chạy cả batch tuần tự trong sandbox bằng transaction semantics, không map từng `execute` độc lập; nếu không failure không dừng đúng vị trí batch.

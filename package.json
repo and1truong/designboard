@@ -12,7 +12,8 @@
     "mcp": "tsx src/mcp/designServer.ts",
     "test": "vitest run",
     "server": "tsx src/server/cloudServer.ts",
-    "start": "tsx src/server/cloudServer.ts"
+    "start": "tsx src/server/cloudServer.ts",
+    "generate:capabilities": "tsx scripts/generateCapabilityMatrix.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

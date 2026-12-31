@@ -13,6 +13,7 @@ import {
 import { applyDataRowToDocument, generateBulkDocument, parseDataRows } from '../dataBinding';
 import { generateEditableDesign } from '../generation';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
+import { validatePayloadForCommand } from './commandRegistry';
 
 export type CommandPayload = Record<string, unknown>;
 
@@ -97,6 +98,7 @@ function errorDetails(error: unknown): { message: string; code: string } {
   else if (message.startsWith('Page not found:')) code = 'PAGE_NOT_FOUND';
   else if (message.startsWith('Asset not found:')) code = 'ASSET_NOT_FOUND';
   else if (message.startsWith('Duplicate page id:')) code = 'DUPLICATE_PAGE_ID';
+  else if (message.startsWith('Invalid command payload for')) code = 'INVALID_COMMAND_PAYLOAD';
   else if (message.includes('validation') || message.includes('Invalid')) code = 'INVALID_DOCUMENT';
   return { message, code };
 }
@@ -438,6 +440,8 @@ export class EditorCore {
   }
 
   private applyCommand(command: EditorCommand): unknown {
+    const payloadError = validatePayloadForCommand(command.type, command.payload);
+    if (payloadError) throw new Error(payloadError);
     const payload = command.payload ?? {};
     switch (command.type) {
       case 'data.apply': {

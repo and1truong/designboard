@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
+import { commandRegistrySnapshot } from '../editor/core/commandRegistry';
 import { createEmptyDocument, type DesignAsset, type DesignDocument } from '../editor/models/document';
 import {
   hydrateAssetPaths,
@@ -66,6 +67,16 @@ export function createDesignMcpServer(): McpServer {
     const file = await stat(documentPath);
     cores.set(documentPath, { core, mtimeMs: file.mtimeMs });
   }
+
+  server.registerTool(
+    'list_commands',
+    {
+      title: 'List design commands',
+      description: 'Return the canonical machine-readable command registry, payload JSON schemas, examples, surface mappings, and test evidence.',
+      inputSchema: {},
+    },
+    async () => jsonResult(commandRegistrySnapshot()),
+  );
 
   server.registerTool(
     'create_document',
