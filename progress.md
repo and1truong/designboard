@@ -280,6 +280,19 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 - 2026-12-30: deploy production App version 21 port `4194`; production recording phát hiện một UI/console regression thật: editor/viewer load workspace design thì Sharing panel tự gọi owner-only `/shares` và browser log 403, đồng thời vẫn hiển thị share buttons dù server deny. Không có permission bypass; editor save revision `r1→r2`, viewer direct save đúng 403.
 - 2026-12-30: fix regression bằng cách skip `/shares` cho workspace non-owner và hiển thị owner-only note thay share controls. Commit `a59afeb`; metadata lock commit `4dbc3be`. Deploy production App version 22 port `4195`; focused recording pass: anonymous/editor/viewer/owner console đều sạch, editor/viewer không phát sinh `/shares` request, chỉ thấy owner-only note, viewer Save disabled và direct save 403, owner vẫn thấy share controls và `/shares` 200. Disposable production users/workspace/design đã cleanup; remaining rows kiểm tra = 0. Final validation sau fix: lint/build pass, **51/51 tests pass**. Evidence v22: `/home/ubuntu/screencasts/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298-edited.mp4`, `/home/ubuntu/screenshots/wriven_v22_editor_viewer_sharing_readonly_composite.png`, `/home/ubuntu/screenshots/wriven_v22_owner_share_controls.png`; evidence workflow đầy đủ v21: `/home/ubuntu/screencasts/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87-edited.mp4`, `/home/ubuntu/screenshots/wriven_v21_owner_workspace_evidence.png`, `/home/ubuntu/screenshots/wriven_v21_editor_viewer_permission_evidence.png`.
 
+## v1.0 phase 5 — đang làm
+
+Mục tiêu tiếp theo của data governance là đóng vòng backup/restore sau khi phase 4 đã có export/delete:
+
+1. Owner đăng nhập có thể import một backup JSON đúng format `wriven-workspace-backup` version 1 thành một workspace mới do chính user đó sở hữu; tên mặc định theo backup hoặc có thể override.
+2. Restore cloud designs + comments vào workspace mới. Import remap design/comment ids để tránh conflict khi restore nhiều lần; importer trở thành owner của các design đã restore. Validate toàn bộ documents/comments trước khi ghi; tối đa 200 designs và 1000 comments/design trong một backup.
+3. Enforce entitlements như create thủ công: workspace ownership limit theo plan và cloud design limit của importer. Import transactional: lỗi bất kỳ document/comment nào thì không tạo nửa workspace.
+4. Security semantics: không restore members/invites/share links/audit cũ vì tokens và identities không nằm an toàn trong backup; importer là sole owner/member ban đầu và phải invite lại members. Workspace mới có audit `workspace.import` với counts và source workspace metadata.
+5. UI trong Cloud panel: chọn file backup JSON, import, hiển thị lỗi validation/limit rõ ràng, auto chọn workspace mới sau restore.
+6. Regression tests backend/GUI, production deploy và recording evidence.
+
+Giới hạn phase 5: restore là disaster recovery/migration một chiều, không phải exact clone org cũ: members/invites/shares/audit history không được khôi phục; share links cũ không revive; server revision của designs reset theo rows mới. Chưa có archive/undelete grace period cho hard-delete, external audit shipping, Stripe/email thật hay realtime CRDT.
+
 ## v1.0 phase 4 — hoàn thành
 
 Mục tiêu tiếp theo của commercial SaaS là workspace lifecycle/data governance sau khi entitlements/transfer/audit đã có:
