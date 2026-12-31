@@ -97,6 +97,53 @@ describe('raster visual generation quality', () => {
     expect(Number(visual.issues[0].details?.overflowXPx)).toBeGreaterThan(100);
   }, 20000);
 
+
+  it('detects rotation-aware glyph overflow instead of skipping rotated text', async () => {
+    const document = wideTextDocument();
+    const headline = document.elements.find((element) => element.id === 'wide_headline');
+    if (!headline) throw new Error('missing headline fixture');
+    headline.rotation = 30;
+    validateDocument(document);
+
+    const visual = await evaluateGeneratedDesignVisual(document);
+
+    expect(visual.passed).toBe(false);
+    expect(visual.issues).toHaveLength(1);
+    expect(visual.issues[0]).toMatchObject({
+      code: 'TEXT_OVERFLOW',
+      severity: 'error',
+      elementId: 'wide_headline',
+    });
+    expect(visual.issues[0].details).toMatchObject({ source: 'raster', axis: 'horizontal', rotation: 30 });
+    expect(Number(visual.issues[0].details?.overflowXPx)).toBeGreaterThan(100);
+    expect(visual.metrics.texts[0]?.overflowEvaluated).toBe(true);
+  }, 20000);
+
+  it('detects glyph ink beyond the artboard edge when the semantic box ends at the edge', async () => {
+    const document = wideTextDocument();
+    const headline = document.elements.find((element) => element.id === 'wide_headline');
+    if (!headline) throw new Error('missing headline fixture');
+    headline.x = 350;
+    headline.y = 100;
+    headline.width = 150;
+    headline.height = 120;
+    validateDocument(document);
+
+    const visual = await evaluateGeneratedDesignVisual(document);
+
+    expect(visual.passed).toBe(false);
+    expect(visual.issues).toHaveLength(1);
+    expect(visual.issues[0]).toMatchObject({
+      code: 'TEXT_OVERFLOW',
+      severity: 'error',
+      elementId: 'wide_headline',
+    });
+    expect(visual.issues[0].details).toMatchObject({ source: 'raster', axis: 'horizontal', outsideArtboard: true });
+    expect(Number(visual.issues[0].details?.overflowXPx)).toBeGreaterThan(20);
+    expect(visual.metrics.texts[0]?.right).toBeGreaterThan(500);
+    expect(visual.metrics.texts[0]?.measurementClipped).toBe(false);
+  }, 20000);
+
   it('feeds raster findings into the bounded revision loop and repairs them', async () => {
     const result = await generateVisuallyCheckedDesign(
       { prompt: 'wide visual defect', width: 500, height: 400 },
