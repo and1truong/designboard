@@ -95,6 +95,7 @@ interface EditorState {
   refreshWorkspaces: () => Promise<void>;
   selectCloudWorkspace: (workspaceId: string | null) => void;
   createWorkspace: (name: string) => Promise<boolean>;
+  importWorkspaceBackup: (backup: unknown, name?: string) => Promise<boolean>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<boolean>;
   transferWorkspaceOwnership: (workspaceId: string, userId: string) => Promise<boolean>;
   updateWorkspaceMemberRole: (workspaceId: string, userId: string, role: 'editor' | 'viewer') => Promise<boolean>;
@@ -837,6 +838,18 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       await get().refreshWorkspaces();
       persistCloudWorkspaceId(workspace.id);
       set({ cloudWorkspaceId: workspace.id, cloudError: undefined });
+      return true;
+    } catch (error) {
+      set({ cloudError: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  },
+  importWorkspaceBackup: async (backup, name) => {
+    try {
+      const result = await cloudService.importWorkspaceBackup(backup, name);
+      await Promise.all([get().refreshWorkspaces(), get().refreshCloudDesigns()]);
+      persistCloudWorkspaceId(result.workspace.id);
+      set({ cloudWorkspaceId: result.workspace.id, cloudError: undefined });
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });

@@ -444,6 +444,52 @@ function WorkspaceExportControl({ workspaceId, name, onDone }: { workspaceId: st
   );
 }
 
+function WorkspaceImportControl() {
+  const importWorkspaceBackup = useEditorStore((state) => state.importWorkspaceBackup);
+  const [restoredName, setRestoredName] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="workspace-import-control">
+      <small>Restore a redacted backup as a new workspace. Members, invites and share links are not restored.</small>
+      <div className="workspace-operation-row">
+        <input aria-label="Restored workspace name" value={restoredName} onChange={(event) => setRestoredName(event.target.value)} placeholder="Optional restored name" />
+        <label className="mini-button workspace-import-label">
+          {busy ? 'Importing…' : 'Import backup'}
+          <input
+            aria-label="Workspace backup file"
+            className="workspace-import-file"
+            type="file"
+            accept="application/json,.json"
+            disabled={busy}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              input.value = '';
+              if (!file) return;
+              setBusy(true);
+              void (async () => {
+                try {
+                  let backup: unknown;
+                  try {
+                    backup = JSON.parse(await file.text());
+                  } catch {
+                    window.alert('Backup file is not valid JSON');
+                    return;
+                  }
+                  const ok = await importWorkspaceBackup(backup, restoredName.trim() || undefined);
+                  if (ok) setRestoredName('');
+                } finally {
+                  setBusy(false);
+                }
+              })();
+            }}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 function WorkspaceDeleteControl({ workspaceId, name }: { workspaceId: string; name: string }) {
   const deleteWorkspace = useEditorStore((state) => state.deleteWorkspace);
   const [confirmation, setConfirmation] = useState('');
@@ -595,6 +641,7 @@ function CloudSection() {
             void createWorkspace(workspaceName.trim()).then((ok) => { if (ok) setWorkspaceName(''); });
           }}>Create</button>
         </div>
+        <WorkspaceImportControl />
         {selectedWorkspace && workspaceDetails && (
           <div className="workspace-details">
             <div className="workspace-heading">

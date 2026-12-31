@@ -976,7 +976,8 @@ code {
   max-width: 82px;
 }
 
-.workspace-delete-control {
+.workspace-delete-control,
+.workspace-import-control {
   border-top: 1px solid #f1f5f9;
   display: flex;
   flex-direction: column;
@@ -984,6 +985,16 @@ code {
   padding-top: 6px;
 }
 
+.workspace-import-label {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.workspace-import-file {
+  display: none;
+}
+
+.workspace-import-control small,
 .workspace-delete-control small,
 .workspace-owner-tools small {
   color: #64748b;

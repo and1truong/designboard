@@ -76,6 +76,12 @@ export interface CloudWorkspaceDetails {
   auditLogs: CloudWorkspaceAuditLog[];
 }
 
+export interface CloudWorkspaceImportResult {
+  workspace: CloudWorkspace;
+  restored: { designs: number; comments: number };
+  idMap: Record<string, string>;
+}
+
 export type CloudShareRole = 'viewer' | 'editor';
 
 export interface CloudShare {
@@ -215,6 +221,9 @@ export const cloudService = {
   async createWorkspace(name: string): Promise<CloudWorkspace> {
     const result = await request<{ workspace: CloudWorkspace }>('/api/workspaces', { method: 'POST', body: JSON.stringify({ name }) });
     return result.workspace;
+  },
+  async importWorkspaceBackup(backup: unknown, name?: string): Promise<CloudWorkspaceImportResult> {
+    return request<CloudWorkspaceImportResult>('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup, name }) });
   },
   async workspaceDetails(id: string): Promise<CloudWorkspaceDetails> {
     return request<CloudWorkspaceDetails>(`/api/workspaces/${encodeURIComponent(id)}`);
