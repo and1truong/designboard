@@ -5,7 +5,8 @@
 ## Trạng thái điều phối
 
 - B3 generation provider/quality loop DONE trong commit `04cf8bc`; production App v34 port `4207` deployed và focused recording pass. Offline structural quality loop evaluate→revise/repair→retest tối đa 3 rounds đã có provider interface, mock tests, CLI/GUI/MCP summaries và atomic max-round rollback. Raster visual evaluation là extension [issue #17](https://github.com/and1truong/designboard/issues/17).
-- B6/issue #17 raster visual evaluation DONE trong commit `3bea8cd`; production App v35 port `4208` deployed và regression recording pass. CLI `generate --visual` hiện đo raster glyph ink bằng shared Fabric/headless pipeline mà không coupling core; geometry/contrast nâng cao còn ở [issue #18](https://github.com/and1truong/designboard/issues/18).
+- B6/issue #17 raster visual evaluation DONE trong commit `3bea8cd`; production App v35 port `4208` deployed và regression recording pass. CLI `generate --visual` hiện đo raster glyph ink bằng shared Fabric/headless pipeline mà không coupling core.
+- Issue #18 raster geometry/contrast extension DONE trong commits `58aad3b`/`77d72ff`; release/deploy commit `5abe290`, production App v36 port `4209` regression recording pass. Rotated/off-artboard glyph overflow và uniform-backing raster contrast đã có regression coverage và deterministic repair.
 - B5 GUI regression coverage DONE trong commit `a897029`; follow-up issue #16 DONE trong commit `2586757`. CAPABILITIES hiện 24/24 GUI outcome groups có direct browser/API regression, full suite 79/79 pass. Commit `2586757` cũng fix bug thật Semantic metadata panel collapse khi edit Name và thêm accessible label cho Role select.
 - B2 interaction/undo #15 DONE: code/test commit `36aa6b9`, docs/benchmark commit `50af1ec`, production App v32 port `4205` deployed. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
@@ -16,7 +17,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `3bea8cd feat: add raster visual generation quality gate` (alpha.11)
+- Commit production đang chạy: `5abe290 chore: release raster visual quality alpha12` (alpha.12)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -52,8 +53,40 @@ Phạm vi đợt này: xử lý [issue #17](https://github.com/and1truong/design
 
 ### Giới hạn/ticket
 
-- Visual evaluator hiện đo text ink overflow/overlap; chưa phải full aesthetic/contrast scoring và chưa phân tích shape/image composition.
-- Rotated text overflow hiện skip vì cần rotation-aware geometry; ink đã clip ngoài artboard không đo được phần nằm ngoài canvas. Follow-up đã ticket ở [issue #18](https://github.com/and1truong/designboard/issues/18).
+- Visual evaluator hiện đo text ink overflow/overlap và raster contrast trên uniform backing; chưa phải full aesthetic/composition scoring và chưa phân tích shape/image composition.
+- Rotated/off-artboard overflow đã xử lý trong issue #18. Measurement vẫn giới hạn trong analysis margin có giới nghiệm, flip transforms không overflow-evaluate, và backing không uniform được skip thay vì đoán.
+
+
+## B6 follow-up — issue #18 raster geometry và raster contrast
+
+Phạm vi đợt này: xử lý [issue #18](https://github.com/and1truong/designboard/issues/18) cho visual evaluator ngoài core: rotation-aware overflow, off-artboard glyph measurement và raster contrast chỉ khi backing đủ uniform. Không thay đổi GUI/MCP synchronous generation path.
+
+### Kết quả code/test
+
+- `58aad3b`: analysis canvas được mở rộng có margin quanh artboard, shift coordinates trong analysis rồi normalize output về artboard coordinates; rotation-aware inverse transform theo Fabric top-left rotation origin cho phép đo glyph overflow của rotated text thay vì skip. Regression cover rotated overflow >100px và glyph ink vượt artboard khi semantic box kết thúc đúng mép artboard.
+- `77d72ff`: raster contrast scoring lấy core glyph color từ isolated transparent render và local backing từ ring quanh glyph trong full-page raster. Evaluator chỉ chấm khi backing uniform (`backgroundSpread <= 24`) và loại glyph text khác khỏi samples; non-uniform backing trả `contrastSkippedReason=non-uniform-raster-backing` thay vì đoán.
+- Raster `LOW_CONTRAST` map đúng `elementId`, có measured colors/ratio/samples và deterministic repair chọn dark/light color theo measured backing. Khi raster contrast evaluated, orchestrator ưu tiên raster measurement hơn structural center-point inference để tránh vòng repair không hội tụ.
+- `5abe290`: package/SDK/MCP/README bump `1.0.0-alpha.12` và docs architecture/release.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm test` PASS **96/96** trên 11 files.
+- Targeted raster suite PASS **10/10**, gồm rotated overflow, off-artboard edge overflow, raster contrast structural miss, non-uniform backing skip và bounded contrast repair.
+- CLI smoke `npx tsx src/cli/design.ts generate --visual ...` PASS: `mode=visual`, provider `offline-rules-v1`, quality passed round 1, `visualMetrics.evaluatedTexts=4`, cả 4 generated texts có raster contrast evaluated với ratios 8.25/16.86/12.02/8.28.
+
+### Production evidence App v36
+
+- Production App v36 port `4209` deployed từ commit `5abe290`; old port `4208` đã stop sau traffic switch.
+- Localhost-backed production regression trong isolated browser profile pass: SDK exact `1.0.0-alpha.12`, GUI promo generation vẫn status `Generated promo · tech palette · 8 editable objects · offline-rules-v1 · quality pass in 1 round`, generated elements semantic/editable, headline edit/undo đúng, PNG export nonblank đúng 1080×1080, console errors/warnings/page errors = 0.
+- Recording `/home/ubuntu/screencasts/rec-6c4be2fe-50d4-411c-9598-3867af38f46b/rec-6c4be2fe-50d4-411c-9598-3867af38f46b-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v36_smoke_composite.png`; machine result `/home/ubuntu/wriven-v36-generation-results.json`.
+
+### Giới hạn còn lại
+
+- Visual evaluator vẫn không phải full aesthetic/composition scoring và chưa phân tích shape/image composition.
+- Contrast scoring cố ý skip non-uniform/photo/gradient-like backing để tránh false positive; điều này giảm coverage nhưng giữ behavior deterministic.
+- Off-artboard measurement được capture trong analysis margin có giới hạn; nếu ink vượt cả margin, `measurementClipped=true` cho biết measurement là lower bound. Flip transforms hiện không overflow-evaluate.
 
 
 ## B3 — generation provider interface và offline quality loop
