@@ -452,7 +452,7 @@ function WorkspaceImportControl() {
     <div className="workspace-import-control">
       <small>Restore a redacted backup as a new workspace. Members, invites and share links are not restored.</small>
       <div className="workspace-operation-row">
-        <input aria-label="Restored workspace name" value={restoredName} onChange={(event) => setRestoredName(event.target.value)} placeholder="Optional restored name" />
+        <input aria-label="Restore name override" value={restoredName} onChange={(event) => setRestoredName(event.target.value)} placeholder="Optional restored name" />
         <label className="mini-button workspace-import-label">
           {busy ? 'Importing…' : 'Import backup'}
           <input

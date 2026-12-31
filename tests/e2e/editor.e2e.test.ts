@@ -486,7 +486,7 @@ describe('Wriven Studio browser regression', () => {
     expect(await ownerPage.locator('.cloud-design-row').count()).toBe(0);
     expect(await ownerPage.getByRole('button', { name: 'Delete workspace' }).count()).toBe(0);
 
-    await ownerPage.getByLabel('Restored workspace name').fill('Lifecycle GUI Restored');
+    await ownerPage.getByLabel('Restore name override').fill('Lifecycle GUI Restored');
     await ownerPage.locator('.workspace-import-file').setInputFiles({
       name: 'lifecycle-backup.json',
       mimeType: 'application/json',
