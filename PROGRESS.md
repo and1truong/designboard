@@ -4,7 +4,8 @@
 
 ## Trạng thái điều phối
 
-- B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass. Ưu tiên tiếp theo là B2 (#11/#13/#15) rồi B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
+- B2 render parity issue #11 DONE: production App v31 port `4204`, deploy commit `f3537a8`, recording evidence pass. B2 còn benchmark môi trường thật #13 và interaction/undo #15; sau đó B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
+- B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
 
@@ -12,10 +13,48 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `fc4a856 chore: release alpha six hardening build` (B1 code commit `4588db4`)
+- Commit production đang chạy: `f3537a8 docs: publish render parity hardening evidence` (B2 implementation commit `2236063`)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
+
+## B2 — render parity browser/headless và benchmark refresh
+
+Phạm vi đợt này: hoàn thành phần render parity của issue #11, publish overflow semantics, đo lại benchmark A3. Benchmark môi trường thật #13 và tối ưu interaction/undo #15 vẫn mở.
+
+### Kết quả code/test
+
+- Browser export, CLI render và MCP render dùng chung Fabric `ExportService` trong Chromium qua `src/editor/services/headlessRenderHarness.ts`; không còn rasterizer SVG/foreignObject song song.
+- `src/editor/renderer/SvgRenderer.ts` đã xóa để tránh divergent text wrapping/clipping/font metrics; unit tests chuyển sang semantic assertions thay vì snapshot SVG.
+- App bootstrap chờ Inter weights 400/500/600/700/800 và clear Fabric font cache trước khi render app; headless harness embed/wait cùng font trước khi đo text.
+- Text overflow semantics được chốt là visible overflow: `height` ảnh hưởng bounds/selection/layout/validation nhưng không clip glyph. `validate.overflow` vẫn báo `TEXT_OVERFLOW`.
+- Regression browser `matches browser and headless rendering for Vietnamese overflow text` assert changed ratio ≤0.5% và ink xuất hiện dưới semantic text box.
+- `scripts/auditBenchmark.ts` xuất `headless-fabric.png`, fixture id deterministic `benchmark_1080`, threshold documented `changed pixels delta > 8 ≤ 0.5%`, và exit nonzero nếu parity vượt threshold.
+- `esbuild` được khai báo runtime dependency vì CLI/MCP headless render bundle harness bằng esbuild khi chạy.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm test` PASS **73/73** trên 9 files sau version `1.0.0-alpha.7`.
+- CLI smoke PASS: `npm run design -- render tests/fixtures/benchmark-1080.design.json --output /tmp/wriven-cli-test/bench.png` tạo PNG 443023 bytes.
+- Benchmark sau implementation commit `2236063`: browser/headless exact parity `changedPixels=0/1166400`, `changedRatio=0`, `meanDelta=0`, `maxDelta=0`; artifacts trong `audit/a3/` và chi tiết ở [BENCHMARKS](BENCHMARKS.md).
+- Benchmark performance cùng môi trường SwiftShader: open median 418ms, fixture load median 183.5ms, export 1080 median 414.1ms, drag 28.2 FPS, zoom 22.9 FPS, pan 26.5 FPS, undo50 3217.4ms. Interaction/undo vẫn chưa đạt mục tiêu gần 60 FPS và nằm ở issue #15.
+
+### Production evidence v31
+
+- Production App v31 port `4204`, version `1.0.0-alpha.7`, deploy commit `f3537a8`; server cũ 4203 đã cleanup, chỉ còn production server 4204.
+- Recording: `/home/ubuntu/screencasts/rec-99f9e0b2-63da-4bb1-9306-ea4fa1c62326/rec-99f9e0b2-63da-4bb1-9306-ea4fa1c62326-edited.mp4`.
+- Composite/screenshots: `/home/ubuntu/screenshots/wriven_v31_render_export_composite.png`, `/home/ubuntu/screenshots/wriven_v31_vietnamese_overflow_editor.png`, `/home/ubuntu/wriven-v31-export.png`.
+- Machine-readable: `/home/ubuntu/wriven-v31-render-export-results.json`.
+- Kết quả: SDK đúng `1.0.0-alpha.7`; document 600×400 có Vietnamese Inter text và orange rectangle; `validate.overflow` báo đúng `TEXT_OVERFLOW` 290px; text sửa được qua visible Properties UI; export PNG qua visible topbar PNG control ra đúng 600×400, nonblank 59808 bytes; console errors/warnings/page errors đều 0.
+- Gap evidence: production smoke không invoke trực tiếp CLI/MCP endpoints, nhưng CLI smoke/benchmark/full tests cover shared headless render pipeline; JPEG và export scales 2x/3x không nằm trong smoke này.
+
+### Quyết định/ticket
+
+- Issue #11 đã đóng với evidence exact-zero parity và regression test.
+- Issue #13 vẫn mở vì chưa có real GPU/headed browser/input-to-frame/process memory/10s interaction coverage.
+- Issue #15 vẫn mở vì interaction/undo trong môi trường đo vẫn dưới mục tiêu.
 
 ## B1 — machine-readable command registry và GUI parity
 
@@ -82,7 +121,7 @@ Trong audit này đã fix hai vấn đề core trước khi ghi DONE: dry-run tr
 - Harness/fixture: `scripts/auditBenchmark.ts`, fixture cố định `tests/fixtures/benchmark-1080.design.json` gồm 100 shapes, 80 text blocks tiếng Việt, 20 image elements; artifacts trong `audit/a3/`.
 - PASS trong môi trường đo: mở editor median 173ms; load fixture median 146.3ms; export PNG 1080 median 184.2ms; export 2160 296.1ms; autosave median 1017ms.
 - FAIL/UNSTABLE trong Chromium headless SwiftShader: drag median 29.9 FPS, zoom 31.8 FPS, pan 32.3 FPS; frame-aware undo 50 bước 2823.6ms — [issue #15](https://github.com/and1truong/designboard/issues/15).
-- FAIL render parity: browser Fabric vs headless SVG khác 165408/1166400 pixels (>8 delta), 14.18%, mean delta 15.32, max 239 — [issue #11](https://github.com/and1truong/designboard/issues/11).
+- FAIL render parity tại baseline lịch sử: browser Fabric vs headless SVG khác 165408/1166400 pixels (>8 delta), 14.18%, mean delta 15.32, max 239 — issue #11. Gap này đã được sửa trong B2 phía trên; giữ số liệu ở đây như baseline lịch sử, không phải trạng thái hiện hành.
 - UNVERIFIED: desktop GPU thật, input-to-frame latency, memory process, interaction 10s — [issue #13](https://github.com/and1truong/designboard/issues/13).
 
 Validation cho audit code trước tài liệu này: lint/build pass; full test suite cuối pass **67/67**. Benchmark command đã chạy sau production build và ghi artifacts trong `audit/a3/`.

@@ -13,12 +13,14 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2026-12-31: Billing đã enforce entitlements và Stripe-ready lifecycle nhưng chưa dùng Stripe thật vì user defer credentials/payment decision. Ticket ở issue #9.
 - 2026-12-31: Invite links copy thủ công; chưa email delivery/verification/password reset. Ticket ở issue #8.
 - 2026-12-31: Fabric 7 migration vẫn risky vì đã regression drag/text/crop trong lần thử trước; issue #2.
-- 2026-12-31: A1 xác nhận core dependency sạch và 50 command case labels có test coverage, nhưng registry/schema machine-readable chưa phải source of truth; issue #14.
+- 2026-12-31: A1 xác nhận core dependency sạch và 50 command case labels có test coverage. Từ B1, `src/editor/core/commandRegistry.ts` là source of truth cho command metadata/schema/surface evidence; khi thêm/sửa command phải update registry trước rồi generate matrix.
 - 2026-12-31: `document.save` là exception semantic: command chỉ serialize/read document, còn persistence là adapter-specific IndexedDB/CLI/cloud. Không nên diễn giải command này là persistence transaction.
 - 2026-12-31: Render raster browser/CLI/MCP hiện dùng chung Fabric `ExportService` trong Chromium; `SvgRenderer` foreignObject đã bị xóa để tránh divergent semantics. Semantic text overflow là visible overflow: `height` ảnh hưởng bounds/selection/layout/validation nhưng không clip glyph. Fixture A3 khớp 0/1166400 pixels sau khi bootstrap chờ Inter và clear Fabric font cache; issue #11 đã xong.
-- 2026-12-31: Benchmark interaction A3 là Chromium headless SwiftShader, không phải GPU thật; kết quả ~30–32 FPS là baseline reproducible nhưng chưa kết luận production laptop. Issue #13/#15.
+- 2026-12-31: Benchmark interaction B2 vẫn là Chromium headless SwiftShader, không phải GPU thật; kết quả cập nhật median drag 28.2/zoom 22.9/pan 26.5 FPS là baseline reproducible nhưng chưa kết luận production laptop. Issue #13/#15.
 
 ## Tickets đang mở
+
+Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry. Danh sách dưới đây chỉ giữ ticket mở.
 
 - #2 — Migrate renderer to Fabric.js 7 without interaction regressions: https://github.com/and1truong/designboard/issues/2
 - #3 — Workspace archive/undelete grace period: https://github.com/and1truong/designboard/issues/3
@@ -29,9 +31,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - #8 — Real email delivery/account flows: https://github.com/and1truong/designboard/issues/8
 - #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
-- #12 — GUI/documented parity for layout/style convenience operations: https://github.com/and1truong/designboard/issues/12
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
-- #14 — Machine-readable command registry/schemas: https://github.com/and1truong/designboard/issues/14
 - #15 — 200-object interaction performance baseline: https://github.com/and1truong/designboard/issues/15
 
 ## Review/security decisions đáng nhớ
