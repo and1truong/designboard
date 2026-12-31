@@ -5,6 +5,7 @@
 ## Trạng thái điều phối
 
 - B3 generation provider/quality loop DONE trong commit `04cf8bc`; production App v34 port `4207` deployed và focused recording pass. Offline structural quality loop evaluate→revise/repair→retest tối đa 3 rounds đã có provider interface, mock tests, CLI/GUI/MCP summaries và atomic max-round rollback. Raster visual evaluation là extension [issue #17](https://github.com/and1truong/designboard/issues/17).
+- B6/issue #17 raster visual evaluation DONE trong commit `3bea8cd`; production App v35 port `4208` deployed và regression recording pass. CLI `generate --visual` hiện đo raster glyph ink bằng shared Fabric/headless pipeline mà không coupling core; geometry/contrast nâng cao còn ở [issue #18](https://github.com/and1truong/designboard/issues/18).
 - B5 GUI regression coverage DONE trong commit `a897029`; follow-up issue #16 DONE trong commit `2586757`. CAPABILITIES hiện 24/24 GUI outcome groups có direct browser/API regression, full suite 79/79 pass. Commit `2586757` cũng fix bug thật Semantic metadata panel collapse khi edit Name và thêm accessible label cho Role select.
 - B2 interaction/undo #15 DONE: code/test commit `36aa6b9`, docs/benchmark commit `50af1ec`, production App v32 port `4205` deployed. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
@@ -15,10 +16,44 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `04cf8bc feat: add bounded generation quality loop` (alpha.10)
+- Commit production đang chạy: `3bea8cd feat: add raster visual generation quality gate` (alpha.11)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
+
+
+## B6 — raster visual evaluation cho generation quality loop
+
+Phạm vi đợt này: xử lý [issue #17](https://github.com/and1truong/designboard/issues/17) bằng visual evaluator ngoài core, chạy được trong CI/headless Chromium, không làm `EditorCore` phụ thuộc Fabric/DOM. Không tích hợp external generative model; GUI/MCP generation vẫn giữ synchronous structural gate.
+
+### Kết quả code/test
+
+- `createHeadlessRenderSession` tách phần khởi tạo Chromium/font/harness từ `renderDocumentImage`, cho phép nhiều raster analysis trong cùng một headless session mà vẫn dùng shared Fabric `ExportService` pipeline.
+- `VisualGenerationQualityService` render từng visible text layer isolated trên nền trong suốt, đo alpha ink bbox bằng canvas pixel data, phát hiện horizontal/vertical glyph overflow mà structural font-estimator miss và glyph overlap thật; findings có `elementId`/`otherElementId` và raster details.
+- `generateVisuallyCheckedDesign` là orchestrator async ngoài core: structural gate trước, raster gate sau, provider nhận cùng `DesignGenerationFeedback`, fallback visual-aware repair giảm font theo measured ink, retest tối đa `maxRounds` và fail atomically nếu không đạt.
+- CLI `design generate --visual [--max-rounds n]` expose visual path cho agent/CI và output thêm `visualMetrics`; failure visual trả JSON `ok:false` với exit code 2. GUI/MCP giữ nguyên command synchronous `design.generate` vì core/undo boundary.
+- Regression fixture `wide_headline` chứng minh structural evaluator pass nhưng raster evaluator bắt horizontal overflow >100px; orchestrator repair pass ở round 2 và action có `raster ink measurement`. Unrepairable case stop sau max rounds.
+- Version/package/SDK/MCP bump `1.0.0-alpha.11`; AGENTS/ARCHITECTURE/README/ROADMAP/BACKLOG/CAPABILITIES/NOTES đã cập nhật ranh giới core và cách dùng CLI visual.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS sau final code; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm test` PASS **91/91** trên 11 files.
+- Targeted `visualGenerationQuality` + `cliSurface` PASS **9/9** trước full suite.
+- CLI smoke `npx tsx src/cli/design.ts generate --visual ...` PASS: output `mode=visual`, provider `offline-rules-v1`, quality passed round 1, `visualMetrics.evaluatedTexts=4`, document written đúng.
+- Evidence before/after raster repair: `/home/ubuntu/screenshots/wriven_visual_quality_composite.png`; machine result `/home/ubuntu/wriven-visual-quality-results.json`.
+
+### Production evidence App v35
+
+- Production App v35 port `4208` deployed từ commit `3bea8cd`; old port `4207` đã stop sau traffic switch.
+- Localhost-backed production regression trong isolated browser profile pass: SDK exact `1.0.0-alpha.11`, GUI promo generation vẫn status `Generated promo · tech palette · 8 editable objects · offline-rules-v1 · quality pass in 1 round`, generated elements semantic/editable, headline edit/undo đúng, PNG export nonblank đúng 1080×1080, console errors/warnings/page errors = 0.
+- Recording `/home/ubuntu/screencasts/rec-7225d588-dfd3-4e3f-bead-bf96c04ed806/rec-7225d588-dfd3-4e3f-bead-bf96c04ed806-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v35_smoke_composite.png`; machine result `/home/ubuntu/wriven-v35-generation-results.json`.
+
+### Giới hạn/ticket
+
+- Visual evaluator hiện đo text ink overflow/overlap; chưa phải full aesthetic/contrast scoring và chưa phân tích shape/image composition.
+- Rotated text overflow hiện skip vì cần rotation-aware geometry; ink đã clip ngoài artboard không đo được phần nằm ngoài canvas. Follow-up đã ticket ở [issue #18](https://github.com/and1truong/designboard/issues/18).
 
 
 ## B3 — generation provider interface và offline quality loop

@@ -24,7 +24,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 
 ## Tickets đang mở
 
-Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry. Danh sách dưới đây chỉ giữ ticket mở.
+Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation. Danh sách dưới đây chỉ giữ ticket mở.
 
 - #2 — Migrate renderer to Fabric.js 7 without interaction regressions: https://github.com/and1truong/designboard/issues/2
 - #3 — Workspace archive/undelete grace period: https://github.com/and1truong/designboard/issues/3
@@ -36,7 +36,6 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
-- #17 — Raster visual evaluation for generation quality loop: https://github.com/and1truong/designboard/issues/17
 - #18 — Extend raster visual evaluation geometry and visual quality checks: https://github.com/and1truong/designboard/issues/18
 
 ## Renderer/performance notes từ B2 interaction hardening
