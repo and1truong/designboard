@@ -49,6 +49,29 @@ describe('EditorCore', () => {
     expect(core.find({ id: 'temporary' })).toHaveLength(0);
   });
 
+  it('keeps snapshots isolated across undo/redo cycles and new mutations', () => {
+    const core = new EditorCore(createEmptyDocument());
+    expect(core.execute({ type: 'element.create', payload: { id: 'moving', type: 'rectangle', x: 10, y: 10 } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.update', payload: { id: 'moving', x: 50 } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.update', payload: { id: 'moving', x: 90 } }).ok).toBe(true);
+    const x = () => core.find({ id: 'moving' })[0]?.x;
+
+    expect(core.undo()).toBe(true);
+    expect(core.undo()).toBe(true);
+    expect(x()).toBe(10);
+    expect(core.redo()).toBe(true);
+    expect(x()).toBe(50);
+    expect(core.execute({ type: 'element.update', payload: { id: 'moving', x: 120 } }).ok).toBe(true);
+    expect(core.undo()).toBe(true);
+    expect(x()).toBe(50);
+    expect(core.undo()).toBe(true);
+    expect(x()).toBe(10);
+    expect(core.redo()).toBe(true);
+    expect(x()).toBe(50);
+    expect(core.redo()).toBe(true);
+    expect(x()).toBe(120);
+  });
+
   it('dry-runs a batch sequentially without changing document, revision, or history', () => {
     const core = new EditorCore(createEmptyDocument());
     const before = core.getDocument();

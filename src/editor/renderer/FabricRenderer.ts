@@ -109,6 +109,40 @@ function objectGeometryMatches(object: FabricObject, element: DesignDocument['el
   return Boolean(patch.flipX) === Boolean(element.flipX) && Boolean(patch.flipY) === Boolean(element.flipY);
 }
 
+type SceneRenderMode = 'none' | 'dirty' | 'full';
+
+interface SceneReconcileResult {
+  mode: SceneRenderMode;
+  dirtyObjects: FabricObject[];
+}
+
+interface SceneRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+function rectsIntersect(left: SceneRect, right: SceneRect): boolean {
+  return left.left < right.left + right.width
+    && left.left + left.width > right.left
+    && left.top < right.top + right.height
+    && left.top + left.height > right.top;
+}
+
+function unionRects(rects: SceneRect[]): SceneRect | undefined {
+  if (!rects.length) return undefined;
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const right = Math.max(...rects.map((rect) => rect.left + rect.width));
+  const bottom = Math.max(...rects.map((rect) => rect.top + rect.height));
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+function expandRect(rect: SceneRect, padding: number): SceneRect {
+  return { left: rect.left - padding, top: rect.top - padding, width: rect.width + padding * 2, height: rect.height + padding * 2 };
+}
+
 export class FabricRenderer {
   readonly canvas: Canvas;
   private callbacks: FabricRendererCallbacks;
@@ -121,12 +155,21 @@ export class FabricRenderer {
   private document: DesignDocument | undefined;
   private verticalSnapTargets: Array<{ position: number; elementId?: string }> = [];
   private horizontalSnapTargets: Array<{ position: number; elementId?: string }> = [];
-  private verticalGuide: FabricObject | undefined;
-  private horizontalGuide: FabricObject | undefined;
+  private verticalGuideEl: HTMLDivElement | undefined;
+  private horizontalGuideEl: HTMLDivElement | undefined;
   private expandingSelection = false;
   private animationPlaybackToken = 0;
   private animationRestore: Array<{ object: FabricObject; state: ReturnType<typeof captureFabricState> }> = [];
   private objectCache = new Map<string, { fingerprint: string; object: WrivenFabricObject }>();
+  private artboard: WrivenFabricObject | undefined;
+  private artboardKey = '';
+  private panStartTransform: number[] | undefined;
+  private panOffset = { x: 0, y: 0 };
+  private movePreviousRect: SceneRect | undefined;
+  private pendingMoveDirtyRects: SceneRect[] = [];
+  private moveRenderFrame = 0;
+  private zoomPreview: { baseZoom: number; targetZoom: number; origin: Point } | undefined;
+  private zoomCommitTimer = 0;
   private performanceStats: RendererPerformanceStats = {
     documentSyncs: 0,
     selectionSyncs: 0,
@@ -152,6 +195,7 @@ export class FabricRenderer {
       stopContextMenu: true,
       fireRightClick: true,
       uniformScaling: false,
+      renderOnAddRemove: false,
     });
     this.canvas.selectionColor = 'rgba(99, 102, 241, 0.12)';
     this.canvas.selectionBorderColor = '#6366F1';
@@ -183,6 +227,7 @@ export class FabricRenderer {
   }
 
   setZoom(zoom: number, center?: Point): void {
+    if (this.zoomPreview) this.commitZoomPreview();
     const next = Math.max(0.05, Math.min(4, zoom));
     const point = center ?? new Point((this.canvas.width || 1) / 2, (this.canvas.height || 1) / 2);
     this.canvas.zoomToPoint(point, next);
@@ -190,13 +235,210 @@ export class FabricRenderer {
     this.callbacks.onZoomChange(next);
   }
 
+  private ensureArtboard(document: DesignDocument): FabricObject {
+    const options = {
+      left: 0,
+      top: 0,
+      width: document.width,
+      height: document.height,
+      fill: document.background,
+      stroke: '#CBD5E1',
+      strokeWidth: 1 / this.getZoom(),
+      selectable: false,
+      evented: false,
+      hoverCursor: 'default',
+      excludeFromExport: true,
+      shadow: null,
+    };
+    if (!this.artboard) {
+      this.artboard = new Rect(options) as FabricObject & { data?: { viewportOnly: boolean } };
+      this.artboard.data = { viewportOnly: true };
+    } else {
+      this.artboard.set(options);
+    }
+    if (!this.canvas.getObjects().includes(this.artboard)) {
+      this.canvas.add(this.artboard);
+    }
+    if (this.canvas.item(0) !== this.artboard) {
+      this.canvas.moveObjectTo(this.artboard, 0);
+    }
+    return this.artboard;
+  }
+
+  private reconcileScene(objects: FabricObject[], document: DesignDocument): SceneReconcileResult {
+    this.hideGuides();
+    const beforeObjects = this.canvas.getObjects().filter((object) => !isViewportOnly(object));
+    const beforeObjectSet = new Set(beforeObjects);
+    const nextArtboardKey = stableSerialize({ width: document.width, height: document.height, background: document.background, zoom: this.getZoom() });
+    const artboardChanged = this.artboardKey !== nextArtboardKey;
+    this.ensureArtboard(document);
+    this.artboardKey = nextArtboardKey;
+    const activeObject = this.canvas.getActiveObject();
+    const activeObjects = activeObject instanceof ActiveSelection
+      ? activeObject.getObjects()
+      : activeObject
+        ? [activeObject]
+        : [];
+
+    const desiredObjects = new Set(objects);
+    const staleObjects = beforeObjects.filter((object) => !desiredObjects.has(object));
+    if (activeObjects.some((object) => !desiredObjects.has(object))) this.canvas.discardActiveObject();
+    if (staleObjects.length) this.canvas.remove(...staleObjects);
+
+    const existingObjects = new Set(this.canvas.getObjects().filter((object) => !isViewportOnly(object)));
+    const missingObjects = objects.filter((object) => !existingObjects.has(object));
+    if (missingObjects.length) this.canvas.add(...missingObjects);
+
+    let orderChanged = false;
+    for (const [index, object] of objects.entries()) {
+      const canvasIndex = index + 1;
+      if (this.canvas.item(canvasIndex) !== object) {
+        orderChanged = true;
+        this.canvas.moveObjectTo(object, canvasIndex);
+      }
+    }
+
+    const sharedBeforeOrder = beforeObjects.filter((object) => desiredObjects.has(object));
+    const sharedAfterOrder = objects.filter((object) => beforeObjectSet.has(object));
+    const sharedOrderChanged = sharedBeforeOrder.length !== sharedAfterOrder.length
+      || sharedBeforeOrder.some((object, index) => sharedAfterOrder[index] !== object);
+    const dirtyObjects = [...staleObjects, ...missingObjects];
+    const hasVisibleScene = beforeObjects.length > 0;
+    const visualOrderChanged = orderChanged && sharedOrderChanged;
+
+    if (!hasVisibleScene || artboardChanged || visualOrderChanged || dirtyObjects.length > 8) {
+      return { mode: 'full', dirtyObjects };
+    }
+    if (!dirtyObjects.length) return { mode: orderChanged ? 'full' : 'none', dirtyObjects };
+    return { mode: 'dirty', dirtyObjects };
+  }
+
+  private objectSceneRect(object: FabricObject, refreshCoords = false): SceneRect {
+    if (refreshCoords) object.setCoords();
+    const bounds = object.getBoundingRect();
+    const shadow = object.shadow as { blur?: number; offsetX?: number; offsetY?: number } | null;
+    const shadowPadding = shadow ? (shadow.blur ?? 0) + Math.max(Math.abs(shadow.offsetX ?? 0), Math.abs(shadow.offsetY ?? 0)) : 0;
+    const padding = 16 / this.getZoom() + shadowPadding + 2;
+    return {
+      left: bounds.left - padding,
+      top: bounds.top - padding,
+      width: bounds.width + padding * 2,
+      height: bounds.height + padding * 2,
+    };
+  }
+
+  private viewportClipRect(sceneRect: SceneRect): SceneRect | undefined {
+    const transform = this.canvas.viewportTransform;
+    const points = [
+      new Point(sceneRect.left, sceneRect.top).transform(transform),
+      new Point(sceneRect.left + sceneRect.width, sceneRect.top).transform(transform),
+      new Point(sceneRect.left, sceneRect.top + sceneRect.height).transform(transform),
+      new Point(sceneRect.left + sceneRect.width, sceneRect.top + sceneRect.height).transform(transform),
+    ];
+    const left = Math.max(0, Math.floor(Math.min(...points.map((point) => point.x)) - 1));
+    const top = Math.max(0, Math.floor(Math.min(...points.map((point) => point.y)) - 1));
+    const right = Math.min(this.canvas.width ?? 0, Math.ceil(Math.max(...points.map((point) => point.x)) + 1));
+    const bottom = Math.min(this.canvas.height ?? 0, Math.ceil(Math.max(...points.map((point) => point.y)) + 1));
+    if (right <= left || bottom <= top) return undefined;
+    return { left, top, width: right - left, height: bottom - top };
+  }
+
+  private renderDirtyRects(sceneRects: SceneRect[]): boolean {
+    const clipRects = sceneRects.map((rect) => this.viewportClipRect(rect)).filter((rect): rect is SceneRect => Boolean(rect));
+    if (!clipRects.length) return true;
+
+    const objectsToRender = this.canvas.getObjects().filter((object) => {
+      const objectRect = this.objectSceneRect(object);
+      return sceneRects.some((sceneRect) => rectsIntersect(objectRect, sceneRect));
+    });
+    if (!objectsToRender.length) return false;
+    this.canvas.cancelRequestedRender();
+    const context = this.canvas.getContext();
+    context.save();
+    context.beginPath();
+    for (const clipRect of clipRects) context.rect(clipRect.left, clipRect.top, clipRect.width, clipRect.height);
+    context.clip();
+    this.canvas.renderCanvas(context, objectsToRender);
+    context.restore();
+    return true;
+  }
+
+  private renderDirtyRect(sceneRect: SceneRect): boolean {
+    return this.renderDirtyRects([sceneRect]);
+  }
+
+  private renderDirtyObjects(dirtyObjects: FabricObject[], document: DesignDocument): boolean {
+    const sceneRect = unionRects(dirtyObjects.map((object) => this.objectSceneRect(object)));
+    if (!sceneRect) return false;
+    const sceneArea = Math.max(1, document.width * document.height);
+    if ((sceneRect.width * sceneRect.height) / sceneArea > 0.3) return false;
+    return this.renderDirtyRect(sceneRect);
+  }
+
+  private renderSelectionDirty(objects: FabricObject[]): boolean {
+    const sceneRect = unionRects(objects.map((object) => this.objectSceneRect(object)));
+    if (!sceneRect) return false;
+    return this.renderDirtyRect(expandRect(sceneRect, 20 / this.getZoom()));
+  }
+
+  private cancelMoveDirtyRender(): void {
+    if (this.moveRenderFrame) cancelAnimationFrame(this.moveRenderFrame);
+    this.moveRenderFrame = 0;
+    this.pendingMoveDirtyRects = [];
+  }
+
+  private scheduleMoveDirtyRender(sceneRects: SceneRect[]): void {
+    this.pendingMoveDirtyRects.push(...sceneRects);
+    if (this.moveRenderFrame) return;
+    this.moveRenderFrame = requestAnimationFrame(() => {
+      this.moveRenderFrame = 0;
+      const dirtyRects = this.pendingMoveDirtyRects;
+      this.pendingMoveDirtyRects = [];
+      if (dirtyRects.length) this.renderDirtyRects(dirtyRects);
+    });
+  }
+
+  private previewZoom(zoom: number, origin: Point): void {
+    if (!this.zoomPreview) {
+      this.zoomPreview = { baseZoom: this.getZoom(), targetZoom: this.getZoom(), origin };
+      this.canvas.wrapperEl.style.transformOrigin = '0 0';
+      this.canvas.wrapperEl.style.willChange = 'transform';
+    }
+    const preview = this.zoomPreview;
+    preview.origin = origin;
+    preview.targetZoom = Math.max(0.05, Math.min(4, zoom));
+    const scale = preview.targetZoom / preview.baseZoom;
+    const x = origin.x * (1 - scale);
+    const y = origin.y * (1 - scale);
+    this.canvas.wrapperEl.style.transform = `matrix(${scale}, 0, 0, ${scale}, ${x}, ${y})`;
+    this.callbacks.onZoomChange(preview.targetZoom);
+    if (this.zoomCommitTimer) window.clearTimeout(this.zoomCommitTimer);
+    this.zoomCommitTimer = window.setTimeout(() => this.commitZoomPreview(), 140);
+  }
+
+  private commitZoomPreview(): void {
+    if (!this.zoomPreview) return;
+    if (this.zoomCommitTimer) window.clearTimeout(this.zoomCommitTimer);
+    this.zoomCommitTimer = 0;
+    const { targetZoom, origin } = this.zoomPreview;
+    this.zoomPreview = undefined;
+    this.canvas.wrapperEl.style.transform = '';
+    this.canvas.wrapperEl.style.transformOrigin = '';
+    this.canvas.wrapperEl.style.willChange = '';
+    this.canvas.zoomToPoint(origin, targetZoom);
+    this.canvas.calcViewportBoundaries();
+    this.canvas.renderAll();
+    this.callbacks.onZoomChange(this.getZoom());
+  }
+
   async sync(document: DesignDocument, selectedIds: string[] = []): Promise<void> {
     this.animationPlaybackToken += 1;
     this.animationRestore = [];
+    this.cancelMoveDirtyRender();
+    this.movePreviousRect = undefined;
     const token = ++this.syncToken;
     this.document = document;
-    this.verticalGuide = undefined;
-    this.horizontalGuide = undefined;
+    this.hideGuides();
     this.verticalSnapTargets = [0, document.width / 2, document.width].map((position) => ({ position }));
     this.horizontalSnapTargets = [0, document.height / 2, document.height].map((position) => ({ position }));
     const pageElements = getPageElements(document);
@@ -243,28 +485,8 @@ export class FabricRenderer {
     }
     if (this.disposed || token !== this.syncToken) return;
 
-    const currentTransform = [...this.canvas.viewportTransform];
     this.isSyncing = true;
-    this.canvas.clear();
-    this.canvas.viewportTransform = currentTransform as typeof this.canvas.viewportTransform;
-
-    const artboard = new Rect({
-      left: 0,
-      top: 0,
-      width: document.width,
-      height: document.height,
-      fill: document.background,
-      stroke: '#CBD5E1',
-      strokeWidth: 1 / this.getZoom(),
-      selectable: false,
-      evented: false,
-      hoverCursor: 'default',
-      excludeFromExport: true,
-      shadow: null,
-    }) as FabricObject & { data?: { viewportOnly: boolean } };
-    artboard.data = { viewportOnly: true };
-    this.canvas.add(artboard);
-    this.canvas.add(...objects);
+    const reconcile = this.reconcileScene(objects, document);
 
     this.performanceStats.documentSyncs += 1;
     this.performanceStats.lastDocumentSyncMs = performance.now() - startedAt;
@@ -272,16 +494,30 @@ export class FabricRenderer {
     this.performanceStats.lastObjectsReused = objectsReused;
     this.performanceStats.totalObjectsCreated += objectsCreated;
     this.performanceStats.totalObjectsReused += objectsReused;
-    this.canvas.requestRenderAll();
+    if (reconcile.mode === 'full' || (reconcile.mode === 'dirty' && !this.renderDirtyObjects(reconcile.dirtyObjects, document))) {
+      this.canvas.requestRenderAll();
+    }
     requestAnimationFrame(() => {
       if (token !== this.syncToken || this.disposed) return;
       const selectedObjects = objects.filter((object) => selectedIds.includes(elementIdOf(object) ?? ''));
+      const activeObject = this.canvas.getActiveObject();
+      let selectionChanged = false;
       if (selectedObjects.length === 1) {
-        this.canvas.setActiveObject(selectedObjects[0]);
+        selectionChanged = activeObject !== selectedObjects[0];
+        if (selectionChanged) this.canvas.setActiveObject(selectedObjects[0]);
       } else if (selectedObjects.length > 1) {
-        this.canvas.setActiveObject(new ActiveSelection(selectedObjects, { canvas: this.canvas }));
+        const activeMembers = activeObject instanceof ActiveSelection ? activeObject.getObjects() : [];
+        selectionChanged = activeMembers.length !== selectedObjects.length
+          || selectedObjects.some((object) => !activeMembers.includes(object));
+        if (selectionChanged) this.canvas.setActiveObject(new ActiveSelection(selectedObjects, { canvas: this.canvas }));
+      } else if (activeObject) {
+        this.canvas.discardActiveObject();
+        selectionChanged = true;
       }
-      this.canvas.requestRenderAll();
+      if (selectionChanged) {
+        const renderedDirty = reconcile.mode === 'dirty' && (selectedObjects.length === 0 || this.renderSelectionDirty(selectedObjects));
+        if (!renderedDirty) this.canvas.requestRenderAll();
+      }
       this.isSyncing = false;
     });
   }
@@ -380,6 +616,8 @@ export class FabricRenderer {
   dispose(): void {
     this.animationPlaybackToken += 1;
     this.objectCache.clear();
+    this.cancelMoveDirtyRender();
+    if (this.zoomCommitTimer) window.clearTimeout(this.zoomCommitTimer);
     this.disposed = true;
     window.removeEventListener('keydown', this.keyDown);
     window.removeEventListener('keyup', this.keyUp);
@@ -397,12 +635,26 @@ export class FabricRenderer {
       if (!this.isSyncing) this.callbacks.onSelectionChange([]);
     });
 
+    this.canvas.on('before:transform', (event) => {
+      const transform = (event as { transform?: { action?: string; target?: FabricObject } }).transform;
+      if (transform?.action === 'drag' && transform.target && !(transform.target instanceof ActiveSelection)) {
+        this.movePreviousRect = this.objectSceneRect(transform.target, true);
+      }
+    });
+
     this.canvas.on('object:moving', (event) => {
-      if (event.target) this.snapMovingObject(event.target);
+      if (!event.target) return;
+      this.snapMovingObject(event.target);
+      if (event.target instanceof ActiveSelection) return;
+      const currentRect = this.objectSceneRect(event.target, true);
+      const dirtyRects = [...(this.movePreviousRect ? [this.movePreviousRect] : []), currentRect];
+      this.movePreviousRect = currentRect;
+      this.scheduleMoveDirtyRender(dirtyRects);
     });
 
     this.canvas.on('object:modified', (event) => {
       const target = event.target;
+      this.movePreviousRect = undefined;
       this.hideGuides();
       this.commitTarget(target);
     });
@@ -418,14 +670,24 @@ export class FabricRenderer {
       native.stopPropagation();
       const delta = native.deltaY;
       const factor = delta > 0 ? 0.92 : 1.08;
-      this.setZoom(this.getZoom() * factor, event.viewportPoint);
+      this.previewZoom((this.zoomPreview?.targetZoom ?? this.getZoom()) * factor, event.viewportPoint);
+    });
+
+    this.canvas.on('mouse:down:before', (event) => {
+      const native = event.e as MouseEvent;
+      this.commitZoomPreview();
+      if (this.spacePressed || native.button === 1 || native.altKey) this.canvas.skipTargetFind = true;
     });
 
     this.canvas.on('mouse:down', (event) => {
       const native = event.e as MouseEvent;
       if (this.spacePressed || native.button === 1 || native.altKey) {
+        this.commitZoomPreview();
         this.panning = true;
         this.lastPanClient = { x: native.clientX, y: native.clientY };
+        this.panStartTransform = [...this.canvas.viewportTransform];
+        this.panOffset = { x: 0, y: 0 };
+        this.canvas.wrapperEl.style.willChange = 'transform';
         this.canvas.setCursor('grabbing');
         native.preventDefault();
         return;
@@ -438,17 +700,30 @@ export class FabricRenderer {
       const dx = native.clientX - this.lastPanClient.x;
       const dy = native.clientY - this.lastPanClient.y;
       this.lastPanClient = { x: native.clientX, y: native.clientY };
-      const transform = this.canvas.viewportTransform;
-      transform[4] += dx;
-      transform[5] += dy;
-      this.canvas.requestRenderAll();
+      this.panOffset.x += dx;
+      this.panOffset.y += dy;
+      this.canvas.wrapperEl.style.transform = `translate(${this.panOffset.x}px, ${this.panOffset.y}px)`;
+      native.preventDefault();
     });
 
     const endPan = (event?: TPointerEventInfo) => {
+      this.canvas.skipTargetFind = false;
       if (this.panning) {
         this.panning = false;
         this.lastPanClient = undefined;
         this.canvas.setCursor('default');
+        if (this.panStartTransform) {
+          const nextTransform = [...this.panStartTransform];
+          nextTransform[4] += this.panOffset.x;
+          nextTransform[5] += this.panOffset.y;
+          this.canvas.viewportTransform = nextTransform as typeof this.canvas.viewportTransform;
+          this.canvas.calcViewportBoundaries();
+        }
+        this.panStartTransform = undefined;
+        this.panOffset = { x: 0, y: 0 };
+        this.canvas.wrapperEl.style.transform = '';
+        this.canvas.wrapperEl.style.willChange = '';
+        this.canvas.renderAll();
         event?.e.preventDefault();
         return;
       }
@@ -505,52 +780,50 @@ export class FabricRenderer {
     }
   }
 
-  private guideObject(vertical: boolean, position: number, document: DesignDocument): FabricObject {
-    const thickness = Math.max(0.7, 1.2 / this.getZoom());
-    const guide = new Rect({
-      left: vertical ? position - thickness / 2 : 0,
-      top: vertical ? 0 : position - thickness / 2,
-      width: vertical ? thickness : document.width,
-      height: vertical ? document.height : thickness,
-      fill: '#F43F5E',
-      selectable: false,
-      evented: false,
-      hoverCursor: 'default',
-      excludeFromExport: true,
-    }) as FabricObject & { data?: { viewportOnly: boolean } };
-    guide.data = { viewportOnly: true };
-    return guide;
+  private ensureGuideElement(vertical: boolean): HTMLDivElement {
+    const existing = vertical ? this.verticalGuideEl : this.horizontalGuideEl;
+    if (existing) return existing;
+    const element = window.document.createElement('div');
+    element.style.position = 'absolute';
+    element.style.background = 'rgba(244, 63, 94, 0.55)';
+    element.style.pointerEvents = 'none';
+    element.style.display = 'none';
+    element.style.zIndex = '3';
+    this.canvas.wrapperEl.appendChild(element);
+    if (vertical) this.verticalGuideEl = element;
+    else this.horizontalGuideEl = element;
+    return element;
   }
 
   private showGuides(x: number | undefined, y: number | undefined, document: DesignDocument): void {
-    const thickness = Math.max(0.7, 1.2 / this.getZoom());
+    const viewport = this.canvas.viewportTransform;
+    const thickness = 1;
     if (x === undefined) {
-      if (this.verticalGuide) this.canvas.remove(this.verticalGuide);
-      this.verticalGuide = undefined;
-    } else if (this.verticalGuide) {
-      this.verticalGuide.set({ left: x - thickness / 2, top: 0, width: thickness, height: document.height });
+      if (this.verticalGuideEl) this.verticalGuideEl.style.display = 'none';
     } else {
-      this.verticalGuide = this.guideObject(true, x, document);
-      this.canvas.add(this.verticalGuide);
+      const guide = this.ensureGuideElement(true);
+      guide.style.left = `${x * viewport[0] + viewport[4] - thickness / 2}px`;
+      guide.style.top = `${viewport[5]}px`;
+      guide.style.width = `${thickness}px`;
+      guide.style.height = `${document.height * viewport[3]}px`;
+      guide.style.display = 'block';
     }
 
     if (y === undefined) {
-      if (this.horizontalGuide) this.canvas.remove(this.horizontalGuide);
-      this.horizontalGuide = undefined;
-    } else if (this.horizontalGuide) {
-      this.horizontalGuide.set({ left: 0, top: y - thickness / 2, width: document.width, height: thickness });
+      if (this.horizontalGuideEl) this.horizontalGuideEl.style.display = 'none';
     } else {
-      this.horizontalGuide = this.guideObject(false, y, document);
-      this.canvas.add(this.horizontalGuide);
+      const guide = this.ensureGuideElement(false);
+      guide.style.left = `${viewport[4]}px`;
+      guide.style.top = `${y * viewport[3] + viewport[5] - thickness / 2}px`;
+      guide.style.width = `${document.width * viewport[0]}px`;
+      guide.style.height = `${thickness}px`;
+      guide.style.display = 'block';
     }
   }
 
-  private hideGuides(render = true): void {
-    if (this.verticalGuide) this.canvas.remove(this.verticalGuide);
-    if (this.horizontalGuide) this.canvas.remove(this.horizontalGuide);
-    this.verticalGuide = undefined;
-    this.horizontalGuide = undefined;
-    if (render) this.canvas.requestRenderAll();
+  private hideGuides(): void {
+    if (this.verticalGuideEl) this.verticalGuideEl.style.display = 'none';
+    if (this.horizontalGuideEl) this.horizontalGuideEl.style.display = 'none';
   }
 
   private handleSelection(objects: FabricObject[]): void {

@@ -181,7 +181,7 @@ export class EditorCore {
 
     const before = cloneDocument(this.document);
     try {
-      this.pushHistory(command.type);
+      this.pushHistory(command.type, before);
       const data = this.applyCommand(command) as T;
       validateDocument(this.document);
       this.bumpRevision();
@@ -214,7 +214,7 @@ export class EditorCore {
     const before = cloneDocument(this.document);
     const hasMutation = commands.some((command) => !isReadOnlyCommand(command.type));
     const results: CommandResult[] = [];
-    if (hasMutation) this.pushHistory(name);
+    if (hasMutation) this.pushHistory(name, before);
     let failure: CommandResult | undefined;
     let validationError: { message: string; code: string } | undefined;
 
@@ -268,8 +268,8 @@ export class EditorCore {
   undo(): boolean {
     const snapshot = this.undoStack.pop();
     if (!snapshot) return false;
-    this.redoStack.push({ document: cloneDocument(this.document), label: snapshot.label });
-    this.document = cloneDocument(snapshot.document);
+    this.redoStack.push({ document: this.document, label: snapshot.label });
+    this.document = snapshot.document;
     this.bumpRevision();
     this.emit();
     return true;
@@ -278,8 +278,8 @@ export class EditorCore {
   redo(): boolean {
     const snapshot = this.redoStack.pop();
     if (!snapshot) return false;
-    this.undoStack.push({ document: cloneDocument(this.document), label: snapshot.label });
-    this.document = cloneDocument(snapshot.document);
+    this.undoStack.push({ document: this.document, label: snapshot.label });
+    this.document = snapshot.document;
     this.bumpRevision();
     this.emit();
     return true;
@@ -873,8 +873,8 @@ export class EditorCore {
     return element;
   }
 
-  private pushHistory(label: string): void {
-    this.undoStack.push({ document: cloneDocument(this.document), label });
+  private pushHistory(label: string, snapshotDocument = cloneDocument(this.document)): void {
+    this.undoStack.push({ document: snapshotDocument, label });
     if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
   }
 

@@ -10,8 +10,10 @@ import { startCloudServer } from '../src/server/cloudServer';
 
 const OUT_DIR = resolve('audit/a3');
 const FIXTURE_PATH = resolve('tests/fixtures/benchmark-1080.design.json');
-const RUNS = 5;
-const INTERACTION_MS = 2000;
+const RUNS = Number(process.env.WRIVEN_BENCH_RUNS ?? 5);
+const INTERACTION_MS = Number(process.env.WRIVEN_BENCH_INTERACTION_MS ?? 10000);
+const DEVICE_SCALE_FACTOR = Number(process.env.WRIVEN_BENCH_DPR ?? 1);
+const HEADLESS = process.env.WRIVEN_BENCH_HEADLESS !== 'false';
 const PARITY_CHANGED_RATIO_THRESHOLD = 0.005;
 
 function median(values: number[]): number {
@@ -23,6 +25,49 @@ function median(values: number[]): number {
 
 function summarize(values: number[]) {
   return { median: median(values), min: Math.min(...values), max: Math.max(...values), runs: values.map((value) => Number(value.toFixed(1))) };
+}
+
+function browserProcessMemory(): Record<string, unknown> | null {
+  if (platform() !== 'linux') return null;
+  try {
+    const rows = execSync('ps -eo pid=,ppid=,rss=,args=', { encoding: 'utf8' })
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/);
+        return match ? { pid: Number(match[1]), ppid: Number(match[2]), rssKb: Number(match[3]), command: match[4] } : null;
+      })
+      .filter((row): row is { pid: number; ppid: number; rssKb: number; command: string } => Boolean(row));
+    const root = rows.find((row) => row.command.includes('--user-data-dir=/tmp/playwright_chromiumdev_profile') && !row.command.includes('--type='));
+    if (!root) return null;
+    const childrenByParent = new Map<number, typeof rows>();
+    for (const row of rows) {
+      const children = childrenByParent.get(row.ppid) ?? [];
+      children.push(row);
+      childrenByParent.set(row.ppid, children);
+    }
+    const processes = [root];
+    for (let index = 0; index < processes.length; index += 1) {
+      processes.push(...(childrenByParent.get(processes[index].pid) ?? []));
+    }
+    const byType: Record<string, { count: number; rssMb: number }> = {};
+    for (const row of processes) {
+      const type = row.command.match(/--type=([^\s]+)/)?.[1] ?? 'browser';
+      const entry = byType[type] ?? { count: 0, rssMb: 0 };
+      entry.count += 1;
+      entry.rssMb += row.rssKb / 1024;
+      byType[type] = entry;
+    }
+    for (const entry of Object.values(byType)) entry.rssMb = Number(entry.rssMb.toFixed(1));
+    return {
+      totalRssMb: Number((processes.reduce((sum, row) => sum + row.rssKb, 0) / 1024).toFixed(1)),
+      processCount: processes.length,
+      byType,
+      method: 'Linux /proc ps RSS of the Playwright Chromium process tree',
+    };
+  } catch {
+    return null;
+  }
 }
 
 function svgAsset(index: number): string {
@@ -256,7 +301,7 @@ async function main() {
   await writeFixture(fixture);
   const dataDirectory = await mkdtemp(join(tmpdir(), 'wriven-a3-bench-'));
   const server = await startCloudServer({ staticDir: resolve('dist'), dataDir: dataDirectory, disableRateLimit: true });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: HEADLESS });
   const shaBase = execSync('git rev-parse --short HEAD').toString().trim();
   const dirty = execSync('git status --porcelain').toString().trim().length > 0;
   const sha = dirty ? `${shaBase}-dirty` : shaBase;
@@ -272,14 +317,24 @@ async function main() {
       browserVersion: browser.version(),
       node: process.version,
       command: 'npm run build && npx tsx scripts/auditBenchmark.ts',
-      note: 'Chromium headless trên VM; không phải laptop GPU thật. Interaction dùng 2s/lượt thay vì 10s đề xuất.',
+      note: 'Chromium headless trên VM; không phải laptop GPU thật. Input-to-frame chỉ là approximation trong browser automation.',
+    },
+    benchmarkConfig: {
+      runs: RUNS,
+      interactionMs: INTERACTION_MS,
+      interactionEnvVar: 'WRIVEN_BENCH_INTERACTION_MS',
+      runsEnvVar: 'WRIVEN_BENCH_RUNS',
+      deviceScaleFactor: DEVICE_SCALE_FACTOR,
+      dprEnvVar: 'WRIVEN_BENCH_DPR',
+      headless: HEADLESS,
+      headlessEnvVar: 'WRIVEN_BENCH_HEADLESS=false for a headed/manual GPU run',
     },
   };
 
   try {
     const openRuns: number[] = [];
     for (let run = 0; run < RUNS; run += 1) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: DEVICE_SCALE_FACTOR });
       const page = await context.newPage();
       const started = Date.now();
       await page.goto(url, { waitUntil: 'load' });
@@ -289,7 +344,7 @@ async function main() {
     }
     results.openEditorMs = summarize(openRuns);
 
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: DEVICE_SCALE_FACTOR });
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'networkidle' });
     await waitForStudio(page);
@@ -305,7 +360,24 @@ async function main() {
       }),
     };
 
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Performance.enable');
+    const readPageMetrics = async () => {
+      const response = await cdp.send('Performance.getMetrics') as { metrics: Array<{ name: string; value: number }> };
+      return Object.fromEntries(response.metrics
+        .filter((metric) => ['JSHeapUsedSize', 'JSHeapTotalSize', 'Nodes', 'Documents', 'JSEventListeners', 'LayoutCount', 'RecalcStyleCount', 'ScriptDuration', 'TaskDuration', 'ProcessTime'].includes(metric.name))
+        .map((metric) => [metric.name, metric.value]));
+    };
     const memoryBefore = await page.evaluate(() => (performance as any).memory?.usedJSHeapSize ?? null);
+    const memoryBeforeDetailed = {
+      performanceMemory: await page.evaluate(() => (performance as any).memory ? {
+        usedJSHeapSize: (performance as any).memory.usedJSHeapSize,
+        totalJSHeapSize: (performance as any).memory.totalJSHeapSize,
+        jsHeapSizeLimit: (performance as any).memory.jsHeapSizeLimit,
+      } : null),
+      cdpMetrics: await readPageMetrics(),
+      browserProcess: browserProcessMemory(),
+    };
     const loadRuns: number[] = [];
     const rendererSyncRuns: number[] = [];
     let lastLoadStats: unknown;
@@ -324,10 +396,24 @@ async function main() {
     }
     await page.waitForTimeout(1300);
     const memoryAfter = await page.evaluate(() => (performance as any).memory?.usedJSHeapSize ?? null);
+    const memoryAfterFixtureDetailed = {
+      performanceMemory: await page.evaluate(() => (performance as any).memory ? {
+        usedJSHeapSize: (performance as any).memory.usedJSHeapSize,
+        totalJSHeapSize: (performance as any).memory.totalJSHeapSize,
+        jsHeapSizeLimit: (performance as any).memory.jsHeapSizeLimit,
+      } : null),
+      cdpMetrics: await readPageMetrics(),
+      browserProcess: browserProcessMemory(),
+    };
     results.fixtureLoadMs = summarize(loadRuns);
     results.rendererFixtureSyncMs = summarize(rendererSyncRuns);
     results.lastRendererStats = lastLoadStats;
     results.jsHeapDeltaMb = memoryBefore !== null && memoryAfter !== null ? Number(((memoryAfter - memoryBefore) / 1024 / 1024).toFixed(1)) : null;
+    results.memory = {
+      beforeFixture: memoryBeforeDetailed,
+      afterFixture: memoryAfterFixtureDetailed,
+      note: 'JS heap metrics are per page; browserProcess is Linux RSS for the whole headless Chromium process tree on this VM.',
+    };
 
     const exportRuns: number[] = [];
     let browserPng = '';
@@ -383,6 +469,28 @@ async function main() {
       averageUndoFrameMs: Number((undoResult.undoFrameMs / 50).toFixed(1)),
     };
 
+    const selectedPoint = await sceneToClient(page, 550, 540);
+    await page.mouse.click(selectedPoint.x, selectedPoint.y);
+    await page.waitForFunction(() => document.querySelector('.properties-title span')?.textContent === 'rectangle');
+    const selectedMoveUndoResult = await page.evaluate(async () => {
+      const api = (window as any).wrivenStudio;
+      for (let index = 0; index < 30; index += 1) {
+        api.execute({ type: 'element.update', payload: { id: 'benchmark_drag_target', x: 500 + index * 2, y: 500 + index } });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const started = performance.now();
+      for (let index = 0; index < 30; index += 1) {
+        api.undo();
+        await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
+      }
+      return performance.now() - started;
+    });
+    results.undoSelectedMove30 = {
+      frameAwareUndoMs: Number(selectedMoveUndoResult.toFixed(1)),
+      averageUndoFrameMs: Number((selectedMoveUndoResult / 30).toFixed(1)),
+      method: 'benchmark_drag_target remains selected while 30 selected move commands are undone',
+    };
+
     const autosaveRuns: number[] = [];
     for (let run = 0; run < 3; run += 1) {
       const started = Date.now();
@@ -394,9 +502,50 @@ async function main() {
     }
     results.autosaveMs = summarize(autosaveRuns);
 
+    await page.evaluate(() => {
+      const canvas = document.querySelector('.upper-canvas') as HTMLCanvasElement | null;
+      const win = window as any;
+      win.__inputLatencySamples = [];
+      win.__inputLatencyArmed = false;
+      canvas?.addEventListener('mousemove', (event) => {
+        if (!win.__inputLatencyArmed) return;
+        const eventTime = event.timeStamp;
+        requestAnimationFrame(() => {
+          win.__inputLatencySamples.push(performance.now() - eventTime);
+        });
+      }, { passive: true });
+    });
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'benchmark_drag_target', x: 500, y: 500 } });
+    });
+    await page.waitForTimeout(100);
+    const latencyPoint = await sceneToClient(page, 550, 540);
+    await page.mouse.move(latencyPoint.x, latencyPoint.y);
+    await page.mouse.down();
+    await page.evaluate(() => { (window as any).__inputLatencyArmed = true; });
+    for (let index = 0; index < 24; index += 1) {
+      await page.mouse.move(latencyPoint.x + (index + 1) * 2, latencyPoint.y + (index + 1), { steps: 1 });
+      await page.waitForTimeout(8);
+    }
+    await page.evaluate(() => { (window as any).__inputLatencyArmed = false; });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const inputLatencySamples = await page.evaluate(() => (window as any).__inputLatencySamples as number[]);
+    results.inputEventToRenderCallbackMs = {
+      ...summarize(inputLatencySamples),
+      samples: inputLatencySamples.length,
+      method: 'Approximation only: trusted mousemove event.timeStamp to the first rAF callback after renderer work in headless Chromium. Excludes OS/input-device pipeline and final compositor presentation.',
+    };
+
     const measureInteraction = async (kind: 'drag' | 'zoom' | 'pan') => {
       const runs = [];
       for (let run = 0; run < RUNS; run += 1) {
+        if (kind === 'drag') {
+          await page.evaluate(() => {
+            (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'benchmark_drag_target', x: 500, y: 500 } });
+          });
+          await page.waitForTimeout(100);
+        }
         const stats = await measureFrames(page, INTERACTION_MS, async () => {
           if (kind === 'drag') {
             const point = await sceneToClient(page, 550, 540);
@@ -448,6 +597,13 @@ async function main() {
     results.dragBenchmark = await measureInteraction('drag');
     results.zoomBenchmark = await measureInteraction('zoom');
     results.panBenchmark = await measureInteraction('pan');
+    results.memory = {
+      ...results.memory as object,
+      afterInteractions: {
+        cdpMetrics: await readPageMetrics(),
+        browserProcess: browserProcessMemory(),
+      },
+    };
 
     await writeFile(join(OUT_DIR, 'benchmark-results.json'), JSON.stringify(results, null, 2), 'utf8');
     if ((results.browserVsHeadless as { withinThreshold?: boolean }).withinThreshold === false) {

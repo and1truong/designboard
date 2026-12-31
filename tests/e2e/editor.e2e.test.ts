@@ -173,6 +173,109 @@ describe('Wriven Studio browser regression', () => {
   }, 30000);
 
 
+  it('dirty-renders overlap delete, undo and drag without ghosts', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      api.execute({ type: 'document.create', payload: { width: 1080, height: 1080, name: 'dirty renderer regression' } });
+      for (const [id, x, y, fill] of [['blue', 100, 100, '#0000ff'], ['red', 200, 200, '#ff0000']] as const) {
+        const result = api.execute({ type: 'element.create', payload: { id, type: 'rectangle', x, y, width: 200, height: 200, fill, stroke: '#000000', strokeWidth: 0 } });
+        if (!result.ok) throw new Error(result.error);
+      }
+    });
+    await page.waitForTimeout(250);
+    const countColors = () => page.evaluate(() => {
+      const canvas = document.querySelector('canvas.lower-canvas') as HTMLCanvasElement;
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let red = 0;
+      let blue = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] > 240 && data[index + 1] < 20 && data[index + 2] < 20) red += 1;
+        else if (data[index + 2] > 240 && data[index] < 20 && data[index + 1] < 20) blue += 1;
+      }
+      return { red, blue };
+    });
+
+    const initial = await countColors();
+    expect(initial.red).toBeGreaterThan(1000);
+    expect(initial.blue).toBeGreaterThan(1000);
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.execute({ type: 'element.delete', payload: { id: 'red' } });
+    });
+    await page.waitForTimeout(120);
+    const afterDelete = await countColors();
+    expect(afterDelete.red).toBe(0);
+    expect(afterDelete.blue).toBeGreaterThan(initial.blue * 1.15);
+    await page.evaluate(() => (window as any).wrivenStudio.undo());
+    await page.waitForTimeout(120);
+    const afterUndo = await countColors();
+    expect(afterUndo.red).toBeGreaterThan(initial.red * 0.9);
+    expect(afterUndo.blue).toBeLessThan(afterDelete.blue * 0.9);
+
+    const center = await sceneToClient(page, 300, 300);
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(center.x + step * 12, center.y + step * 5, { steps: 1 });
+      await page.waitForTimeout(20);
+    }
+    const duringDrag = await countColors();
+    expect(duringDrag.blue).toBeGreaterThan(initial.blue * 1.15);
+    expect(duringDrag.red).toBeGreaterThan(initial.red * 0.75);
+    expect(duringDrag.red).toBeLessThan(initial.red * 1.25);
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+      const red = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.id === 'red');
+      return red && red.x > 240;
+    });
+    await page.close();
+  }, 30000);
+
+  it('keeps input aligned after wheel zoom preview commits', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      api.execute({ type: 'document.create', payload: { width: 1080, height: 1080, name: 'zoom input regression' } });
+      const result = api.execute({ type: 'element.create', payload: { id: 'zoom_target', type: 'rectangle', x: 430, y: 430, width: 220, height: 220, fill: '#ff0000', stroke: '#000000', strokeWidth: 0 } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(250);
+    const canvasBox = await page.locator('.upper-canvas').boundingBox();
+    if (!canvasBox) throw new Error('Missing canvas');
+    await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+    for (let index = 0; index < 5; index += 1) {
+      await page.mouse.wheel(0, -120);
+      await page.waitForTimeout(20);
+    }
+    await page.waitForTimeout(220);
+    const targetPoint = await page.evaluate(() => {
+      const canvas = document.querySelector('canvas.lower-canvas') as HTMLCanvasElement;
+      const rect = canvas.getBoundingClientRect();
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let sumX = 0;
+      let sumY = 0;
+      let count = 0;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          const index = (y * canvas.width + x) * 4;
+          if (data[index] > 240 && data[index + 1] < 20 && data[index + 2] < 20) {
+            sumX += x;
+            sumY += y;
+            count += 1;
+          }
+        }
+      }
+      if (!count) throw new Error('Zoom target is not visible');
+      return {
+        x: rect.left + (sumX / count) * (rect.width / canvas.width),
+        y: rect.top + (sumY / count) * (rect.height / canvas.height),
+      };
+    });
+    await page.mouse.click(targetPoint.x, targetPoint.y);
+    await page.waitForFunction(() => document.querySelector('.properties-title span')?.textContent === 'rectangle');
+    await page.close();
+  }, 30000);
+
   it('avoids unauthorized cloud requests during anonymous bootstrap', async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
@@ -684,11 +787,27 @@ describe('Wriven Studio browser regression', () => {
     }));
     await page.waitForTimeout(400);
 
-    await dragScene(page, { x: 550, y: 750 }, { x: -13, y: 0 });
+    const start = await sceneToClient(page, 550, 750);
+    const zoomText = await page.locator('.zoom-value').textContent();
+    const zoom = Number.parseFloat(zoomText ?? '100') / 100;
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x - 13 * zoom, start.y, { steps: 8 });
+    const visibleGuides = await page.locator('.canvas-container > div').evaluateAll((elements) => elements
+      .filter((element) => (element as HTMLDivElement).style.display === 'block')
+      .map((element) => ({
+        width: (element as HTMLDivElement).style.width,
+        height: (element as HTMLDivElement).style.height,
+      })));
+    expect(visibleGuides.length).toBeGreaterThan(0);
+    await page.mouse.up();
     await page.waitForFunction(() => {
       const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'snap_rect');
       return element && element.x !== 500;
     });
+    const hiddenGuides = await page.locator('.canvas-container > div').evaluateAll((elements) => elements
+      .filter((element) => (element as HTMLDivElement).style.display === 'block').length);
+    expect(hiddenGuides).toBe(0);
     const moved = elementById(await documentState(page), 'snap_rect');
     expect(Math.round(moved.x)).toBe(490);
     expect(Math.round(moved.y)).toBe(700);
