@@ -4,6 +4,7 @@
 
 ## Trạng thái điều phối
 
+- B3 generation provider/quality loop DONE trong commit `04cf8bc`; production App v34 port `4207` deployed và focused recording pass. Offline structural quality loop evaluate→revise/repair→retest tối đa 3 rounds đã có provider interface, mock tests, CLI/GUI/MCP summaries và atomic max-round rollback. Raster visual evaluation là extension [issue #17](https://github.com/and1truong/designboard/issues/17).
 - B5 GUI regression coverage DONE trong commit `a897029`; follow-up issue #16 DONE trong commit `2586757`. CAPABILITIES hiện 24/24 GUI outcome groups có direct browser/API regression, full suite 79/79 pass. Commit `2586757` cũng fix bug thật Semantic metadata panel collapse khi edit Name và thêm accessible label cho Role select.
 - B2 interaction/undo #15 DONE: code/test commit `36aa6b9`, docs/benchmark commit `50af1ec`, production App v32 port `4205` deployed. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
@@ -14,10 +15,50 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `36eea9a docs: publish complete GUI capability evidence` (alpha.9 implementation commit `2586757`)
+- Commit production đang chạy: `04cf8bc feat: add bounded generation quality loop` (alpha.10)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
+
+
+## B3 — generation provider interface và offline quality loop
+
+Phạm vi đợt này: hoàn thành backlog B3 cho generation offline: interface provider, mock offline, vòng đánh giá→sửa→kiểm tra lại có giới hạn và evidence trên production. Không tích hợp external generative model vì chưa có quyết định/credentials; không couple renderer/Fabric vào core.
+
+### Kết quả code/test
+
+- `DesignGenerationProvider` interface trong `src/editor/generation.ts` nhận normalized input và trả complete semantic document draft; provider có thể implement `revise(input, feedback)` để phản hồi quality issues trước khi fallback deterministic repair chạy.
+- Default provider `offline-rules-v1` wrap rule-based generation hiện có; không đổi command payload schema và vẫn dùng chung `design.generate` cho GUI/SDK/CLI/MCP.
+- Offline evaluator kiểm tra missing editable text/semantic roles, limited editability, out-of-bounds, estimated vertical text overflow, low contrast theo effective backing shape và meaningful text overlap. Error block pass; overlap hiện là warning.
+- Pipeline chạy tối đa `maxRounds` mặc định 3, clamp 1–5. Nếu quality pass thì mới apply; nếu hết vòng vẫn fail thì throw trước mutation nên command rollback/atomic. Result summary ghi `provider`, `quality.rounds/maxRounds/issues/repairActions/attempts`.
+- Deterministic repair clamp out-of-bounds, giảm font/mở rộng text box khi overflow và chọn màu text tương phản tốt hơn với backing shape/document background.
+- `EditorCore` nhận `designProvider`/`generationMaxRounds` qua options và propagate vào dry-run sandbox; GUI Generate status hiển thị provider và số round quality pass.
+- Unit coverage mới `tests/unit/generationQuality.test.ts`: default offline pass, faulty mock repair round 2, provider revise feedback path, core provider injection, unrepairable max-round failure, atomic core rollback và built-in quote quality round 2.
+- GUI e2e generation assert status có `offline-rules-v1` và `quality pass`; CLI smoke output summary có provider/quality attempts.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm test` PASS **86/86** trên 10 files.
+- `npx tsx src/cli/design.ts generate ...` PASS; summary example `provider=offline-rules-v1`, `passed=true`, `rounds=1`, `maxRounds=3`.
+- Implementation/docs commit `04cf8bc` đã push. Production App v34 port `4207` deployed cùng commit đó; old production port `4206` đã stop sau traffic switch.
+
+### Production evidence App v34
+
+- Localhost-backed production test `http://127.0.0.1:4207` trong isolated browser profile pass; public preview auth không cần cho evidence này.
+- SDK exact `1.0.0-alpha.10`.
+- GUI quote generation visible status exact: `Generated quote · tech palette · 6 editable objects · offline-rules-v1 · quality pass in 2 rounds`.
+- Generated document 1080×1080 có 6 editable generated elements, semantic roles và tags `editable-generation`/`quote`; quote text edit được qua Properties và GUI undo restore đúng.
+- PNG export từ visible control nonblank và đúng 1080×1080, 66717 bytes.
+- SDK promo generation trả `provider: offline-rules-v1`, `quality.passed: true`, `rounds: 1`, `maxRounds: 3`, attempts array round 1 pass.
+- Console errors/warnings/page errors = 0. Chromium chỉ có benign verbose password-field hint không phải app warning/error.
+- Recording `/home/ubuntu/screencasts/rec-73e9f899-e2d9-45f7-81ec-708d2ece9328/rec-73e9f899-e2d9-45f7-81ec-708d2ece9328-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v34_generation_composite.png`; machine evidence `/home/ubuntu/wriven-v34-generation-results.json` và `/home/ubuntu/wriven-v34-promo-generation-result.json`.
+
+### Giới hạn/ticket
+
+- Quality gate hiện structural/deterministic, không phải raster pixel review. Raster visual evaluation được tách thành [issue #17](https://github.com/and1truong/designboard/issues/17) để giữ core independent khỏi Fabric/DOM.
+- Provider boundary synchronous vì `EditorCore.execute`/undo hiện synchronous. External async model adapter cần orchestration ngoài core trước khi apply; chưa có credentials/quyết định provider.
 
 
 ## B5 — GUI regression coverage hardening
