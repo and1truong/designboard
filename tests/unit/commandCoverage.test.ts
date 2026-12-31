@@ -1,6 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, serializeDocument, parseDocument } from '../../src/editor/models/document';
+
+export const CORE_COMMAND_TYPES = [
+  'data.apply', 'bulk.generate', 'design.generate', 'template.apply', 'document.create', 'document.open', 'document.save',
+  'document.rename', 'document.resize', 'document.background', 'page.add', 'page.select', 'page.rename', 'page.duplicate',
+  'page.delete', 'element.create', 'element.update', 'element.style', 'style.set', 'transform.move', 'transform.resize',
+  'transform.rotate', 'style.apply', 'style.copy', 'transform.flip', 'animation.set', 'animation.clear', 'element.delete',
+  'element.duplicate', 'element.group', 'element.ungroup', 'asset.import', 'asset.list', 'asset.inspect', 'layer.forward',
+  'layer.backward', 'layer.reorder', 'layout.center', 'layout.align', 'layout.distribute', 'query.find', 'query.get', 'query.list',
+  'query.bounds', 'document.inspect', 'validate.document', 'validate.layout', 'validate.overflow', 'history.undo', 'history.redo',
+] as const;
 
 const pixelDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -76,15 +87,7 @@ describe('EditorCore command coverage audit', () => {
     ];
 
     const executed = expectAllOk(core, commands);
-    const expected = [
-      'data.apply', 'bulk.generate', 'design.generate', 'template.apply', 'document.create', 'document.open', 'document.save',
-      'document.rename', 'document.resize', 'document.background', 'page.add', 'page.select', 'page.rename', 'page.duplicate',
-      'page.delete', 'element.create', 'element.update', 'element.style', 'style.set', 'transform.move', 'transform.resize',
-      'transform.rotate', 'style.apply', 'style.copy', 'transform.flip', 'animation.set', 'animation.clear', 'element.delete',
-      'element.duplicate', 'element.group', 'element.ungroup', 'asset.import', 'asset.list', 'asset.inspect', 'layer.forward',
-      'layer.backward', 'layer.reorder', 'layout.center', 'layout.align', 'layout.distribute', 'query.find', 'query.get', 'query.list',
-      'query.bounds', 'document.inspect', 'validate.document', 'validate.layout', 'validate.overflow', 'history.undo', 'history.redo',
-    ];
+    const expected = [...CORE_COMMAND_TYPES];
     expect(expected).toHaveLength(50);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
@@ -94,5 +97,11 @@ describe('EditorCore command coverage audit', () => {
     expect(core.execute({ type: 'element.create', payload: { id: 'roundtrip_text', type: 'text', content: 'Tiếng Việt có dấu', x: 100, y: 100, width: 600, height: 100, role: 'headline' } }).ok).toBe(true);
     const roundTripped = parseDocument(serializeDocument(core.getDocument()));
     expect(roundTripped.elements[0]).toMatchObject({ id: 'roundtrip_text', content: 'Tiếng Việt có dấu', role: 'headline' });
+  });
+
+  it('keeps the audit command list synchronized with the core switch', () => {
+    const source = readFileSync('src/editor/core/EditorCore.ts', 'utf8');
+    const switchCommands = [...new Set([...source.matchAll(/case '([^']+)'/g)].map((match) => match[1]))];
+    expect(new Set(CORE_COMMAND_TYPES)).toEqual(new Set(switchCommands));
   });
 });

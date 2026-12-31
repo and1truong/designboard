@@ -1,0 +1,77 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createEmptyDocument, serializeDocument } from '../../src/editor/models/document';
+
+const execFileAsync = promisify(execFile);
+let directory: string;
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'wriven-cli-audit-'));
+});
+
+afterEach(async () => {
+  await rm(directory, { recursive: true, force: true });
+});
+
+async function runCli(args: string[]): Promise<{ stdout: string; stderr: string }> {
+  return execFileAsync('npx', ['tsx', 'src/cli/design.ts', ...args], { cwd: process.cwd() });
+}
+
+describe('design CLI audit surface', () => {
+  it('applies generic core commands transactionally and preserves dry-run state', async () => {
+    const input = join(directory, 'audit.design.json');
+    const commandsPath = join(directory, 'commands.json');
+    await writeFile(input, serializeDocument(createEmptyDocument(900, 600, 'CLI audit')), 'utf8');
+    await writeFile(commandsPath, JSON.stringify({
+      transaction: true,
+      name: 'CLI audit transaction',
+      commands: [
+        { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111' } },
+        { type: 'element.create', payload: { id: 'b', type: 'rectangle', x: 250, y: 100, width: 100, height: 80, fill: '#222222' } },
+        { type: 'element.create', payload: { id: 'c', type: 'rectangle', x: 700, y: 100, width: 100, height: 80, fill: '#333333' } },
+        { type: 'style.copy', payload: { sourceId: 'a', targetId: 'b' } },
+        { type: 'transform.flip', payload: { id: 'b', axis: 'both' } },
+        { type: 'layout.distribute', payload: { ids: ['a', 'b', 'c'], axis: 'horizontal' } },
+      ],
+    }), 'utf8');
+
+    const before = await readFile(input, 'utf8');
+    const dryRun = await runCli(['apply', input, commandsPath, '--dry-run']);
+    const dryResult = JSON.parse(dryRun.stdout);
+    expect(dryResult.ok).toBe(true);
+    expect(dryResult.revision).toBe(0);
+    expect(await readFile(input, 'utf8')).toBe(before);
+
+    const applied = await runCli(['apply', input, commandsPath]);
+    const result = JSON.parse(applied.stdout);
+    expect(result.ok).toBe(true);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5]);
+    const output = JSON.parse(await readFile(input, 'utf8'));
+    const b = output.elements.find((element: { id: string }) => element.id === 'b');
+    expect(b).toMatchObject({ fill: '#111111', flipX: true, flipY: true });
+    expect(output.revision).toBe(1);
+  }, 30000);
+
+  it('returns structured failure position and leaves the input unchanged after rollback', async () => {
+    const input = join(directory, 'failure.design.json');
+    const commandsPath = join(directory, 'failure-commands.json');
+    await writeFile(input, serializeDocument(createEmptyDocument(900, 600, 'CLI failure')), 'utf8');
+    await writeFile(commandsPath, JSON.stringify({
+      transaction: true,
+      commands: [
+        { type: 'element.create', payload: { id: 'temporary', type: 'rectangle' } },
+        { type: 'element.update', payload: { id: 'missing', x: 10 } },
+      ],
+    }), 'utf8');
+    const before = await readFile(input, 'utf8');
+    await expect(runCli(['apply', input, commandsPath])).rejects.toMatchObject({
+      code: 2,
+      stdout: expect.stringContaining('"failedCommandIndex": 1'),
+    });
+    expect(await readFile(input, 'utf8')).toBe(before);
+  }, 30000);
+});

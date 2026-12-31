@@ -142,5 +142,21 @@ describe('Wriven design MCP server', () => {
     }));
     expect(result.ok).toBe(true);
     expect(await readFile(documentPath, 'utf8')).toBe(before);
+
+    const failed = payload(await client.callTool({
+      name: 'apply_transaction',
+      arguments: {
+        documentPath,
+        commands: [
+          { type: 'element.create', payload: { id: 'temporary', type: 'rectangle' } },
+          { type: 'element.update', payload: { id: 'missing', x: 10 } },
+        ],
+      },
+    }));
+    expect(failed.ok).toBe(false);
+    expect(failed.failedCommandIndex).toBe(1);
+    expect(failed.errorCode).toBe('ELEMENT_NOT_FOUND');
+    expect(failed.results).toHaveLength(2);
+    expect(await readFile(documentPath, 'utf8')).toBe(before);
   }, 30000);
 });

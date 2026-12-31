@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     const dryRun = Boolean(options['dry-run']);
     const executionCore = dryRun ? new EditorCore(document) : core;
     const result = isTransaction
-      ? executionCore.transaction((raw as { name?: string }).name ?? 'CLI transaction', hydrated, false)
+      ? executionCore.transaction((raw as { name?: string }).name ?? 'CLI transaction', hydrated, dryRun)
       : (() => {
           const results = hydrated.map((item) => executionCore.execute(item));
           return {
