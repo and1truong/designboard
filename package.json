@@ -1,7 +1,7 @@
 {
   "name": "wriven-studio",
   "private": true,
-  "version": "1.0.0-alpha.6",
+  "version": "1.0.0-alpha.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,6 +23,7 @@
     "@radix-ui/react-tabs": "^1.2.8",
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",
+    "esbuild": "^0.28.2",
     "fabric": "^6.9.1",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

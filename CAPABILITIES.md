@@ -130,4 +130,4 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 2. **DONE trong audit** — flip đã có GUI control và browser regression; trước audit đây là agent-only visual operation.
 3. **DONE trong B1** — `style.copy`, edge `layout.align`, `layout.distribute` có GUI và browser regression; arbitrary `layer.reorder` được document là composition helper của forward/backward trong canonical registry.
 4. **DONE trong B1** — `src/editor/core/commandRegistry.ts` là source of truth cho command metadata/payload schema/surface mapping; `CAPABILITY_MATRIX.md` generated và CI freshness/mapping guards trong `tests/unit/commandRegistry.test.ts`.
-5. **OPEN** — render parity browser/headless khác biệt đáng kể ở text/font/overflow: [issue #11](https://github.com/and1truong/designboard/issues/11).
+5. **DONE trong B2** — render parity browser/headless đã được sửa bằng shared Fabric export pipeline; fixture A3 khớp 0/1166400 pixels, regression test Vietnamese overflow đã thêm trong `tests/e2e/editor.e2e.test.ts`. Xem [BENCHMARKS](BENCHMARKS.md).

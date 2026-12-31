@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.6.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.7.
 
 The product is built around a shared editor engine for two clients:
 
@@ -14,7 +14,7 @@ The product is built around a shared editor engine for two clients:
 - Pure TypeScript editor core with a custom JSON document schema
 - Zustand UI state
 - IndexedDB local-first persistence through Dexie
-- Playwright-powered headless rendering for the CLI
+- Playwright-powered headless rendering for the CLI/MCP using the same Fabric export pipeline as the browser
 
 ## Run the editor
 
@@ -246,5 +246,5 @@ Exposed tools:
 - serializable custom JSON schema, validated with Zod;
 - semantic metadata (`name`, `role`, `description`, `tags`, `groupId`, `pageId`) for agent inspection;
 - commands and transactions instead of renderer-specific mutations;
-- renderer adapter separation: Fabric.js for interaction, SVG/HTML through Chromium for headless rendering;
+- renderer adapter separation: Fabric.js for interaction and one shared Fabric export pipeline through Chromium for browser/CLI/MCP raster rendering;
 - deterministic inspection and validation loops for agent feedback.

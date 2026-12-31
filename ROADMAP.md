@@ -4,7 +4,7 @@
 
 Audit A1–A3 đã publish trong [PROGRESS](PROGRESS.md), [CAPABILITIES](CAPABILITIES.md), [BENCHMARKS](BENCHMARKS.md) và `audit/a3/`. Tạm dừng mở rộng thương mại phase 6 cho tới khi các P0 dưới đây có quyết định rõ ràng. Vẫn sửa lỗi, bảo mật và bảo vệ dữ liệu.
 
-1. **B2** Render parity browser/headless, đặc biệt text height/font/overflow — [issue #11](https://github.com/and1truong/designboard/issues/11). Sau đó mở rộng benchmark môi trường thật — [issue #13](https://github.com/and1truong/designboard/issues/13) — và tối ưu interaction/undo — [issue #15](https://github.com/and1truong/designboard/issues/15).
+1. **B2** Render parity browser/headless — [issue #11](https://github.com/and1truong/designboard/issues/11) — đã xong bằng shared Fabric export pipeline. Tiếp theo mở rộng benchmark môi trường thật — [issue #13](https://github.com/and1truong/designboard/issues/13) — và tối ưu interaction/undo — [issue #15](https://github.com/and1truong/designboard/issues/15).
 2. **B5** Bổ sung GUI click regression cho các control còn structural parity trong [CAPABILITIES](CAPABILITIES.md).
 
 B1 command registry/parity đã hoàn thành; xem [CAPABILITIES](CAPABILITIES.md), [CAPABILITY_MATRIX](CAPABILITY_MATRIX.md) và PROGRESS.
