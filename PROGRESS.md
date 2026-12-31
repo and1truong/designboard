@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-- B2 render parity issue #11 DONE: production App v31 port `4204`, deploy commit `f3537a8`, recording evidence pass. B2 còn benchmark môi trường thật #13 và interaction/undo #15; sau đó B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
+- B2 interaction/undo #15 code/test DONE trong commit `36aa6b9`; production validation/deploy đang chờ. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13; sau đó B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
@@ -17,6 +17,35 @@
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
+
+## B2 performance — interaction/undo/benchmark hardening
+
+Phạm vi đợt này: xử lý issue #15 trong môi trường benchmark hiện có và mở rộng harness phần còn làm được của issue #13 trên VM.
+
+### Kết quả code/test
+
+- Fabric renderer không rebuild/clear toàn scene mỗi document sync: giữ artboard/object instances theo cache, incremental remove/add/reorder, `renderOnAddRemove=false` và chỉ full-render khi scene/order/artboard đổi hoặc dirty region quá lớn.
+- Dirty-region rendering dùng một hoặc nhiều clip rectangles cho object create/update/delete, undo và drag; overlap delete/undo/drag có pixel regression test không ghost.
+- Snap guides chuyển từ Fabric scene objects sang DOM overlay trong canvas wrapper. Guides không còn ép full-scene render và không còn là scene/export objects.
+- Zoom/pan dùng CSS transform preview trong input stream và commit vào Fabric viewport khi wheel idle/mouseup; regression click sau zoom commit xác nhận input alignment.
+- `EditorCore` undo/redo không clone lại document snapshots khi di chuyển giữa stacks; regression test kiểm tra snapshot isolation qua undo/redo/mutation cycles.
+- Benchmark drag được sửa để reset `benchmark_drag_target` trước mỗi run, tránh false-positive khi run sau click không trúng object; kịch bản drag quanh center có snapping.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
+- `npm test` PASS **76/76** trên 9 files.
+- Final benchmark 5 runs × 10s trong Chromium headless SwiftShader: drag median **60.1 FPS** range 60.0–60.2, zoom median **60.1 FPS** range 59.5–60.1, pan median **60.0 FPS** range 58.9–60.1; p95 frame median 16.7ms.
+- Undo tạo object: 50 bước trong 950.5ms frame-aware, trung bình 19.0ms/undo frame. Undo move object đang selected: 30 bước trong 509.2ms, trung bình 17.0ms/undo frame.
+- Render parity giữ exact zero: `changedPixels=0/1166400`, ratio/mean/max delta 0.
+- Harness #13 mở rộng: mặc định 10s interactions, CDP JS heap, Linux Chromium process-tree RSS, input approximation `mousemove event.timeStamp → rAF`, cấu hình `WRIVEN_BENCH_HEADLESS=false` và `WRIVEN_BENCH_DPR` cho manual/headed GPU runs.
+- Input approximation median 8.8ms range 1.0–30.6ms (24 samples). Renderer RSS 171.6MB trước fixture → 282.0MB sau fixture → 342.3MB sau interactions; delta tối đa +170.7MB. Chi tiết ở [BENCHMARKS](BENCHMARKS.md).
+
+### Trạng thái/ticket
+
+- Code/test evidence cho #15 đạt near-60 FPS trong môi trường audit. Production deploy/recording vẫn pending trong phiên này.
+- #13 vẫn mở một phần vì VM không có desktop/laptop GPU thật và browser automation không đo được true hardware input-to-frame/presentation latency. Harness/manual command đã có nhưng evidence môi trường thật chưa có.
 
 ## B2 — render parity browser/headless và benchmark refresh
 
