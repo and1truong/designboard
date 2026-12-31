@@ -6,7 +6,7 @@ Cập nhật gần nhất: 2026-12-30
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `751f03a fix: avoid duplicate cloud errors in sharing panel`
+- Commit production đang chạy: `e795d3f fix: preserve workspace selection until membership refresh`
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -86,7 +86,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4197`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4199`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Nếu repo GitHub đã được tạo sau khi user duyệt card, push `main` ngay.
 
 ## Log v0.2
@@ -280,7 +280,7 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 - 2026-12-30: deploy production App version 21 port `4194`; production recording phát hiện một UI/console regression thật: editor/viewer load workspace design thì Sharing panel tự gọi owner-only `/shares` và browser log 403, đồng thời vẫn hiển thị share buttons dù server deny. Không có permission bypass; editor save revision `r1→r2`, viewer direct save đúng 403.
 - 2026-12-30: fix regression bằng cách skip `/shares` cho workspace non-owner và hiển thị owner-only note thay share controls. Commit `a59afeb`; metadata lock commit `4dbc3be`. Deploy production App version 22 port `4195`; focused recording pass: anonymous/editor/viewer/owner console đều sạch, editor/viewer không phát sinh `/shares` request, chỉ thấy owner-only note, viewer Save disabled và direct save 403, owner vẫn thấy share controls và `/shares` 200. Disposable production users/workspace/design đã cleanup; remaining rows kiểm tra = 0. Final validation sau fix: lint/build pass, **51/51 tests pass**. Evidence v22: `/home/ubuntu/screencasts/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298-edited.mp4`, `/home/ubuntu/screenshots/wriven_v22_editor_viewer_sharing_readonly_composite.png`, `/home/ubuntu/screenshots/wriven_v22_owner_share_controls.png`; evidence workflow đầy đủ v21: `/home/ubuntu/screencasts/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87-edited.mp4`, `/home/ubuntu/screenshots/wriven_v21_owner_workspace_evidence.png`, `/home/ubuntu/screenshots/wriven_v21_editor_viewer_permission_evidence.png`.
 
-## v1.0 phase 4 — đang làm
+## v1.0 phase 4 — hoàn thành
 
 Mục tiêu tiếp theo của commercial SaaS là workspace lifecycle/data governance sau khi entitlements/transfer/audit đã có:
 
@@ -310,6 +310,9 @@ Giới hạn phase 3: vẫn chưa Stripe thật/email invite thật, chưa works
 - 2026-12-31: implement backend lifecycle: owner-only `POST /api/workspaces/:id/members/:userId/role`, redacted owner-only backup export, exact-name transactional workspace delete cascade cho workspace/members/invites/audit/designs/shares/comments/presence. Audit export che token targets của share/invite. Unit regression 15/15 cloud tests pass. Commit `1a9d0d8`.
 - 2026-12-31: implement UI lifecycle: role select per member, Export backup download JSON, Delete workspace exact-name confirmation, refresh audit/workspace state sau thao tác. E2E GUI targeted pass cho role change/export/delete. Commit `c51220b`; docs/version `1.0.0-alpha.4` commit `2aed5c8`.
 - 2026-12-31: full validation trước deploy: lint/build pass, **56/56 tests pass**. Production deploy/recording đang làm.
+- 2026-12-31: deploy production App version 25 port `4198`; production recording pass cho role demotion, viewer read-only/direct 403, redacted backup export, exact-name delete cascade và post-delete access loss. Test phát hiện 3 vấn đề: dist chưa rebuild nên SDK vẫn alpha.3, editor reload sau workspace delete phát sinh stale workspace-details 404 dù UI recover, và personal cloud design Delete bị disabled do permission predicate workspace-only.
+- 2026-12-31: fix production regressions: rebuild alpha.4, validate persisted workspace selection sau membership refresh và không fetch details cho workspace không còn trong list, personal design Delete enabled còn workspace non-owner vẫn disabled. Commits `7122982`/`e795d3f`. Full validation sau fix: lint/build pass, **56/56 tests pass** gồm regression không còn stale workspace details request.
+- 2026-12-31: deploy production final App version 26 port `4199`, commit deploy `e795d3f`; cleanup server v25. Focused production recording pass: SDK đúng `1.0.0-alpha.4`, personal Delete enabled, workspace editor Delete disabled, export backup hoạt động, exact-name delete thành công, owner/editor recover personal-only, editor reload không request `/api/workspaces/workspace_<id>` và console hoàn toàn sạch. SQLite xác nhận workspace rows hard-deleted. Disposable users/sessions/personal design đã cleanup; remaining rows kiểm tra = 0. Evidence workflow v25: `/home/ubuntu/screencasts/rec-cd08c3b7-2521-43b6-8aab-bcfdea151210/rec-cd08c3b7-2521-43b6-8aab-bcfdea151210-edited.mp4`, `/home/ubuntu/screenshots/wriven_v25_roles_lifecycle_composite.png`, `/home/ubuntu/screenshots/wriven_v25_export_delete_composite.png`, `/home/ubuntu/screenshots/wriven_v25_backup_validation.png`; evidence fix v26: `/home/ubuntu/screencasts/rec-962bf441-7b63-4a36-8232-36e267d46633/rec-962bf441-7b63-4a36-8232-36e267d46633-edited.mp4`, `/home/ubuntu/screenshots/wriven_v26_delete_button_states_composite.png`, `/home/ubuntu/screenshots/wriven_v26_postdelete_recovery_composite.png`.
 
 ## Log v1.0 phase 3
 
