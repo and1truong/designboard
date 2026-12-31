@@ -8,7 +8,7 @@
     "path": "tests/fixtures/benchmark-1080.design.json"
   },
   "environment": {
-    "sha": "9bbc2c0",
+    "sha": "9bbc2c0-dirty",
     "platform": "linux 6.8.0-1060-aws",
     "cpu": "Intel(R) Xeon(R) Processor",
     "cores": 8,
@@ -16,10 +16,11 @@
     "browserVersion": "161.0.8219.4",
     "node": "v24.22.3",
     "command": "npm run build && npx tsx scripts/auditBenchmark.ts",
-    "note": "Chromium headless trên VM; không phải laptop GPU thật. Interaction dùng 2s/lượt thay vì 10s đề xuất.",
+    "note": "Chromium headless trên VM; không phải laptop GPU thật. Interaction dùng 2s/lượt thay vì 10s đề xuất. Worktree đo chạy các thay đổi audit sau đó được commit nguyên vẹn trong 7d3d215.",
     "devicePixelRatio": 1,
     "hardwareConcurrency": 8,
-    "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "committedAs": "7d3d215"
   },
   "openEditorMs": {
     "median": 173,

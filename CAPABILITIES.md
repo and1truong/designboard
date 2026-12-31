@@ -1,26 +1,119 @@
 # Ma trận chức năng thiết kế
 
-Bản khởi đầu từ [nhật ký](PROGRESS.md), chưa audit mã. G = đã ghi nhận trong nhật ký, ? = chưa xác minh, V = đã chạy test có bằng chứng, X = đã xác nhận thiếu. Ghi N/A kèm lý do cho thao tác riêng của giao diện. Dấu ? không có nghĩa là thiếu tính năng.
+Audit A1 tại commit `7d3d215` (trước commit tài liệu này). Trạng thái:
 
-| Thao tác | GUI | SDK | CLI | MCP | Nguồn / test cần chạy |
-|---|---|---|---|---|---|
-| Tạo tài liệu | G | ? | G | G | v0.1, kiểm kích thước |
-| Sửa chữ tiếng Việt | G | ? | ? | ? | v0.1, dấu và xuống dòng |
-| Thêm ảnh và hình | G | ? | ? | ? | v0.1, giữ asset sau lưu |
-| Di chuyển, xoay, resize | G | ? | ? | ? | v0.1, so bounds |
-| Xếp lớp và nhân bản | G | ? | ? | ? | v0.1, thứ tự và ID |
-| Undo/redo | G | ? | ? | G | v0.1, một batch một bước |
-| Xuất PNG | G | ? | G | G | v0.1, kiểm kích thước và pixel |
-| Group/ungroup | G | ? | ? | ? | v0.2, giữ quan hệ nhóm |
-| Crop ảnh | G | ? | ? | ? | v0.2, so vùng nguồn |
-| Shadow | G | ? | ? | ? | v0.2, so preview |
-| Trang và biến mẫu | G | ? | ? | ? | v0.3, đúng trang |
-| Tạo thiết kế offline | G | ? | G | G | v0.5, sửa lại từng layer |
-| Tạo hàng loạt | ? | ? | ? | ? | v0.6, đúng số trang |
-| Animation | ? | ? | ? | ? | v0.8, giữ preset khi mở lại |
+- **V** = có test tự động hoặc bằng chứng browser gắn với commit.
+- **G** = code path GUI/API tồn tại nhưng chưa có regression riêng cho đúng thao tác đó.
+- **X** = đã xác nhận thiếu trong kênh đó.
+- **N/A** = alias, composition helper hoặc read-model API không có human operation tương đương; lý do ghi trong evidence.
 
-## Cách nghiệm thu
+## Bằng chứng chung
 
-Tách từng thao tác thành một dòng khi audit. Liệt kê cả thao tác chưa có trong bảng. Ghi command, fixture, đường dẫn test, SHA và kết quả cho từng V. Lệnh chung apply được tính nếu kiểm thử chứng minh cùng kết quả. Báo cáo riêng từng kênh.
+| Mã | Bằng chứng |
+|---|---|
+| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 50/50 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
+| D1 | `tests/unit/coreDependencies.test.ts` quét core/model/data/generation/template không import React/Fabric/renderer/cloud và không dùng browser globals. |
+| CLI1 | `tests/unit/cliSurface.test.ts` chứng minh CLI `apply` generic, rare commands (`style.copy`, `transform.flip`, `layout.distribute`), dry-run, rollback, sequential history/read-only. |
+| MCP1 | `tests/unit/mcpServer.test.ts` chứng minh MCP `apply_transaction`, dry-run không ghi file, structured failure, undo/redo/render/export. |
+| SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
+| GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/shadow/share/animation. |
+| ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
 
-Đo độ phủ bằng số thao tác GUI đã kiểm chứng qua API chia cho tổng thao tác thiết kế GUI. Mục tiêu 100%. Kiểm tra chiều ngược bằng cách mở sản phẩm của agent trong GUI, sửa từng loại layer, lưu và mở lại. CI cần báo lỗi khi thêm thao tác thiếu mapping hoặc mất test.
+Kết luận dependency A1: **PASS có bằng chứng**. Core command/model/data/generation/template chỉ phụ thuộc TypeScript/Zod và các module cùng core; không phụ thuộc React, DOM, Canvas, Fabric, MCP, browser APIs hay cloud services. Điều này được guard bằng D1.
+
+## Ma trận command core
+
+GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng command/semantic operation”, không phải outcome tương đương có thể đạt bằng thao tác khác. SDK/CLI/MCP được đánh **V** khi command core đã qua C1 và kênh generic được chứng minh pass-through bằng CLI1/MCP1/SDK1; điều này tuân theo quy ước “lệnh chung apply được tính nếu kiểm thử chứng minh cùng kết quả”.
+
+| Command | Nhóm | GUI | SDK | CLI | MCP | Evidence / ngoại lệ |
+|---|---|---|---|---|---|---|
+| `data.apply` | data | G | V | V | V | GUI có Preview first row; chưa có click regression riêng. Core C1, surface CLI/MCP/SDK. |
+| `bulk.generate` | data | V | V | V | V | GUI bulk pages E2E; core C1; CLI/MCP generic. |
+| `design.generate` | generation | V | V | V | V | GUI generate E2E; CLI generate; MCP generate_design; core C1. |
+| `template.apply` | generation | V | V | V | V | GUI template E2E; core C1; generic agent surfaces. |
+| `document.create` | document | G | V | V | V | GUI New có code path; chưa có click regression riêng. Core C1. |
+| `document.open` | document | V | V | V | V | GUI mở JSON agent-generated E2E; schema roundtrip C1. |
+| `document.save` | document | N/A | V | V | V | Ngoại lệ semantic: command chỉ serialize/đọc document; persistence thuộc IndexedDB/CLI file/cloud, không phải mutation core. |
+| `document.rename` | document | G | V | V | V | GUI input có code path; chưa có typing regression riêng. Core C1. |
+| `document.resize` | document | G | V | V | V | GUI Properties có code path; chưa có regression riêng. Core C1. |
+| `document.background` | document | G | V | V | V | GUI color field có code path; MCP test dùng command; core C1. |
+| `page.add` | page | V | V | V | V | GUI Add page E2E; MCP test; core C1. |
+| `page.select` | page | V | V | V | V | GUI page select E2E; core C1. |
+| `page.rename` | page | G | V | V | V | GUI prompt có code path; chưa có regression riêng. Core C1. |
+| `page.duplicate` | page | G | V | V | V | GUI button có code path; chưa có regression riêng. Core C1. |
+| `page.delete` | page | G | V | V | V | GUI button có code path; chưa có regression riêng. Core C1. |
+| `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; CLI/MCP tests; core C1. |
+| `element.update` | element | V | V | V | V | GUI canvas/properties/text/crop/shadow E2E; core C1. |
+| `element.style` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
+| `style.set` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
+| `transform.move` | transform | N/A | V | V | V | Alias semantic của element.update; GUI drag/properties commit element.update. |
+| `transform.resize` | transform | N/A | V | V | V | Alias semantic của element.update; GUI resize commit element.update. |
+| `transform.rotate` | transform | N/A | V | V | V | Alias semantic của element.update; GUI rotate/properties commit element.update. |
+| `style.apply` | element | N/A | V | V | V | Batch convenience; GUI multi-edit dùng transaction element.update cùng kết quả. |
+| `style.copy` | element | X | V | V | V | Thiếu GUI style copy/paste; issue #12. Core C1. |
+| `transform.flip` | transform | V | V | V | V | GUI flip buttons + E2E từ audit commit 7d3d215; core C1. |
+| `animation.set` | animation | G | V | V | V | GUI animation panel có code path; E2E kiểm panel nhưng chưa click set trực tiếp. Core C1. |
+| `animation.clear` | animation | G | V | V | V | Cùng animation panel; chưa có click regression riêng. Core C1. |
+| `element.delete` | element | V | V | V | V | GUI Delete/keyboard E2E; core C1. |
+| `element.duplicate` | element | N/A | V | V | V | GUI Ctrl+D đạt cùng outcome bằng transaction element.create có remap id/group; command là convenience. |
+| `element.group` | element | V | V | V | V | GUI Ctrl+G E2E; MCP test; core C1. |
+| `element.ungroup` | element | V | V | V | V | GUI Ctrl+Shift+G E2E; core C1. |
+| `asset.import` | asset | V | V | V | V | GUI image upload E2E; hydration path CLI/MCP; core C1. |
+| `asset.list` | asset | V | V | V | V | GUI asset panel/reinsert E2E; read-only command trong C1. |
+| `asset.inspect` | asset | N/A | V | V | V | Metadata read-only API; GUI asset panel không hiển thị đủ metadata nên không có human operation tương đương. |
+| `layer.forward` | layer | G | V | V | V | GUI buttons có code path; chưa click regression riêng. Core C1. |
+| `layer.backward` | layer | G | V | V | V | GUI buttons có code path; chưa click regression riêng. Core C1. |
+| `layer.reorder` | layer | X | V | V | V | Thiếu arbitrary-index reorder GUI; issue #12. Có thể compose forward/backward. |
+| `layout.center` | layout | G | V | V | V | GUI H/V center có code path; chưa click regression riêng. Core C1. |
+| `layout.align` | layout | X | V | V | V | GUI chỉ center qua layout.center, thiếu align edges; issue #12. |
+| `layout.distribute` | layout | X | V | V | V | Thiếu GUI distribute; issue #12. Core/CLI đã test. |
+| `query.find` | query | N/A | V | V | V | API/read model, không phải human design operation; core C1/MCP find. |
+| `query.get` | query | N/A | V | V | V | API/read model; core C1. |
+| `query.list` | query | N/A | V | V | V | API/read model; CLI sequential apply test. |
+| `query.bounds` | query | N/A | V | V | V | API/read model; core C1. |
+| `document.inspect` | query | G | V | V | V | GUI Inspect button có code path nhưng chưa click regression; SDK/MCP tested. |
+| `validate.document` | validation | G | V | V | V | GUI Validate button có code path nhưng chưa click regression; core/MCP tested. |
+| `validate.layout` | validation | N/A | V | V | V | Subset validation preset; GUI chỉ validate tổng hợp. |
+| `validate.overflow` | validation | N/A | V | V | V | Subset validation preset; GUI chỉ validate tổng hợp. |
+| `history.undo` | history | V | V | V | V | GUI keyboard/buttons E2E; CLI sequential apply test; MCP undo test. |
+| `history.redo` | history | V | V | V | V | GUI keyboard/buttons E2E; CLI sequential apply test; MCP redo test. |
+
+## Ma trận hai chiều human ↔ agent theo nhóm thao tác GUI
+
+Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người dùng tạo được qua GUI có thể tạo/sửa qua API không. Các thao tác view-only như zoom/pan/selection không phải document mutation nên không đưa vào mẫu số.
+
+| Nhóm outcome GUI | Mapping API | GUI evidence | Kết luận |
+|---|---|---|---|
+| Tạo/mở/lưu/download document | `document.create/open`, `getDocument`, storage/CLI/cloud adapters | autosave/open JSON E2E | V cho outcome chính; `document.save` là exception semantic đã ghi |
+| Đổi tên/resize/background document | `document.rename/resize/background` | control tồn tại, thiếu regression riêng | Structural parity, test gap |
+| Template/offline generation/data binding/bulk | `template.apply/design.generate/data.apply/bulk.generate` | template/generate/bulk E2E; data preview thiếu click test | Mostly verified |
+| Quản lý page | `page.add/select/rename/duplicate/delete` | add/select E2E; rename/duplicate/delete thiếu test riêng | Structural parity, test gap |
+| Thêm text/shape/image | `element.create`, `asset.import` | insert/upload/reinsert E2E | V |
+| Move/resize/rotate/nudge | `element.update` / transform aliases | drag/snap/resize/text E2E | V |
+| Typography và nội dung tiếng Việt | `element.update` | inline text E2E + roundtrip Vietnamese | V |
+| Fill/stroke/radius/opacity | `element.update` | crop/shadow E2E có liên quan; chưa đủ từng field | Structural parity, test gap |
+| Crop image | `element.update(crop*)` | crop panel E2E | V |
+| Shadow | `element.update(shadow)` | shadow panel E2E | V |
+| Visibility/lock | `element.update` | layer buttons tồn tại, thiếu click regression | Structural parity, test gap |
+| Semantic metadata | `element.update(name/role/tags/description)` | panel tồn tại, thiếu regression | Structural parity, test gap |
+| Animation | `element.update(animation)` hoặc `animation.set/clear` | panel/export/preview E2E, chưa click set trực tiếp | Mostly verified |
+| Copy/paste/duplicate/delete | transaction `element.create/delete` | keyboard workflow E2E | V |
+| Group/ungroup | `element.group/ungroup` | GUI E2E | V |
+| Layer forward/backward | `layer.forward/backward` | control tồn tại, thiếu click regression | Structural parity, test gap |
+| Center selection | `layout.center` | control tồn tại, thiếu click regression | Structural parity, test gap |
+| Multi-select transform | transaction `element.update` | multi-select drag E2E | V |
+| Flip | `transform.flip` | flip GUI E2E | V |
+| Undo/redo | `history.undo/redo` hoặc SDK undo/redo | keyboard E2E + transaction tests | V |
+| Export PNG/JPEG/preview | SDK/export service/CLI/MCP adapters | export/preview pixel E2E | V |
+| Export animation WebM | SDK `exportAnimationWebm` / animation export adapter | GUI/WebM export E2E | V |
+| Inspect/validate | `document.inspect/validate.*` | SDK/MCP tests; GUI buttons thiếu click regression | Mostly verified |
+
+Ước tính audit: **24/24 nhóm outcome GUI có mapping API structural**. Trong đó 14/24 có browser/API regression khá trực tiếp, 3/24 mostly verified, 7/24 vẫn là structural parity vì GUI chỉ gọi chung `element.update` hoặc chưa có click test riêng. Đây là test/mapping-evidence gap, không phải bằng chứng thiếu tính năng.
+
+## Phát hiện A1 cần xử lý
+
+1. **DONE trong audit** — batch lỗi/dry-run đã được sửa và test: structured `errorCode`, `commandIndex`, `failedCommandIndex`; dry-run chạy sequential trong sandbox và không đổi document/revision/history.
+2. **DONE trong audit** — flip đã có GUI control và browser regression; trước audit đây là agent-only visual operation.
+3. **OPEN** — `style.copy`, arbitrary `layer.reorder`, edge `layout.align`, `layout.distribute` thiếu GUI hoặc chưa có lý do composition-helper được ghi chính thức: [issue #12](https://github.com/and1truong/designboard/issues/12).
+4. **OPEN** — chưa có machine-readable registry/payload schema làm source of truth; test constant chỉ là guard tạm thời: [issue #14](https://github.com/and1truong/designboard/issues/14).
+5. **OPEN** — render parity browser/headless khác biệt đáng kể ở text/font/overflow: [issue #11](https://github.com/and1truong/designboard/issues/11).

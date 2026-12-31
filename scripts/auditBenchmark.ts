@@ -255,7 +255,9 @@ async function main() {
   const dataDirectory = await mkdtemp(join(tmpdir(), 'wriven-a3-bench-'));
   const server = await startCloudServer({ staticDir: resolve('dist'), dataDir: dataDirectory, disableRateLimit: true });
   const browser = await chromium.launch({ headless: true });
-  const sha = execSync('git rev-parse --short HEAD').toString().trim();
+  const shaBase = execSync('git rev-parse --short HEAD').toString().trim();
+  const dirty = execSync('git status --porcelain').toString().trim().length > 0;
+  const sha = dirty ? `${shaBase}-dirty` : shaBase;
   const url = `http://127.0.0.1:${server.port}`;
   const results: Record<string, unknown> = {
     fixture: { width: 1080, height: 1080, shapes: 100, textBlocks: 80, images: 20, path: 'tests/fixtures/benchmark-1080.design.json' },

@@ -1,12 +1,14 @@
 # Wriven Studio · Lộ trình
 
-## Mốc kế tiếp — Audit kiến trúc và chức năng (P0)
+## Mốc hiện tại — Hardening sau audit A1–A3 (P0)
 
-Tạm dừng mở rộng thương mại phase 6. Vẫn sửa lỗi, bảo mật và bảo vệ dữ liệu. Trước khi xét mở lại phase 6, công bố kết quả A1–A3, khoảng trống, mức độ ảnh hưởng và quyết định ưu tiên.
+Audit A1–A3 đã publish trong [PROGRESS](PROGRESS.md), [CAPABILITIES](CAPABILITIES.md), [BENCHMARKS](BENCHMARKS.md) và `audit/a3/`. Tạm dừng mở rộng thương mại phase 6 cho tới khi các P0 dưới đây có quyết định rõ ràng. Vẫn sửa lỗi, bảo mật và bảo vệ dữ liệu.
 
-1. **A1** Kiểm tra phụ thuộc core và mọi thao tác thiết kế. Điền [ma trận](CAPABILITIES.md) với đường dẫn mã, test và kết quả theo commit. Ghi ngoại lệ có lý do.
-2. **A2** Chạy hai chiều người ↔ agent theo [GOAL](GOAL.md), gồm dry-run, lỗi giữa batch, undo, lưu/mở và so sánh preview với PNG. Ghi lỗi tái hiện được.
-3. **A3** Đo [hiệu năng](BENCHMARKS.md) và so sánh hình ảnh. Ghi rõ môi trường chưa đo. Đưa mọi chênh lệch vào [backlog](BACKLOG.md).
+1. **B1** Machine-readable command registry, schema từng command và CI parity mapping — [issue #14](https://github.com/and1truong/designboard/issues/14). Quyết định hoặc implement GUI cho layout/style convenience gaps — [issue #12](https://github.com/and1truong/designboard/issues/12).
+2. **B2** Render parity browser/headless, đặc biệt text height/font/overflow — [issue #11](https://github.com/and1truong/designboard/issues/11). Sau đó mở rộng benchmark môi trường thật — [issue #13](https://github.com/and1truong/designboard/issues/13) — và tối ưu interaction/undo — [issue #15](https://github.com/and1truong/designboard/issues/15).
+3. **B5** Bổ sung GUI click regression cho các control còn structural parity trong [CAPABILITIES](CAPABILITIES.md).
+
+Chỉ xét mở lại commercial phase 6 sau khi B1/B2 có kết quả, mức độ ảnh hưởng và thứ tự ưu tiên được review.
 
 ## Năm hướng phát triển
 

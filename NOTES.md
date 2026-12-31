@@ -13,6 +13,10 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2026-12-31: Billing đã enforce entitlements và Stripe-ready lifecycle nhưng chưa dùng Stripe thật vì user defer credentials/payment decision. Ticket ở issue #9.
 - 2026-12-31: Invite links copy thủ công; chưa email delivery/verification/password reset. Ticket ở issue #8.
 - 2026-12-31: Fabric 7 migration vẫn risky vì đã regression drag/text/crop trong lần thử trước; issue #2.
+- 2026-12-31: A1 xác nhận core dependency sạch và 50 command case labels có test coverage, nhưng registry/schema machine-readable chưa phải source of truth; issue #14.
+- 2026-12-31: `document.save` là exception semantic: command chỉ serialize/read document, còn persistence là adapter-specific IndexedDB/CLI/cloud. Không nên diễn giải command này là persistence transaction.
+- 2026-12-31: Browser Fabric và headless SVG đang là hai render pipeline có semantic text/overflow/font chưa khớp; render parity FAIL 14.18% pixels trong fixture A3, issue #11.
+- 2026-12-31: Benchmark interaction A3 là Chromium headless SwiftShader, không phải GPU thật; kết quả ~30–32 FPS là baseline reproducible nhưng chưa kết luận production laptop. Issue #13/#15.
 
 ## Tickets đang mở
 
@@ -25,6 +29,11 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - #8 — Real email delivery/account flows: https://github.com/and1truong/designboard/issues/8
 - #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
+- #11 — Browser Fabric vs headless SVG render parity: https://github.com/and1truong/designboard/issues/11
+- #12 — GUI/documented parity for layout/style convenience operations: https://github.com/and1truong/designboard/issues/12
+- #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
+- #14 — Machine-readable command registry/schemas: https://github.com/and1truong/designboard/issues/14
+- #15 — 200-object interaction performance baseline: https://github.com/and1truong/designboard/issues/15
 
 ## Review/security decisions đáng nhớ
 
@@ -46,6 +55,15 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - Production testing nên dùng localhost-backed production server để tránh preview auth, nhưng phải ghi rõ đó là production process/static bundle.
 - Disposable production users/workspaces/designs phải cleanup thủ công trong SQLite vì foreign-key cascade không được giả định.
 - Deploy production phải dùng port mới, deploy xong chờ khoảng 15s trước khi tắt server cũ.
+
+## Bugs/gotchas đáng nhớ từ audit A1–A3
+
+- Dry-run transaction cần chạy cả batch tuần tự trong sandbox bằng transaction semantics, không map từng `execute` độc lập; nếu không failure không dừng đúng vị trí batch.
+- Batch errors cần `errorCode`, `commandIndex`, `failedCommandIndex`; string error một mình không đủ cho agent recovery.
+- CLI dry-run transaction phải truyền đúng cờ `dryRun`; chỉ dùng core tạm là chưa đủ vì output revision/semantics khác.
+- Playwright + tsx có thể serialize browser-evaluate functions với helper `__name` không tồn tại trong page. Benchmark script tránh bằng string-evaluate cho complex nested async functions.
+- Fabric `Textbox` hiện không nhận `height` từ semantic text element trong `createFabricObject`, còn SVG foreignObject clip theo width/height; đây là một nghi phạm chính của render diff.
+- Median helper từng sai index khiến interaction FPS bị báo cao giả; benchmark evidence cần kiểm tra hàm thống kê trước khi publish.
 
 ## Bugs đáng nhớ đã fix trong phase lifecycle/restore
 

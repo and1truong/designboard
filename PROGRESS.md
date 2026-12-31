@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-- Tiếp theo là [audit A1–A3](ROADMAP.md). Tạm hoãn mở rộng thương mại phase 6. [Backlog](BACKLOG.md) giữ các mục tiêu chưa đạt.
+- Audit A1–A3 đã DONE ở mức publish baseline; xem [CAPABILITIES](CAPABILITIES.md), [BENCHMARKS](BENCHMARKS.md), `audit/a3/`. Ưu tiên tiếp theo là B1/B2 và các issue #11–#15. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
 
@@ -15,6 +15,43 @@
 - Commit production đang chạy: `9b9c921 Merge remote-tracking branch 'origin/main'` (code fix cuối `ac31507`)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
+
+
+## Audit A1–A3 — baseline đã hoàn thành
+
+Phạm vi theo [ROADMAP](ROADMAP.md): kiểm tra core/design operations, chạy hai chiều human ↔ agent, đo performance/render comparison, publish gaps trước khi mở rộng SaaS.
+
+### A1 — dependency và capability matrix: DONE có gaps đã ticket
+
+- Dependency core PASS: `tests/unit/coreDependencies.test.ts` guard `EditorCore`, document model, data binding, generation và templates không import React/Fabric/renderer/cloud/browser APIs.
+- Command inventory PASS: 50/50 command case labels trong `EditorCore` được chạy trong `tests/unit/commandCoverage.test.ts`; test đồng bộ command list với core switch để CI báo khi thêm command chưa audit.
+- Surface pass-through PASS: CLI generic `apply` trong `tests/unit/cliSurface.test.ts`, MCP `apply_transaction` trong `tests/unit/mcpServer.test.ts`, browser SDK `execute/transaction` trong browser regression. CAPABILITIES đánh giá theo quy ước generic apply đã kiểm chứng cùng core.
+- Matrix đã publish trong [CAPABILITIES.md](CAPABILITIES.md): 24/24 nhóm outcome GUI có structural API mapping; 14/24 có browser/API regression khá trực tiếp, 3/24 mostly verified; 7/24 còn test/evidence gap, tracked B5.
+- Gap mở: style copy/arbitrary reorder/edge align/distribute chưa có GUI hoặc chưa có justification chính thức — [issue #12](https://github.com/and1truong/designboard/issues/12). Machine-readable registry/payload schema chưa có — [issue #14](https://github.com/and1truong/designboard/issues/14).
+
+### A2 — hai chiều human ↔ agent: DONE
+
+Evidence hiện có, không thấy lỗi tái hiện được còn mở trong phạm vi này:
+
+- Human → agent: GUI tạo/chỉnh text tiếng Việt, shapes, image, pages; agent `inspect/find/execute/validate/export` không điều khiển chuột trong browser regression.
+- Agent → human: agent-generated JSON mở qua GUI và tiếp tục editable; generated offline design giữ semantic layers và undo được.
+- Dry-run: core/CLI/MCP không đổi document file/revision/history.
+- Lỗi giữa batch: rollback atomic, revision không đổi, có `errorCode`, `commandIndex`, `failedCommandIndex`.
+- Undo: transaction là một undo step; GUI keyboard/buttons, CLI sequential history và MCP undo/redo đều có test.
+- Save/open: semantic roundtrip JSON, open agent document, autosave/reload và cloud restore có regression.
+- Preview vs PNG browser: cùng fixture text tiếng Việt/shadow/crop/rotation ở 200×150 cho `differentPixels=0/30000`, `maxDelta=0` trong e2e.
+
+Trong audit này đã fix hai vấn đề core trước khi ghi DONE: dry-run trước đây chạy từng command bằng `execute` và không dừng đúng semantics sau failure; batch error chưa có structured code/index. Fix nằm trong `b34c830`/`9bbc2c0`.
+
+### A3 — hiệu năng/render comparison: DONE baseline, FAIL gaps đã ticket
+
+- Harness/fixture: `scripts/auditBenchmark.ts`, fixture cố định `tests/fixtures/benchmark-1080.design.json` gồm 100 shapes, 80 text blocks tiếng Việt, 20 image elements; artifacts trong `audit/a3/`.
+- PASS trong môi trường đo: mở editor median 173ms; load fixture median 146.3ms; export PNG 1080 median 184.2ms; export 2160 296.1ms; autosave median 1017ms.
+- FAIL/UNSTABLE trong Chromium headless SwiftShader: drag median 29.9 FPS, zoom 31.8 FPS, pan 32.3 FPS; frame-aware undo 50 bước 2823.6ms — [issue #15](https://github.com/and1truong/designboard/issues/15).
+- FAIL render parity: browser Fabric vs headless SVG khác 165408/1166400 pixels (>8 delta), 14.18%, mean delta 15.32, max 239 — [issue #11](https://github.com/and1truong/designboard/issues/11).
+- UNVERIFIED: desktop GPU thật, input-to-frame latency, memory process, interaction 10s — [issue #13](https://github.com/and1truong/designboard/issues/13).
+
+Validation cho audit code trước tài liệu này: lint/build pass; full test suite cuối pass **67/67**. Benchmark command đã chạy sau production build và ghi artifacts trong `audit/a3/`.
 
 ## v0.1 — đã hoàn thành
 
