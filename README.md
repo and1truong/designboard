@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.12.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.13.
 
 The product is built around a shared editor engine for two clients:
 
@@ -117,6 +117,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 
 - Multi-page documents: page add/select/rename/duplicate/delete, backward-compatible JSON migration, and agent commands `page.add`, `page.select`, `page.rename`, `page.duplicate`, `page.delete`. Pages currently share the document artboard size/background.
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
+- Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.
 - Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
 - Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
 - Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.

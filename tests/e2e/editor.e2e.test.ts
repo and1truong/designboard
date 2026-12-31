@@ -1571,6 +1571,8 @@ describe('Wriven Studio browser regression', () => {
         payload: { id: 'agent_rich_text', start: 0, end: 5, style: { color: '#FF00FF', fontWeight: 700 } },
       });
       if (!formatted.ok) throw new Error(formatted.error);
+      const resized = (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'agent_rich_text', width: 120 } });
+      if (!resized.ok) throw new Error(resized.error);
     });
 
     const exported = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));

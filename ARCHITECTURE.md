@@ -18,6 +18,7 @@
 - Generation provider là boundary synchronous/core-compatible để command/undo giữ atomic. Evaluator offline kiểm tra editability, bounds, overflow, contrast và overlap; provider có thể `revise` từ feedback, còn fallback repair deterministic. External async model adapter phải orchestrate bên ngoài core trước khi apply, không gọi mạng trực tiếp trong core.
 - Raster visual evaluation là orchestrator ngoài core (`VisualGenerationQualityService`) và chỉ dùng shared Fabric/headless pipeline ở CLI/CI. Nó render text layer isolated trên nền trong suốt để đo rotation-aware ink bounds/off-artboard overflow/overlap theo element ID, chấm raster contrast chỉ trên uniform local backing, rồi đưa findings vào cùng bounded revision feedback; không import service này từ `EditorCore`.
 - So sánh GUI với headless bằng cùng fixture, font, asset và kích thước. Ghi khác biệt giữa các renderer theo [benchmark](BENCHMARKS.md).
+- Rich text là metadata semantic độc lập renderer: `content` vẫn là plain text source of truth, còn `styleRanges` dùng offset UTF-16 non-overlapping canonical. Core normalize overlap, adjust ranges khi agent thay content, Fabric adapter map ranges sang visual wrapped lines và renderer commit không lấy Fabric styles làm source of truth.
 - Giữ khả năng đọc tài liệu cũ. Thay đổi schema cần fixture trước và sau migration. Chỉ cân nhắc thay renderer sau khi đo nút thắt.
 
 ## Non-goals trừ khi user chốt lại
