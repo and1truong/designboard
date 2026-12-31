@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.13.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.14.
 
 The product is built around a shared editor engine for two clients:
 
@@ -120,7 +120,8 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 - Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.
 - Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
 - Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
-- Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.
+- Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `shadow.opacity`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.
+- Semantic linear/radial shape fill gradients (and gradient line strokes) with 2–16 stops, stop opacity, angle-in-degrees direction, rotation-aware object paint, independent stroke width/opacity and element opacity. GUI controls and the same `element.create`/`element.update` payloads are available through SDK/CLI/MCP; solid `fill` remains the fallback when `gradient` is absent.
 - Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
 - Semantic properties, edge alignment/distribution, copy/paste style, centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
@@ -218,7 +219,7 @@ Cloud document `revision` values returned by the API are server-side sync revisi
 
 v0.9 hardening adds restrictive static security headers/CSP, origin/fetch-site rejection for cross-site mutations, in-memory rate limits for authentication/cloud/share mutation endpoints, expired-session cleanup, `/api/health`, correct 400/413 request-body errors, transactional signup + design deletion cleanup, and generic 500 responses that do not leak internal exception details. Rate limiting is single-node/in-memory, not distributed. Inter is self-hosted through `@fontsource/inter` so the strict CSP does not need Google Fonts access.
 
-Dependency-security note: Fabric remains on 6.x because the Fabric 7.4.0 migration regressed drag precision, inline text editing, and crop rendering in browser tests; migration is tracked in [designboard#2](https://github.com/and1truong/designboard/issues/2). The current app does not use the vulnerable Fabric SVG serialization/gradient surfaces (`toSVG`, `fromSVG`, `loadSVG`, `Gradient`, `colorStops`). Optional Node-only `canvas`/`jsdom`/`tar` dependency exposure is not part of the browser runtime but remains visible to `npm audit` and should be revisited during the Fabric 7 migration.
+Dependency-security note: Fabric remains on 6.x because the Fabric 7.4.0 migration regressed drag precision, inline text editing, and crop rendering in browser tests; migration is tracked in [designboard#2](https://github.com/and1truong/designboard/issues/2). The current app still does not use vulnerable Fabric SVG parsing/serialization surfaces (`toSVG`, `fromSVG`, `loadSVG`). C2 does use canvas-only `fabric.Gradient` rendering, but gradient colors are constrained by the document schema to hex values and numeric opacity, so attacker-controlled SVG/color-stop injection strings cannot enter that path; the Fabric 7 migration should still re-check the advisory because `npm audit` cannot distinguish this reduced exposure. Optional Node-only `canvas`/`jsdom`/`tar` dependency exposure is not part of the browser runtime but remains visible to `npm audit` and should be revisited during the Fabric 7 migration.
 
 v0.7 collaboration remains single-node and polling-based. Email verification, password reset, OAuth, CRDT/operation realtime co-editing, cursor sync, threaded replies, mentions and notifications are intentionally out of scope; workspace roles are now covered by the team workspace section above.
 

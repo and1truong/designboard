@@ -1721,6 +1721,36 @@ describe('Wriven Studio browser regression', () => {
     expect(agentShape.gradient).toMatchObject({ type: 'radial', centerX: 0.62, centerY: 0.38, radius: 0.72 });
     expect(agentShape.gradient.stops).toHaveLength(3);
 
+    await page.evaluate(() => {
+      const created = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: {
+          id: 'c2_agent_line',
+          type: 'line',
+          name: 'C2 agent gradient line',
+          x: 320,
+          y: 235,
+          width: 125,
+          height: 28,
+          rotation: -12,
+          gradient: {
+            type: 'linear',
+            angle: 10,
+            stops: [
+              { offset: 0, color: '#F97316', opacity: 1 },
+              { offset: 1, color: '#7C3AED', opacity: 0.9 },
+            ],
+          },
+          strokeWidth: 9,
+          strokeOpacity: 0.7,
+        },
+      });
+      if (!created.ok) throw new Error(created.error);
+    });
+    const agentLine = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_agent_line'));
+    expect(agentLine).toMatchObject({ type: 'line', rotation: -12, strokeWidth: 9, strokeOpacity: 0.7 });
+    expect(agentLine.gradient.stops).toHaveLength(2);
+
     const reopened = await page.evaluate(() => {
       const document = (window as any).wrivenStudio.getDocument();
       const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: JSON.parse(JSON.stringify(document)) } });
@@ -1729,6 +1759,7 @@ describe('Wriven Studio browser regression', () => {
     });
     expect(reopened.elements.find((item: any) => item.id === 'c2_gradient_card').gradient.stops).toHaveLength(3);
     expect(reopened.elements.find((item: any) => item.id === 'c2_agent_radial').gradient.type).toBe('radial');
+    expect(reopened.elements.find((item: any) => item.id === 'c2_agent_line').gradient.type).toBe('linear');
     await page.waitForTimeout(300);
 
     const document = await documentState(page);
@@ -1849,7 +1880,7 @@ describe('Wriven Studio browser regression', () => {
     await radius.press('Enter');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.radius === 18);
 
-    await page.locator('.opacity-field input[type="range"]').evaluate((input: HTMLInputElement) => {
+    await page.locator("xpath=//div[contains(@class,'properties-content')]//label[span[normalize-space()='Opacity']]/input[@type='range']").evaluate((input: HTMLInputElement) => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
       setter?.call(input, '40');
       input.dispatchEvent(new Event('input', { bubbles: true }));

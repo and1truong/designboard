@@ -59,23 +59,23 @@ function linearGradientCoords(angle: number): { x1: number; y1: number; x2: numb
   };
 }
 
-function gradientColorStops(gradient: ShapeGradient): Array<{ offset: number; color: string; opacity: number }> {
+function gradientColorStops(gradient: ShapeGradient, opacityMultiplier = 1): Array<{ offset: number; color: string; opacity: number }> {
   return gradient.stops.map((stop) => {
     const color = new Color(stop.color);
-    const alpha = color.getAlpha() * stop.opacity;
+    const alpha = color.getAlpha() * stop.opacity * opacityMultiplier;
     return { offset: stop.offset, color: color.setAlpha(1).toRgb(), opacity: alpha };
   });
 }
 
-function fabricFillForShape(element: ShapeElement): string | Gradient<'linear', 'linear'> | Gradient<'radial', 'radial'> {
-  const gradient = element.gradient;
-  if (!gradient) return element.fill;
+type ShapePaint = string | Gradient<'linear', 'linear'> | Gradient<'radial', 'radial'>;
+
+function fabricGradientForShape(gradient: ShapeGradient, opacityMultiplier = 1): Gradient<'linear', 'linear'> | Gradient<'radial', 'radial'> {
   if (gradient.type === 'linear') {
     return new Gradient({
       type: 'linear',
       gradientUnits: 'percentage',
       coords: linearGradientCoords(gradient.angle),
-      colorStops: gradientColorStops(gradient),
+      colorStops: gradientColorStops(gradient, opacityMultiplier),
     });
   }
   return new Gradient({
@@ -89,11 +89,16 @@ function fabricFillForShape(element: ShapeElement): string | Gradient<'linear', 
       y2: gradient.centerY,
       r2: gradient.radius,
     },
-    colorStops: gradientColorStops(gradient),
+    colorStops: gradientColorStops(gradient, opacityMultiplier),
   });
 }
 
-function strokePaintForShape(element: ShapeElement): string {
+function fabricFillForShape(element: ShapeElement): ShapePaint {
+  return element.gradient ? fabricGradientForShape(element.gradient) : element.fill;
+}
+
+function strokePaintForShape(element: ShapeElement, useGradient = false): ShapePaint {
+  if (useGradient && element.gradient) return fabricGradientForShape(element.gradient, element.strokeOpacity ?? 1);
   return colorWithOpacity(element.stroke, element.strokeOpacity ?? 1);
 }
 
@@ -302,7 +307,7 @@ export async function createFabricObject(element: DesignElement, document: Desig
   if (element.type === 'line') {
     const object = new Line([0, 0, Math.max(1, element.width), Math.max(1, element.height)], {
       ...commonOptions(element),
-      stroke: strokePaintForShape(element),
+      stroke: strokePaintForShape(element, true),
       strokeWidth: Math.max(1, element.strokeWidth),
       fill: 'transparent',
       strokeLineCap: 'round',

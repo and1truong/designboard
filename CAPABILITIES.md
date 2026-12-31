@@ -16,7 +16,7 @@ Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau comm
 | CLI1 | `tests/unit/cliSurface.test.ts` chứng minh CLI `apply` generic, rare commands (`style.copy`, `transform.flip`, `layout.distribute`), dry-run, rollback, sequential history/read-only. |
 | MCP1 | `tests/unit/mcpServer.test.ts` chứng minh MCP `apply_transaction`, dry-run không ghi file, structured failure, undo/redo/render/export. |
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
-| GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/shadow/share/animation. |
+| GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/shadow/share/animation/gradient/stroke-opacity. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
 | REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 51 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
@@ -56,8 +56,8 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `page.rename` | page | V | V | V | V | GUI prompt có browser regression B5; core C1. |
 | `page.duplicate` | page | V | V | V | V | GUI button có browser regression B5; core C1. |
 | `page.delete` | page | V | V | V | V | GUI confirm/button có browser regression B5; core C1. |
-| `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; CLI/MCP tests; core C1. |
-| `element.update` | element | V | V | V | V | GUI canvas/properties/text/crop/shadow E2E; core C1. |
+| `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; paint creation có gradient/radial/stroke-opacity trong browser/CLI/MCP fixtures; core C1. |
+| `element.update` | element | V | V | V | V | GUI canvas/properties/text/crop/shadow E2E; C2 regression edit linear/radial gradient stops, stroke opacity, shadow opacity/blur/offset và rotated paint; core C1. |
 | `text.format` | typography | V | V | V | V | GUI inline Ctrl/Cmd+B/I/U rich-text regression cho hai cụm tiếng Việt, insert/delete/newline/undo; agent SDK/CLI/MCP generic cùng core command; pixel export chứng minh agent-created range color render. |
 | `element.style` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
 | `style.set` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
@@ -106,9 +106,9 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Thêm text/shape/image | `element.create`, `asset.import` | insert/upload/reinsert E2E | V |
 | Move/resize/rotate/nudge | `element.update` / transform aliases | drag/snap/resize/text E2E | V |
 | Typography và nội dung tiếng Việt | `element.update` / `text.format` | inline text E2E + roundtrip Vietnamese + rich text ranges E2E | V |
-| Fill/stroke/radius/opacity | `element.update` | browser regression cho fill/stroke color, stroke width, radius và opacity range | V |
+| Fill/gradient/stroke/radius/opacity | `element.create` / `element.update` | browser regression cho fill/stroke color, stroke width, radius, opacity range, linear/radial multi-stop gradients, stop color/offset/opacity và stroke opacity | V |
 | Crop image | `element.update(crop*)` | crop panel E2E | V |
-| Shadow | `element.update(shadow)` | shadow panel E2E | V |
+| Shadow | `element.update(shadow)` | shadow panel E2E + C2 regression cho opacity/blur/offset độc lập và rotated export parity | V |
 | Visibility/lock | `element.update` | Hide/Show và Lock/Unlock layer buttons có browser click regression B5 | V |
 | Semantic metadata | `element.update(name/role/tags/description)` | browser regression cho Name/Role/Description/Tags và panel vẫn mở khi edit | V |
 | Animation | `element.update(animation)` hoặc `animation.set/clear` | panel/export/preview E2E + Enable animation set/clear click regression B5 | V |
@@ -123,7 +123,7 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Export animation WebM | SDK `exportAnimationWebm` / animation export adapter | GUI/WebM export E2E | V |
 | Inspect/validate | `document.inspect/validate.*` | SDK/MCP tests + GUI Inspect/Validate click regression B5 | V |
 
-Ước tính audit sau B5/issue #16: **24/24 nhóm outcome GUI có mapping API structural và browser/API regression khá trực tiếp**. Không còn nhóm structural parity/test gap trong ma trận outcome; các N/A trong command matrix là alias/composition/read-model đã ghi ngoại lệ riêng.
+Ước tính audit sau B5/issue #16 và C2 paint regression: **24/24 nhóm outcome GUI có mapping API structural và browser/API regression khá trực tiếp**. Không còn nhóm structural parity/test gap trong ma trận outcome; các N/A trong command matrix là alias/composition/read-model đã ghi ngoại lệ riêng.
 
 ## Phát hiện A1 cần xử lý
 

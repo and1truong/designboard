@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C1 · DONE — typography và rich text.** Implementation `a85450d`, release/deploy `7445a9f`, production App v37 port `4210`. Hai chiều GUI ↔ agent, insert/delete/newline/width resize, undo và legacy document đều pass trong production regression; follow-up scaling/parity nhỏ ở #19–#21. Mục tiếp theo là C2 gradient/viền/bóng.
+**C2 · IN PROGRESS — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`; release alpha.14 đang validate. Browser regression C2 pass với rotated preview/export/headless exact `0/150000` pixels khác. C1 DONE trong App v37; follow-up rich-text scaling/parity nhỏ ở #19–#21.
 
 ## Kết quả các đợt trước
 
@@ -26,6 +26,29 @@
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
 
+
+
+## C2 — gradient, viền và bóng
+
+Phạm vi đợt này: semantic linear/radial multi-stop gradient cho shape, stroke/element/shadow opacity độc lập, shadow blur/offset độc lập, GUI và agent parity, undo/reopen/legacy compatibility, rotated preview/export/headless comparison. Không làm visual gradient stop editor trên canvas hay gradient text/image trong đợt này.
+
+### Kết quả code/test đang ghi nhận
+
+- `ee4b3cd`: schema `src/editor/models/paint.ts` cho linear/radial gradient 2–16 stops, normalized sorted stops, stop opacity; shape schema thêm `gradient`, `strokeOpacity`; shadow schema thêm `opacity`.
+- Registry `element.create`/`element.update` nhận paint payload có zod schema/examples; generated `CAPABILITY_MATRIX.md` cập nhật. `style.copy` copy gradient/strokeOpacity/shadow.
+- Fabric renderer chuyển semantic paint thành percentage-unit object gradient; rectangle/ellipse dùng gradient fill, line dùng gradient stroke, alpha stop/stroke/shadow nhân độc lập với element opacity.
+- GUI Properties có Gradient fill/type/angle/center/radius/stop color/offset/opacity/add/remove, Stroke opacity và Shadow opacity/blur/offset. Label `Gradient radius` tránh đụng rectangle radius.
+- `395ad4f`: browser regression thao tác GUI linear/radial, 3 stops, stroke opacity, shadow controls, rotate undo/redo; agent tạo radial ellipse + line gradient; save/reopen model; preview/export/headless rotated comparison exact `0/150000` pixels khác, maxDelta 0.
+- `12382f9`: element create/update registry evidence trỏ thêm browser regression; metadata matrix regenerate.
+- Legacy raw shape thiếu gradient/strokeOpacity parse được với default `strokeOpacity=1` và không injection `gradient`.
+- CLI smoke thủ công `design create/apply/render` xuất PNG hợp lệ từ transaction rotated linear rectangle + radial ellipse; unit CLI/MCP surface fixtures cũng chứa gradient/strokeOpacity/shadow opacity.
+
+### Validation đợt cuối
+
+- `npm run lint` PASS; chỉ còn dynamic-import warnings đã có trước.
+- `npm run build` PASS.
+- Targeted paint browser regression PASS sau khi thêm gradient line.
+- Full suite đang chạy trước release/deploy; kết quả cuối và production evidence sẽ được ghi dưới đây.
 
 ## C1 — typography và rich text
 
