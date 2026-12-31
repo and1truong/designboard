@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-- B1 command registry/parity đã DONE ở mức code/test/docs; production deploy/evidence đang được hoàn tất. Ưu tiên tiếp theo là B2 (#11/#13/#15) rồi B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
+- B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass. Ưu tiên tiếp theo là B2 (#11/#13/#15) rồi B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
 
@@ -12,7 +12,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `9b9c921 Merge remote-tracking branch 'origin/main'` (code fix cuối `ac31507`)
+- Commit production đang chạy: `fc4a856 chore: release alpha six hardening build` (B1 code commit `4588db4`)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -41,7 +41,15 @@ Phạm vi: hoàn thành issue #14 và #12 sau audit A1.
 
 - `evidencePattern` là source-level CI guard, không thay thế UX/browser test; nó chỉ chứng minh mapping chưa bị xóa khỏi source.
 - Một số alias/composition/read-model operations vẫn N/A trong GUI theo lý do đã document; đây là intentional exception, không phải gap mở.
-- Production deploy/evidence của B1 được ghi ở phần deploy tiếp theo sau khi hoàn tất.
+- Production deploy/evidence: App v30 port `4203`, version `1.0.0-alpha.6`, deploy commit `fc4a856`; server cũ 4200/4202 đã cleanup, chỉ còn production server 4203.
+
+### Production evidence v30
+
+- Recording: `/home/ubuntu/screencasts/rec-1db4ae52-2084-484b-bd4c-74fb5b78969c/rec-1db4ae52-2084-484b-bd4c-74fb5b78969c-edited.mp4`.
+- Composite/screenshots: `/home/ubuntu/screenshots/wriven_v30_regression_composite.png`, `/home/ubuntu/screenshots/wriven_v30_align_top_distribute_h_result.png`, `/home/ubuntu/screenshots/wriven_v30_style_copy_paste_result.png`.
+- Machine-readable: `/home/ubuntu/wriven-v30-arrange-style-results.json`, `/home/ubuntu/wriven-v30-command-registry-summary.json`.
+- Kết quả: SDK đúng `1.0.0-alpha.6`; ctrl-select 3 rectangles qua Layers; Align top cho `y=100`; Distribute horizontal cho Alpha x100/Beta x375/Gamma x700; Copy/Paste style copy fill `#FF0000` + opacity 0.45; `commandRegistry()` trả đúng 50 commands và mỗi command có `payloadJsonSchema`; invalid width string trả `INVALID_COMMAND_PAYLOAD`; console errors/warnings/page errors đều 0.
+- Gaps evidence: production recording không invoke CLI/MCP registry endpoint trực tiếp, nhưng `cliSurface`/`mcpServer` tests đã cover; chỉ align top/distribute horizontal được click production, các edge còn lại có unit/registry/core coverage nhưng chưa click từng nút.
 
 ## Audit A1–A3 — baseline đã hoàn thành
 
