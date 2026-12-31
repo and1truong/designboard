@@ -556,6 +556,7 @@ function CloudSection() {
   const setWorkspaceDetails = (details: CloudWorkspaceDetails) => {
     if (workspaceId) setWorkspaceDetailsState({ workspaceId, details });
   };
+  const inviteLinkVisible = Boolean(inviteLink && workspaceDetails?.invites.some((invite) => !invite.acceptedAt && inviteLink.includes(invite.token)));
 
   if (!user) {
     return (
@@ -721,7 +722,7 @@ function CloudSection() {
                 }}>Invite</button>
               </div>
             )}
-            {inviteLink && (
+            {inviteLinkVisible && (
               <div className="workspace-invite-link">
                 <input readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} />
                 <button className="mini-button" onClick={() => void navigator.clipboard?.writeText(inviteLink)}>Copy</button>
@@ -806,8 +807,7 @@ function ShareSection() {
   const createShareLink = useEditorStore((state) => state.createShareLink);
   const refreshShareLinks = useEditorStore((state) => state.refreshShareLinks);
   const revokeShareLink = useEditorStore((state) => state.revokeShareLink);
-  const [latestLink, setLatestLink] = useState('');
-  const [status, setStatus] = useState('');
+  const [feedback, setFeedback] = useState<{ documentId: string; latestLink: string; status: string } | undefined>();
 
   useEffect(() => {
     if (user) void refreshShareLinks();
@@ -826,18 +826,19 @@ function ShareSection() {
   }
 
   const createLink = async (role: 'viewer' | 'editor') => {
-    setStatus('Đang tạo share link…');
+    setFeedback({ documentId, latestLink: '', status: 'Đang tạo share link…' });
     const link = await createShareLink(role);
     if (link) {
-      setLatestLink(link);
-      setStatus(`${role === 'editor' ? 'Editor' : 'Viewer'} link đã sẵn sàng.`);
+      setFeedback({ documentId, latestLink: link, status: `${role === 'editor' ? 'Editor' : 'Viewer'} link đã sẵn sàng.` });
       void navigator.clipboard?.writeText(link).catch(() => undefined);
     } else {
-      setStatus('');
+      setFeedback(undefined);
     }
   };
 
   const shareUrl = (token: string) => `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(token)}`;
+  const visibleFeedback = feedback?.documentId === documentId ? feedback : undefined;
+  const latestLinkActive = Boolean(visibleFeedback?.latestLink && shares.some((share) => visibleFeedback.latestLink.includes(share.token)));
 
   return (
     <section className="cloud-panel share-panel">
@@ -847,8 +848,8 @@ function ShareSection() {
         <button className="mini-button" onClick={() => void createLink('viewer')}>Copy viewer link</button>
         <button className="mini-button primary" onClick={() => void createLink('editor')}>Copy editor link</button>
       </div>
-      {status && <p className="generation-status">{status}</p>}
-      {latestLink && <input className="share-link-input" readOnly value={latestLink} onFocus={(event) => event.currentTarget.select()} />}
+      {visibleFeedback?.status && (!visibleFeedback.latestLink || latestLinkActive) && <p className="generation-status">{visibleFeedback.status}</p>}
+      {visibleFeedback?.latestLink && latestLinkActive && <input className="share-link-input" readOnly value={visibleFeedback.latestLink} onFocus={(event) => event.currentTarget.select()} />}
       <div className="share-list">
         {shares.map((share) => (
           <div className="share-row" key={share.token}>
@@ -858,7 +859,7 @@ function ShareSection() {
             </div>
             <button className="mini-button" onClick={() => {
               const link = shareUrl(share.token);
-              setLatestLink(link);
+              setFeedback({ documentId, latestLink: link, status: '' });
               void navigator.clipboard?.writeText(link).catch(() => undefined);
             }}>Copy</button>
             <button className="mini-button danger" onClick={() => void revokeShareLink(share.token)}>Revoke</button>

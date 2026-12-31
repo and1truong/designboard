@@ -438,6 +438,9 @@ describe('Wriven Studio browser regression', () => {
     await ownerPage.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Lifecycle GUI Design' } }));
     await ownerPage.getByRole('button', { name: 'Save current to cloud' }).click();
     await ownerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Lifecycle GUI Team · owner'));
+    await ownerPage.getByRole('button', { name: 'Copy editor link' }).click();
+    await ownerPage.waitForSelector('text=Editor link đã sẵn sàng');
+    await ownerPage.waitForSelector('.share-link-input');
 
     await ownerPage.locator('.workspace-invite-form input').fill(editorEmail);
     await ownerPage.locator('.workspace-invite-form button').click();
@@ -505,6 +508,9 @@ describe('Wriven Studio browser regression', () => {
     const restoredDocument = await documentState(ownerPage);
     expect(restoredDocument.id).not.toBe(backup.designs[0].id);
     expect(restoredDocument.width).toBe(backup.designs[0].width);
+    expect(await ownerPage.locator('.workspace-invite-link').count()).toBe(0);
+    expect(await ownerPage.locator('.share-link-input').count()).toBe(0);
+    expect(await ownerPage.getByText('Editor link đã sẵn sàng').count()).toBe(0);
 
     const staleWorkspaceDetailRequests: number[] = [];
     editorPage.on('response', (response) => {
