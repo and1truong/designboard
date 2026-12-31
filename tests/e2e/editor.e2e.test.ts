@@ -1233,4 +1233,136 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+
+  it('covers document, page, data preview, and animation controls through the GUI', async () => {
+    const page = await createEditorPage();
+
+    await page.getByLabel('Document name').fill('B5 Document');
+    await page.getByLabel('Document name').press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'B5 Document');
+
+    await page.getByLabel('Width').fill('1200');
+    await page.getByLabel('Width').press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().width === 1200);
+    await page.getByLabel('Height').fill('900');
+    await page.getByLabel('Height').press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().height === 900);
+    await page.locator('.properties-content input[type="color"]').first().evaluate((input: HTMLInputElement) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '#112233');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().background === '#112233');
+
+    await page.getByTitle('Add page').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 2);
+    await page.evaluate(() => (window as any).wrivenStudio.execute({
+      type: 'element.create',
+      payload: { id: 'b5_page_object', type: 'rectangle', name: 'B5 page object', x: 120, y: 120, width: 120, height: 90, fill: '#2563EB' },
+    }));
+    await page.getByTitle('Duplicate page').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 3);
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.elements.some((element: any) => element.pageId === doc.activePageId && element.name === 'B5 page object');
+    });
+
+    page.once('dialog', (dialog) => void dialog.accept('B5 Renamed Page'));
+    await page.getByTitle('Rename page').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.pages.find((item: any) => item.id === doc.activePageId)?.name === 'B5 Renamed Page';
+    });
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByTitle('Delete page').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 2);
+
+    await page.evaluate(() => (window as any).wrivenStudio.execute({
+      type: 'element.create',
+      payload: { id: 'b5_binding', type: 'text', content: '{{headline}}', x: 180, y: 260, width: 620, height: 80, role: 'headline' },
+    }));
+    await page.getByLabel('Data rows').fill('headline\nPreview Headline');
+    await page.getByRole('button', { name: 'Preview first row' }).click();
+    await page.waitForSelector('text=Applied first row');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.id === 'b5_binding')?.content === 'Preview Headline');
+
+    await page.locator('.layer-row').filter({ hasText: 'B5 page object' }).first().locator('.layer-label').click();
+    await page.getByLabel('Enable animation').check();
+    await page.waitForFunction(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_page_object');
+      return element?.animation?.preset === 'fade' && element?.animation?.durationMs === 700;
+    });
+    await page.getByLabel('Enable animation').uncheck();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_page_object')?.animation === undefined);
+    await page.close();
+  }, 30000);
+
+  it('covers layer visibility, lock, ordering, center, inspect, and validate controls through the GUI', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.transaction('B5 layer fixture', [
+        { type: 'element.create', payload: { id: 'b5_first', type: 'rectangle', name: 'B5 first', x: 120, y: 140, width: 120, height: 90, fill: '#DC2626' } },
+        { type: 'element.create', payload: { id: 'b5_second', type: 'rectangle', name: 'B5 second', x: 300, y: 140, width: 120, height: 90, fill: '#2563EB' } },
+      ]);
+    });
+    await page.waitForTimeout(250);
+
+    const firstRow = page.locator('.layer-row').filter({ hasText: 'B5 first' }).first();
+    await firstRow.hover();
+    await firstRow.getByTitle('Hide layer').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_first')?.visible === false);
+    await firstRow.getByTitle('Show layer').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_first')?.visible === true);
+
+    await firstRow.hover();
+    await firstRow.getByTitle('Lock layer').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_first')?.locked === true);
+    await firstRow.getByTitle('Unlock layer').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_first')?.locked === false);
+
+    const indexes = () => page.evaluate(() => {
+      const elements = (window as any).wrivenStudio.getDocument().elements;
+      return { first: elements.findIndex((item: any) => item.id === 'b5_first'), second: elements.findIndex((item: any) => item.id === 'b5_second') };
+    });
+    const beforeOrder = await indexes();
+    expect(beforeOrder.first).toBeLessThan(beforeOrder.second);
+    await firstRow.hover();
+    await firstRow.getByTitle('Bring forward').click();
+    await page.waitForFunction(() => {
+      const elements = (window as any).wrivenStudio.getDocument().elements;
+      return elements.findIndex((item: any) => item.id === 'b5_first') > elements.findIndex((item: any) => item.id === 'b5_second');
+    });
+    await firstRow.hover();
+    await firstRow.getByTitle('Send backward').click();
+    await page.waitForFunction(() => {
+      const elements = (window as any).wrivenStudio.getDocument().elements;
+      return elements.findIndex((item: any) => item.id === 'b5_first') < elements.findIndex((item: any) => item.id === 'b5_second');
+    });
+
+    await firstRow.locator('.layer-label').click();
+    await page.getByTitle('Center horizontally').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const element = doc.elements.find((item: any) => item.id === 'b5_first');
+      return Math.abs(element.x - (doc.width - element.width) / 2) < 0.01;
+    });
+    await page.getByTitle('Center vertically').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const element = doc.elements.find((item: any) => item.id === 'b5_first');
+      return Math.abs(element.y - (doc.height - element.height) / 2) < 0.01;
+    });
+
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Inspect' }).click();
+    await page.waitForFunction(() => document.querySelector('.agent-output')?.textContent?.includes('"elementCount"'));
+    await page.locator('.agent-actions button').nth(1).click();
+    await page.waitForFunction(() => document.querySelector('.agent-output')?.textContent?.includes('"valid"'));
+    await page.getByTitle('Validate document').click();
+    await page.waitForSelector('.validation-popover');
+    await page.close();
+  }, 30000);
+
+
 });
