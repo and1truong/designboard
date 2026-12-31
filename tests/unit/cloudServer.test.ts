@@ -700,6 +700,96 @@ describe('cloud server', () => {
     expect((await api(`/api/workspaces/${workspace.id}`, {}, ownerCookie)).status).toBe(404);
     expect((await api('/api/designs', {}, ownerCookie)).body.designs).toHaveLength(0);
     expect((await api('/api/workspaces', {}, editorCookie)).body.workspaces).toHaveLength(0);
+
+    const imported = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup }) }, ownerCookie);
+    expect(imported.status).toBe(200);
+    expect(imported.body.restored).toEqual({ designs: 1, comments: 1 });
+    const restoredWorkspace = imported.body.workspace;
+    expect(restoredWorkspace.id).not.toBe(workspace.id);
+    expect(restoredWorkspace).toMatchObject({ name: 'Lifecycle Team', ownerId: ownerSignup.body.user.id, role: 'owner' });
+    const restoredDesignId = imported.body.idMap[document.id];
+    expect(restoredDesignId).toBeTruthy();
+    expect(restoredDesignId).not.toBe(document.id);
+
+    const restoredDetails = await api(`/api/workspaces/${restoredWorkspace.id}`, {}, ownerCookie);
+    expect(restoredDetails.status).toBe(200);
+    expect(restoredDetails.body.usage.seats).toBe(1);
+    expect((await api('/api/designs', {}, ownerCookie)).body.designs.filter((design: any) => design.workspaceId === restoredWorkspace.id)).toHaveLength(1);
+    expect(restoredDetails.body.members).toHaveLength(1);
+    expect(restoredDetails.body.members[0]).toMatchObject({ id: ownerSignup.body.user.id, role: 'owner' });
+    expect(restoredDetails.body.invites).toHaveLength(0);
+    expect(restoredDetails.body.auditLogs.map((entry: any) => entry.action)).toContain('workspace.import');
+
+    const restoredDesign = await api(`/api/designs/${restoredDesignId}`, {}, ownerCookie);
+    expect(restoredDesign.status).toBe(200);
+    expect(restoredDesign.body.document).toMatchObject({ id: restoredDesignId, name: 'Lifecycle design', width: 640, height: 480 });
+    expect(restoredDesign.body.access).toMatchObject({ role: 'owner', workspaceId: restoredWorkspace.id });
+    const restoredComments = await api(`/api/designs/${restoredDesignId}/comments`, {}, ownerCookie);
+    expect(restoredComments.status).toBe(200);
+    expect(restoredComments.body.comments).toHaveLength(1);
+    expect(restoredComments.body.comments[0]).toMatchObject({ body: 'Lifecycle comment', authorName: 'Reviewer', authorUserId: null });
+
+    expect((await api(`/api/designs/${restoredDesignId}`, {}, editorCookie)).status).toBe(404);
+    expect((await api(`/api/shared/${shareToken}`)).status).toBe(404);
+  });
+
+  it('validates workspace backup imports and enforces restore entitlements atomically', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'import-owner@example.com', password: 'password123', name: 'Owner' }) });
+    const cookie = signup.cookie;
+
+    const invalid = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup: { format: 'wrong', version: 1, workspace: { name: 'Bad' }, designs: [] } }) }, cookie);
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error).toContain('wriven-workspace-backup');
+
+    const document = createEmptyDocument(640, 480, 'Import source');
+    const backup = {
+      format: 'wriven-workspace-backup',
+      version: 1,
+      workspace: { id: 'workspace_source', name: 'Import Source Team', ownerId: 'user_source', createdAt: new Date().toISOString() },
+      members: [],
+      invites: [],
+      designs: [{
+        id: document.id,
+        ownerId: 'user_source',
+        name: document.name,
+        width: document.width,
+        height: document.height,
+        revision: 9,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        document,
+        comments: [],
+        shares: [],
+      }],
+      auditLogs: [],
+    };
+
+    const existingWorkspace = await api('/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Existing Team' }) }, cookie);
+    expect(existingWorkspace.status).toBe(200);
+    const workspaceLimited = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup }) }, cookie);
+    expect(workspaceLimited.status).toBe(403);
+    expect(workspaceLimited.body.code).toBe('workspace_plan_limit_reached');
+    expect((await api('/api/workspaces', {}, cookie)).body.workspaces).toHaveLength(1);
+    expect((await api('/api/designs', {}, cookie)).body.designs).toHaveLength(0);
+
+    await api(`/api/workspaces/${existingWorkspace.body.workspace.id}/delete`, { method: 'POST', body: JSON.stringify({ confirmation: 'Existing Team' }) }, cookie);
+    for (let index = 0; index < 3; index += 1) {
+      const existing = createEmptyDocument(640, 480, `Existing design ${index}`);
+      expect((await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: existing }) }, cookie)).status).toBe(200);
+    }
+    const designLimited = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup }) }, cookie);
+    expect(designLimited.status).toBe(403);
+    expect(designLimited.body.code).toBe('plan_limit_reached');
+    expect(designLimited.body.requiredDesigns).toBe(1);
+    expect((await api('/api/workspaces', {}, cookie)).body.workspaces).toHaveLength(0);
+    expect((await api('/api/designs', {}, cookie)).body.designs).toHaveLength(3);
+
+    const malformedDocumentBackup = structuredClone(backup) as any;
+    malformedDocumentBackup.designs[0].document = { ...document, elements: [{ id: 'broken' }] };
+    const malformed = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup: malformedDocumentBackup }) }, cookie);
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error).toContain('is invalid');
+    expect((await api('/api/workspaces', {}, cookie)).body.workspaces).toHaveLength(0);
   });
 
 });

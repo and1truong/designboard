@@ -192,6 +192,99 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
+interface WorkspaceBackupCommentInput {
+  body: string;
+  pageId: string | null;
+  elementId: string | null;
+  authorName: string;
+  clientId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+interface WorkspaceBackupDesignInput {
+  sourceId: string;
+  document: DesignDocument;
+  createdAt: string;
+  updatedAt: string;
+  comments: WorkspaceBackupCommentInput[];
+}
+
+interface WorkspaceBackupImportInput {
+  sourceWorkspaceId: string;
+  sourceWorkspaceName: string;
+  designs: WorkspaceBackupDesignInput[];
+}
+
+function backupTimestamp(value: unknown, fallback: string): string {
+  const text = String(value ?? '');
+  const time = Date.parse(text);
+  return Number.isFinite(time) ? new Date(time).toISOString() : fallback;
+}
+
+function normalizeWorkspaceBackup(input: unknown): WorkspaceBackupImportInput {
+  const backup = asRecord(input);
+  if (backup.format !== 'wriven-workspace-backup' || Number(backup.version) !== 1) {
+    throw new Error('Backup must be wriven-workspace-backup version 1');
+  }
+  const workspace = asRecord(backup.workspace);
+  const sourceWorkspaceName = String(workspace.name ?? '').trim();
+  if (sourceWorkspaceName.length < 2 || sourceWorkspaceName.length > 80) throw new Error('Backup workspace name is invalid');
+  const rawDesigns = backup.designs;
+  if (!Array.isArray(rawDesigns)) throw new Error('Backup designs must be an array');
+  if (rawDesigns.length > 200) throw new Error('Backup cannot contain more than 200 designs');
+  const now = new Date().toISOString();
+  const designs = rawDesigns.map((rawDesign, designIndex) => {
+    const row = asRecord(rawDesign);
+    const sourceId = String(row.id ?? '').trim();
+    if (!sourceId) throw new Error(`Backup design ${designIndex + 1} is missing an id`);
+    let document: DesignDocument;
+    try {
+      document = validateDocument(row.document);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240);
+      throw new Error(`Backup design ${sourceId} is invalid: ${detail}`);
+    }
+    const rawComments = row.comments;
+    if (!Array.isArray(rawComments)) throw new Error(`Backup design ${sourceId} comments must be an array`);
+    if (rawComments.length > 1000) throw new Error(`Backup design ${sourceId} cannot contain more than 1000 comments`);
+    const comments = rawComments.map((rawComment, commentIndex) => {
+      const comment = asRecord(rawComment);
+      const body = String(comment.body ?? '').trim();
+      if (!body) throw new Error(`Backup comment ${commentIndex + 1} in design ${sourceId} is empty`);
+      if (body.length > 2000) throw new Error(`Backup comment ${commentIndex + 1} in design ${sourceId} is too long`);
+      const pageId = comment.pageId === undefined || comment.pageId === null ? null : String(comment.pageId);
+      const elementId = comment.elementId === undefined || comment.elementId === null ? null : String(comment.elementId);
+      const clientId = comment.clientId === undefined || comment.clientId === null ? null : String(comment.clientId);
+      const authorName = String(comment.authorName ?? '').trim() || 'Guest';
+      if ((pageId?.length ?? 0) > 120 || (elementId?.length ?? 0) > 120 || (clientId?.length ?? 0) > 120 || authorName.length > 120) {
+        throw new Error(`Backup comment ${commentIndex + 1} in design ${sourceId} metadata is too long`);
+      }
+      return {
+        body,
+        pageId,
+        elementId,
+        authorName,
+        clientId,
+        createdAt: backupTimestamp(comment.createdAt, now),
+        resolvedAt: comment.resolvedAt ? backupTimestamp(comment.resolvedAt, now) : null,
+      };
+    });
+    return {
+      sourceId,
+      document,
+      createdAt: backupTimestamp(row.createdAt, now),
+      updatedAt: backupTimestamp(row.updatedAt, now),
+      comments,
+    };
+  });
+  return {
+    sourceWorkspaceId: String(workspace.id ?? ''),
+    sourceWorkspaceName,
+    designs,
+  };
+}
+
 function verifyStripeSignature(rawBody: Buffer, header: string, secret: string, toleranceSeconds = 300): boolean {
   const parts = Object.fromEntries(header.split(',').map((part) => {
     const index = part.indexOf('=');
@@ -1124,6 +1217,105 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         auditWorkspace(workspace.id, user, 'workspace.create', 'workspace', workspace.id, { name });
       });
       return sendJson(response, 200, { ok: true, workspace: { ...workspace, role: 'owner', memberCount: 1, usage: workspaceUsagePayload(workspace.id) } });
+    }
+
+    if (pathname === '/api/workspaces/import' && method === 'POST') {
+      if (rateLimited(response, clientRateLimitKey(request, 'import-workspace', user.id), 10)) return;
+      const body = await readBody(request) as Record<string, unknown>;
+      let backup: WorkspaceBackupImportInput;
+      try {
+        backup = normalizeWorkspaceBackup(body.backup);
+      } catch (error) {
+        return sendError(response, 400, error instanceof Error ? error.message : 'Invalid workspace backup');
+      }
+      const name = String(body.name ?? backup.sourceWorkspaceName).trim();
+      if (name.length < 2 || name.length > 80) return sendError(response, 400, 'Workspace name needs 2-80 characters');
+
+      const billing = billingPayload(user);
+      const workspaceLimits = workspacePlanLimits(billing.plan);
+      const ownedCount = database.prepare('SELECT COUNT(*) as count FROM workspaces WHERE owner_id = ?').get(user.id) as { count: number };
+      if (ownedCount.count >= workspaceLimits.ownedWorkspaces) {
+        return sendJson(response, 403, {
+          ok: false,
+          error: `${billing.plan === 'free' ? 'Free' : 'Pro'} plan workspace limit reached`,
+          code: 'workspace_plan_limit_reached',
+          usage: { ownedWorkspaces: ownedCount.count },
+          limits: workspaceLimits,
+        });
+      }
+      if (billing.usage.cloudDesigns + backup.designs.length > billing.limits.cloudDesigns) {
+        return sendJson(response, 403, {
+          ok: false,
+          error: `${billing.plan === 'free' ? 'Free' : 'Pro'} plan cloud design limit reached`,
+          code: 'plan_limit_reached',
+          usage: billing.usage,
+          limits: billing.limits,
+          requiredDesigns: backup.designs.length,
+        });
+      }
+
+      const createdAt = new Date().toISOString();
+      const workspace = { id: createId('workspace'), name, ownerId: user.id, createdAt };
+      const idMap: Record<string, string> = {};
+      let restoredComments = 0;
+      transaction(() => {
+        database.prepare('INSERT INTO workspaces (id, name, owner_id, created_at) VALUES (?, ?, ?, ?)')
+          .run(workspace.id, workspace.name, workspace.ownerId, workspace.createdAt);
+        database.prepare('INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)')
+          .run(workspace.id, user.id, 'owner', workspace.createdAt);
+        for (const designInput of backup.designs) {
+          const designId = createId('design');
+          idMap[designInput.sourceId] = designId;
+          const restoredDocument = validateDocument({ ...designInput.document, id: designId });
+          database.prepare(`
+            INSERT INTO designs (id, user_id, workspace_id, name, width, height, revision, document_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            designId,
+            user.id,
+            workspace.id,
+            restoredDocument.name,
+            restoredDocument.width,
+            restoredDocument.height,
+            1,
+            JSON.stringify(restoredDocument),
+            designInput.createdAt,
+            designInput.updatedAt,
+          );
+          for (const comment of designInput.comments) {
+            database.prepare(`
+              INSERT INTO comments (id, design_id, owner_id, page_id, element_id, body, author_name, author_user_id, client_id, created_at, resolved_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(
+              createId('comment'),
+              designId,
+              user.id,
+              comment.pageId,
+              comment.elementId,
+              comment.body,
+              comment.authorName,
+              null,
+              comment.clientId,
+              comment.createdAt,
+              comment.resolvedAt,
+            );
+            restoredComments += 1;
+          }
+        }
+        auditWorkspace(workspace.id, user, 'workspace.import', 'workspace', workspace.id, {
+          name,
+          sourceWorkspaceId: backup.sourceWorkspaceId || null,
+          sourceWorkspaceName: backup.sourceWorkspaceName,
+          designs: backup.designs.length,
+          comments: restoredComments,
+        });
+      });
+      return sendJson(response, 200, {
+        ok: true,
+        workspace: { ...workspace, role: 'owner', memberCount: 1, usage: workspaceUsagePayload(workspace.id) },
+        restored: { designs: backup.designs.length, comments: restoredComments },
+        idMap,
+      });
     }
 
     if (pathname === '/api/workspaces/accept-invite' && method === 'POST') {
