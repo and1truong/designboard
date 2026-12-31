@@ -1,15 +1,23 @@
 # Wriven Studio · Lộ trình
 
-## Mốc hiện tại — Hardening sau audit A1–A3 (P0)
+## Mốc hiện tại — Mở rộng trình thiết kế 2D
 
-Audit A1–A3 đã publish trong [PROGRESS](PROGRESS.md), [CAPABILITIES](CAPABILITIES.md), [BENCHMARKS](BENCHMARKS.md) và `audit/a3/`. Tạm dừng mở rộng thương mại phase 6 cho tới khi các P0 dưới đây có quyết định rõ ràng. Vẫn sửa lỗi, bảo mật và bảo vệ dữ liệu.
+Thực hiện theo thứ tự C1 → C8. [Backlog](BACKLOG.md) chứa tiêu chí nghiệm thu và trạng thái từng mục.
 
-1. **B2** Render parity browser/headless — [issue #11](https://github.com/and1truong/designboard/issues/11) — đã xong bằng shared Fabric export pipeline. Tiếp theo mở rộng benchmark môi trường thật — [issue #13](https://github.com/and1truong/designboard/issues/13) — và tối ưu interaction/undo — [issue #15](https://github.com/and1truong/designboard/issues/15).
-2. **B5** Bổ sung GUI click regression cho các control còn structural parity trong [CAPABILITIES](CAPABILITIES.md).
+- **C1 · P0** — Typography và rich text
+- **C2 · P0** — Gradient, viền và bóng
+- **C3 · P0** — Mask, clipping và chỉnh ảnh
+- **C4 · P0** — SVG import/export
+- **C5 · P1** — Vector và Bézier
+- **C6 · P1** — Auto layout và constraints
+- **C7 · P1** — Components và design tokens
+- **C8 · P1** — AI visual critique và LLM
 
-B1 command registry/parity đã hoàn thành; xem [CAPABILITIES](CAPABILITIES.md), [CAPABILITY_MATRIX](CAPABILITY_MATRIX.md) và PROGRESS.
+## Điều kiện nghiệm thu từng mốc
 
-Chỉ xét mở lại commercial phase 6 sau khi B1/B2 có kết quả, mức độ ảnh hưởng và thứ tự ưu tiên được review.
+- Chứng minh hai chiều GUI ↔ agent bằng tài liệu mẫu chỉnh sửa được. Kiểm tra SDK, CLI và MCP qua lệnh chung hoặc API tương ứng. Cập nhật registry, ma trận và test hồi quy theo [AGENTS](AGENTS.md).
+- Kiểm tra undo/redo, lưu rồi mở lại, tương thích tài liệu cũ và so preview với xuất headless. Ghi SHA, lệnh, kết quả, giới hạn và tình trạng deploy riêng trong [PROGRESS](PROGRESS.md).
+- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. Tiếp tục C1 trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
 
 ## Năm hướng phát triển
 
@@ -19,7 +27,7 @@ Chỉ xét mở lại commercial phase 6 sau khi B1/B2 có kết quả, mức đ
 | P0 | Agent | CI phát hiện thao tác thiết kế thiếu API hoặc thiếu test hai chiều |
 | P0 | Rendering | Có baseline tái lập, báo cáo sai lệch và kiểm thử hồi quy |
 | P1 | AI thiết kế | Prompt tạo lớp editable, structural core gate + raster CLI/CI visual check, sửa lỗi có giới hạn, kiểm tra lại |
-| P2 | SaaS | Xác minh restore trước khi mở rộng quản trị, bảo toàn phân quyền và dữ liệu |
+| P2 | SaaS | Giữ kiểm thử restore, bảo toàn phân quyền và dữ liệu |
 
 ## Đối chiếu các mốc cũ
 

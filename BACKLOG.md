@@ -1,5 +1,18 @@
 # Wriven Studio · Việc còn mở
 
+## C1–C8 · Mở rộng trình thiết kế
+
+Áp dụng [điều kiện nghiệm thu chung](ROADMAP.md) cho từng mục. Ô trống là chưa nghiệm thu toàn bộ.
+
+- [ ] **C1 · P0** · Typography và rich text · PARTIAL. Kế thừa `72d5593`. Định dạng riêng hai cụm từ trong cùng ô chữ tiếng Việt. Khi chèn, xóa, xuống dòng hoặc đổi chiều rộng, giữ đúng dấu và phạm vi định dạng. Kiểm tra undo và mở tài liệu cũ.
+- [ ] **C2 · P0** · Gradient, viền và bóng · Tạo gradient tuyến tính và hướng tâm có nhiều điểm màu. Sửa viền, độ mờ, độ nhòe và độ lệch bóng độc lập. So ảnh xuất khi xoay hình với preview.
+- [ ] **C3 · P0** · Mask, clipping và chỉnh ảnh · Áp mặt nạ hình học, dịch ảnh trong khung và chỉnh sáng, tương phản. Gỡ mặt nạ và đặt lại hiệu chỉnh phải phục hồi ảnh gốc, giữ crop đã lưu.
+- [ ] **C4 · P0** · SVG import/export · Công bố tập hỗ trợ ban đầu gồm hình cơ bản, chữ, nhóm và transform. Xuất rồi nhập lại vẫn sửa từng lớp. Cảnh báo thuộc tính chưa hỗ trợ, chặn script và tham chiếu ngoài.
+- [ ] **C5 · P1** · Vector và Bézier · Thêm, di chuyển, xóa nút, chỉnh tay nắm và đóng/mở đường. Kiểm tra undo từng thao tác và xuất/nhập SVG giữ hình học.
+- [ ] **C6 · P1** · Auto layout và constraints · Bố trí ngang/dọc, chỉnh padding, gap và neo cạnh. Thử đổi khung từ vuông sang dọc và thay tiêu đề dài, kiểm tra vị trí và báo tràn.
+- [ ] **C7 · P1** · Components và design tokens · Liên kết hai instance với một mẫu. Đổi màu và kiểu chữ qua token, giữ override riêng khi sửa mẫu. Kiểm tra tách instance và undo.
+- [ ] **C8 · P1** · AI visual critique và LLM · Dùng preview để đánh giá bố cục, trả nhận xét gắn ID lớp và đề xuất lệnh sửa. Kiểm tra lại sau tối đa 3 vòng, rollback khi thất bại. Dùng mock trước, giữ offline. Chỉ gọi model ngoài khi có quyết định và credentials. Ghi riêng kết quả model thật.
+
 ## Cam kết cần kiểm chứng hoặc hoàn thiện
 
 - [x] A1–A3 · DONE · Audit P0 đã chạy và publish trong [CAPABILITIES](CAPABILITIES.md), [BENCHMARKS](BENCHMARKS.md), `audit/a3/`; xem PROGRESS. Phát hiện mở đã ticket hóa #11–#15.
@@ -12,7 +25,7 @@
 
 ## Đề xuất mở rộng cần chọn phạm vi riêng
 
-- Editor · Typography nâng cao, rich text, gradient, mask, vector/Bézier, Boolean, chỉnh ảnh, constraints, responsive layout, components, design tokens, SVG import/export, quản lý asset và template nâng cao.
+- Editor · Boolean, responsive layout nâng cao, quản lý asset và template nâng cao.
 - Agent · Diff/patch, xung đột revision, lịch sử theo tác nhân, truy vấn từng phần và kiểm thử workflow.
 - Rendering · Profiling bộ nhớ sâu hơn, worker, WebGL/WASM khi có số đo. Dirty regions/CSS viewport preview đã có baseline B2. Fabric 7 theo [issue #2](https://github.com/and1truong/designboard/issues/2).
 - AI · Bố cục theo ngữ nghĩa, tương phản, chấm điểm, Brand Kit, ảnh tham chiếu, tạo bitmap và tinh chỉnh qua hội thoại.

@@ -4,6 +4,10 @@
 
 ## Trạng thái điều phối
 
+**C1 · PARTIAL — tiếp tục typography và rich text.** [72d5593](https://github.com/and1truong/designboard/commit/72d5593) thêm fontStyle, underline, lineHeight, letterSpacing và test unit. Kiểm tra lại các thay đổi mới hơn, sau đó bổ sung định dạng theo vùng chọn trong một ô chữ. Dùng mẫu “Ưu đãi mùa hè” với hai kiểu chữ, sửa qua GUI và API, kiểm tra lưu/mở, undo và PNG headless. Chưa xác nhận nghiệm thu toàn bộ C1. Xem [C1–C8](BACKLOG.md).
+
+## Kết quả các đợt trước
+
 - B3 generation provider/quality loop DONE trong commit `04cf8bc`; production App v34 port `4207` deployed và focused recording pass. Offline structural quality loop evaluate→revise/repair→retest tối đa 3 rounds đã có provider interface, mock tests, CLI/GUI/MCP summaries và atomic max-round rollback. Raster visual evaluation là extension [issue #17](https://github.com/and1truong/designboard/issues/17).
 - B6/issue #17 raster visual evaluation DONE trong commit `3bea8cd`; production App v35 port `4208` deployed và regression recording pass. CLI `generate --visual` hiện đo raster glyph ink bằng shared Fabric/headless pipeline mà không coupling core.
 - Issue #18 raster geometry/contrast extension DONE trong commits `58aad3b`/`77d72ff`; release/deploy commit `5abe290`, production App v36 port `4209` regression recording pass. Rotated/off-artboard glyph overflow và uniform-backing raster contrast đã có regression coverage và deterministic repair.
