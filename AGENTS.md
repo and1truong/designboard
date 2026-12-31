@@ -1,6 +1,6 @@
 # Hướng dẫn làm việc trong Wriven Studio
 
-Đọc [GOAL](GOAL.md), [ROADMAP](ROADMAP.md), [BACKLOG](BACKLOG.md) và phần liên quan của [PROGRESS](PROGRESS.md). Kiểm tra trạng thái Git trước khi sửa. Audit A1–A3 đã publish; ưu tiên hardening B1/B2/B5 trước khi mở rộng SaaS.
+Đọc [GOAL](GOAL.md), [ROADMAP](ROADMAP.md), [BACKLOG](BACKLOG.md) và phần liên quan của [PROGRESS](PROGRESS.md). Kiểm tra trạng thái Git trước khi sửa. Audit A1–A3 và hardening B1/B3/B5/B6 đã publish; B2 chỉ còn real-GPU/true input-latency evidence ngoài VM, còn mở rộng SaaS vẫn tạm hoãn.
 
 - Giữ nguyên mục tiêu đã thống nhất. Ghi rõ thay đổi phạm vi, lý do và quyết định của chủ dự án. Việc hoãn vẫn phải có mục trong backlog.
 - Dùng PARTIAL khi chỉ có một phần hoặc giải pháp thay thế. Dùng UNVERIFIED khi thiếu bằng chứng. Chỉ ghi DONE cho phạm vi có tiêu chí đo được, test và kết quả gắn với commit. Tách trạng thái code, test và deploy.

@@ -43,7 +43,7 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 |---|---|---|---|---|---|---|
 | `data.apply` | data | V | V | V | V | GUI Preview first row có browser click regression B5; core C1, surface CLI/MCP/SDK. |
 | `bulk.generate` | data | V | V | V | V | GUI bulk pages E2E; core C1; CLI/MCP generic. |
-| `design.generate` | generation | V | V | V | V | GUI generate E2E hiển thị provider/quality; CLI generate; MCP generate_design; core C1 + generationQuality tests cho provider injection/mock repair/max-round atomic failure. |
+| `design.generate` | generation | V | V | V | V | GUI generate E2E hiển thị provider/quality; CLI generate và CLI `generate --visual` raster quality; MCP generate_design; core C1 + generationQuality tests cho provider injection/mock repair/max-round atomic failure + visualGenerationQuality tests cho raster defect/repair loop. |
 | `template.apply` | generation | V | V | V | V | GUI template E2E; core C1; generic agent surfaces. |
 | `document.create` | document | G | V | V | V | GUI New có code path; chưa có click regression riêng. Core C1. |
 | `document.open` | document | V | V | V | V | GUI mở JSON agent-generated E2E; schema roundtrip C1. |

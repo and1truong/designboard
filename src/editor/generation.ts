@@ -30,6 +30,7 @@ export interface DesignQualityIssue {
   elementId?: string;
   otherElementId?: string;
   message: string;
+  details?: Record<string, string | number | boolean | undefined>;
 }
 
 export interface DesignQualityReport {
@@ -154,6 +155,10 @@ function fitFontSize(content: string, width: number, height: number, preferredSi
     if (lines * size * lineHeight <= height + 1) return size;
   }
   return 10;
+}
+
+export function generationMetadataFallback(prompt: string): { palette: string; headline: string } {
+  return { palette: detectPalette(prompt).id, headline: promptContent(prompt).headline };
 }
 
 function normalizeWhitespace(value: string): string {
@@ -301,7 +306,7 @@ function unitRadius(width: number, height: number, ratio: number): number {
   return Math.min(width, height) * ratio;
 }
 
-function normalizeGenerationInput(input: DesignGenerationInput): NormalizedDesignGenerationInput {
+export function normalizeGenerationInput(input: DesignGenerationInput): NormalizedDesignGenerationInput {
   const prompt = normalizeWhitespace(input.prompt);
   if (!prompt) throw new Error('Prompt is required');
   const width = Math.round(input.width ?? 1080);
@@ -481,7 +486,7 @@ export function repairGeneratedDocument(document: DesignDocument, issues: Design
   return { document: validateDocument(repaired), actions };
 }
 
-function prepareCandidate(draft: DesignProviderDraft, kind: DesignGenerationKind): DesignDocument {
+export function prepareGenerationCandidate(draft: DesignProviderDraft, kind: DesignGenerationKind): DesignDocument {
   const candidate = validateDocument(structuredClone(draft.document));
   candidate.elements.forEach((element) => {
     element.tags = Array.from(new Set([...element.tags, 'editable-generation', kind]));
@@ -531,7 +536,7 @@ export function generateEditableDesign(input: DesignGenerationInput, options: De
 
     metadata = { ...metadata, ...draft.metadata };
     const kind = metadata.kind ?? 'promo';
-    const candidate = prepareCandidate(draft, kind);
+    const candidate = prepareGenerationCandidate(draft, kind);
     const report = evaluateGeneratedDesign(candidate);
     attempts.push({ round, passed: report.passed, issueCodes: report.issues.map((issue) => issue.code) });
     if (report.passed) {
@@ -540,8 +545,8 @@ export function generateEditableDesign(input: DesignGenerationInput, options: De
         summary: {
           prompt: normalized.prompt,
           kind,
-          palette: metadata.palette ?? detectPalette(normalized.prompt).id,
-          headline: metadata.headline ?? promptContent(normalized.prompt).headline,
+          palette: metadata.palette ?? generationMetadataFallback(normalized.prompt).palette,
+          headline: metadata.headline ?? generationMetadataFallback(normalized.prompt).headline,
           editableElements: candidate.elements.length,
           provider: provider.id,
           quality: {

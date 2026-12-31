@@ -20,6 +20,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2026-12-31: Sau B5 và issue #16, CAPABILITIES có 24/24 nhóm GUI outcome có direct browser/API regression. Regression metadata cũng phát hiện bug thật: Semantic metadata panel tự collapse khi edit Name; fixed bằng controlled details state và role select có aria-label.
 - 2026-12-31: Generation provider interface ở B3 là synchronous/core-compatible vì `EditorCore.execute` và undo history hiện synchronous; default `offline-rules-v1` chạy local. External async LLM provider chưa được tích hợp và sẽ cần orchestration/credentials riêng thay vì gọi mạng trực tiếp từ core.
 - 2026-12-31: B3 quality gate hiện structural/deterministic chứ không phải pixel visual review; raster visual evaluator được tách thành [issue #17](https://github.com/and1truong/designboard/issues/17) để không coupling core với Fabric/DOM.
+- 2026-12-31: Issue #17 implementation render từng visible text layer isolated trên nền trong suốt bằng shared Fabric headless pipeline, đo alpha ink bbox để bắt horizontal/vertical glyph overflow mà structural estimator miss và overlap glyph thật. CLI `generate --visual` là surface hiện tại; GUI/MCP vẫn dùng synchronous structural gate. Overflow check hiện bỏ qua rotated text và không thể đo phần ink đã bị clip ngoài artboard; follow-up geometry/contrast extension là [issue #18](https://github.com/and1truong/designboard/issues/18).
 
 ## Tickets đang mở
 
@@ -35,6 +36,8 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
+- #17 — Raster visual evaluation for generation quality loop: https://github.com/and1truong/designboard/issues/17
+- #18 — Extend raster visual evaluation geometry and visual quality checks: https://github.com/and1truong/designboard/issues/18
 
 ## Renderer/performance notes từ B2 interaction hardening
 

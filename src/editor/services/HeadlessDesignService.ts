@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import type { EditorCommand } from '../core/EditorCore';
 import { parseDocument, serializeDocument, validateDocument, type DesignDocument } from '../models/document';
 import type { EditorCore } from '../core/EditorCore';
@@ -101,16 +101,16 @@ async function loadRenderHarnessJs(): Promise<string> {
   return renderHarnessJsPromise;
 }
 
-export async function renderDocumentImage(
-  document: DesignDocument,
-  format: HeadlessImageFormat,
-  scale = 1,
-  outputPath?: string,
-): Promise<Buffer> {
+export interface HeadlessRenderSession {
+  page: Page;
+  close: () => Promise<void>;
+}
+
+export async function createHeadlessRenderSession(width: number, height: number, scale = 1): Promise<HeadlessRenderSession> {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({
-      viewport: { width: document.width, height: document.height },
+      viewport: { width, height },
       deviceScaleFactor: scale,
     });
     const [fontCss, harnessJs] = await Promise.all([loadInterFontCss(), loadRenderHarnessJs()]);
@@ -121,7 +121,27 @@ export async function renderDocumentImage(
       await Promise.all([400, 500, 600, 700, 800].map((weight) => document.fonts.load('normal ' + weight + ' 400px "Inter"', sample)));
       await document.fonts.ready;
     })()`);
-    const dataUrl = await page.evaluate(async ({ document: designDocument, format: imageFormat, scale: multiplier }) => {
+    return {
+      page,
+      close: async () => {
+        await browser.close();
+      },
+    };
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+}
+
+export async function renderDocumentImage(
+  document: DesignDocument,
+  format: HeadlessImageFormat,
+  scale = 1,
+  outputPath?: string,
+): Promise<Buffer> {
+  const session = await createHeadlessRenderSession(document.width, document.height, scale);
+  try {
+    const dataUrl = await session.page.evaluate(async ({ document: designDocument, format: imageFormat, scale: multiplier }) => {
       const render = (window as unknown as {
         __wrivenRenderDocument?: (document: DesignDocument, format: 'png' | 'jpeg', multiplier: number) => Promise<string>;
       }).__wrivenRenderDocument;
@@ -132,7 +152,7 @@ export async function renderDocumentImage(
     if (outputPath) await writeFile(outputPath, buffer);
     return buffer;
   } finally {
-    await browser.close();
+    await session.close();
   }
 }
 

@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.10.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.11.
 
 The product is built around a shared editor engine for two clients:
 
@@ -105,6 +105,14 @@ interface DesignGenerationProvider {
 
 The offline evaluator checks editability, semantic roles, artboard bounds, estimated text overflow, effective contrast and text overlap. Generation stops when quality passes or after `maxRounds` (default 3, clamped 1–5); a failed generation throws before mutation, so command execution remains atomic. External asynchronous model adapters are intentionally outside the synchronous core boundary until a provider decision and credentials exist.
 
+For raster visual verification, the CLI exposes an external headless-Chromium orchestrator that keeps `EditorCore` renderer-independent:
+
+```bash
+npm run design -- generate --visual --prompt "Create a luxury coffee poster" --output poster.design.json
+```
+
+`--visual` first applies the fast structural evaluator, then renders each visible text layer in isolation through the same Fabric export pipeline. It measures real glyph ink bounds, catches horizontal/vertical overflow that font-size estimates miss, detects actual glyph overlap, maps findings back to element IDs, and feeds them into the same bounded revise/repair/retest loop. The visual path is intentionally CLI/CI-only for now; GUI/MCP generation keep the synchronous structural gate.
+
 ## Editor capabilities
 
 - Multi-page documents: page add/select/rename/duplicate/delete, backward-compatible JSON migration, and agent commands `page.add`, `page.select`, `page.rename`, `page.duplicate`, `page.delete`. Pages currently share the document artboard size/background.
@@ -129,6 +137,7 @@ The offline evaluator checks editability, semantic roles, artboard bounds, estim
 ```bash
 npm run design -- create --width 1080 --height 1080 --name "Poster" --output poster.design.json
 npm run design -- generate --prompt "Create a minimal product poster for Solar Lamp" --output generated.design.json
+npm run design -- generate --visual --prompt "Create a minimal product poster for Solar Lamp" --output generated-visual.design.json
 npm run design -- bulk generated.design.json rows.csv --output bulk.design.json
 npm run design -- render bulk.design.json --all-pages --output-dir exports/pages
 npm run design -- apply poster.design.json examples/commands/promo-banner.json --output poster.design.json

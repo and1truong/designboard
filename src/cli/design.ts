@@ -5,6 +5,7 @@ import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
 import { commandRegistrySnapshot } from '../editor/core/commandRegistry';
 import { createEmptyDocument } from '../editor/models/document';
 import { hydrateAssetPaths, loadDocument, renderDocumentFile, renderDocumentImage, saveDocument } from '../editor/services/HeadlessDesignService';
+import { generateVisuallyCheckedDesign } from '../editor/services/VisualGenerationQualityService';
 
 interface CliOptions {
   [key: string]: string | boolean | undefined;
@@ -36,7 +37,7 @@ function usage(): void {
 
 Usage:
   design create --width 1080 --height 1080 --output poster.design.json
-  design generate --prompt "Luxury coffee launch poster" --output poster.design.json
+  design generate --prompt "Luxury coffee launch poster" --output poster.design.json [--visual] [--max-rounds 3]
   design inspect poster.design.json
   design validate poster.design.json
   design apply poster.design.json commands.json --output poster.design.json
@@ -85,8 +86,35 @@ async function main(): Promise<void> {
     const height = numberOption(options, 'height', 1080);
     const output = String(options.output ?? positional[0] ?? 'generated.design.json');
     const prompt = String(options.prompt ?? positional.slice(1).join(' ') ?? '');
+    const name = options.name === undefined ? undefined : String(options.name);
+    if (options.visual) {
+      const maxRounds = numberOption(options, 'max-rounds', 3);
+      let generated;
+      try {
+        generated = await generateVisuallyCheckedDesign({ prompt, width, height, name }, { maxRounds });
+      } catch (error) {
+        console.log(JSON.stringify({
+          ok: false,
+          command: 'design.generate',
+          mode: 'visual',
+          error: error instanceof Error ? error.message : String(error),
+        }, null, 2));
+        process.exitCode = 2;
+        return;
+      }
+      const visualCore = new EditorCore(generated.document);
+      console.log(JSON.stringify({
+        ok: true,
+        command: 'design.generate',
+        mode: 'visual',
+        revision: visualCore.revision,
+        data: { summary: generated.summary, inspection: visualCore.inspect(), visualMetrics: generated.visualMetrics },
+      }, null, 2));
+      await saveDocument(output, visualCore);
+      return;
+    }
     const core = new EditorCore(createEmptyDocument(width, height, 'Generated Design'));
-    const result = core.execute({ type: 'design.generate', payload: { prompt, width, height, name: options.name === undefined ? undefined : String(options.name) } });
+    const result = core.execute({ type: 'design.generate', payload: { prompt, width, height, name } });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 2;
