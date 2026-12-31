@@ -74,4 +74,24 @@ describe('design CLI audit surface', () => {
     });
     expect(await readFile(input, 'utf8')).toBe(before);
   }, 30000);
+
+  it('supports read-only and history commands through sequential generic apply', async () => {
+    const input = join(directory, 'history.design.json');
+    const commandsPath = join(directory, 'history-commands.json');
+    await writeFile(input, serializeDocument(createEmptyDocument(900, 600, 'CLI history')), 'utf8');
+    await writeFile(commandsPath, JSON.stringify([
+      { type: 'element.create', payload: { id: 'temporary', type: 'rectangle' } },
+      { type: 'document.inspect' },
+      { type: 'history.undo' },
+      { type: 'query.list' },
+    ]), 'utf8');
+
+    const applied = await runCli(['apply', input, commandsPath]);
+    const result = JSON.parse(applied.stdout);
+    expect(result.ok).toBe(true);
+    expect(result.results.map((item: { command?: string }) => item.command)).toEqual(['element.create', 'document.inspect', 'history.undo', 'query.list']);
+    expect(result.results[3].data).toEqual([]);
+    const output = JSON.parse(await readFile(input, 'utf8'));
+    expect(output.elements).toEqual([]);
+  }, 30000);
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, SendToBack } from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, FlipHorizontal2, FlipVertical2, SendToBack } from 'lucide-react';
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
 import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
@@ -1018,6 +1018,7 @@ export function PropertiesPanel() {
   const updateElement = useEditorStore((state) => state.updateElement);
   const centerSelected = useEditorStore((state) => state.centerSelected);
   const reorderSelected = useEditorStore((state) => state.reorderSelected);
+  const execute = useEditorStore((state) => state.execute);
   const selected = document.elements.find((element) => element.id === selectedIds[0]);
 
   if (!selected) {
@@ -1043,6 +1044,8 @@ export function PropertiesPanel() {
           <button className="mini-button" onClick={() => centerSelected('vertical')} title="Center vertically"><AlignCenterVertical size={14} /> V</button>
           <button className="mini-button" onClick={() => reorderSelected('forward')} title="Bring forward"><BringToFront size={14} /></button>
           <button className="mini-button" onClick={() => reorderSelected('backward')} title="Send backward"><SendToBack size={14} /></button>
+          <button className="mini-button" onClick={() => execute({ type: 'transform.flip', payload: { id: selected.id, axis: 'horizontal' } })} title="Flip horizontal"><FlipHorizontal2 size={14} /></button>
+          <button className="mini-button" onClick={() => execute({ type: 'transform.flip', payload: { id: selected.id, axis: 'vertical' } })} title="Flip vertical"><FlipVertical2 size={14} /></button>
         </div>
 
         <section>

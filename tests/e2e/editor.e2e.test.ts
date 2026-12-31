@@ -877,6 +877,87 @@ describe('Wriven Studio browser regression', () => {
   }, 30000);
 
 
+
+  it('flips an object through the GUI using the transform command', async () => {
+    const page = await createEditorPage();
+    const id = await addShape(page, 'Rectangle', 910, 900);
+    await page.locator('.layer-row').filter({ hasText: 'Rectangle' }).first().locator('.layer-label').click();
+    await page.getByTitle('Flip horizontal').click();
+    await page.waitForFunction((elementId) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === elementId)?.flipX === true, id);
+    await page.getByTitle('Flip vertical').click();
+    await page.waitForFunction((elementId) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === elementId);
+      return element?.flipX === true && element?.flipY === true;
+    }, id);
+    await page.close();
+  }, 30000);
+
+  it('matches the browser preview with the PNG export pixel pipeline', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const asset = {
+        id: 'pixel_asset',
+        name: 'pixel.png',
+        mimeType: 'image/png',
+        dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        width: 100,
+        height: 80,
+      };
+      (window as any).wrivenStudio.transaction('Render comparison fixture', [
+        { type: 'document.resize', payload: { width: 400, height: 300 } },
+        { type: 'document.background', payload: { color: '#F8FAFC' } },
+        { type: 'asset.import', payload: { asset } },
+        { type: 'element.create', payload: { id: 'compare_bg', type: 'rectangle', x: 20, y: 20, width: 200, height: 120, fill: '#6366F1', radius: 18, shadow: { color: '#000000', blur: 10, offsetX: 3, offsetY: 5 } } },
+        { type: 'element.create', payload: { id: 'compare_text', type: 'text', content: 'Tiếng Việt\nXuất PNG', x: 40, y: 45, width: 300, height: 90, fontSize: 30, fontWeight: 700, color: '#111827' } },
+        { type: 'element.create', payload: { id: 'compare_image', type: 'image', assetId: 'pixel_asset', x: 240, y: 120, width: 100, height: 80, cropX: 10, cropY: 10, cropWidth: 70, cropHeight: 50, rotation: 8 } },
+      ]);
+    });
+
+    const comparison = await page.evaluate(async () => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Missing canvas context');
+        context.drawImage(image, 0, 0);
+        return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+      };
+      const [previewUrl, exportUrl] = await Promise.all([
+        (window as any).wrivenStudio.preview(200),
+        (window as any).wrivenStudio.exportPng(0.5),
+      ]);
+      const [preview, exported] = await Promise.all([decode(previewUrl), decode(exportUrl)]);
+      if (preview.width !== exported.width || preview.height !== exported.height) {
+        return { sameSize: false, previewWidth: preview.width, exportWidth: exported.width, differentPixels: -1, totalPixels: 0, maxDelta: 255 };
+      }
+      let differentPixels = 0;
+      let maxDelta = 0;
+      for (let index = 0; index < preview.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(preview.data[index] - exported.data[index]),
+          Math.abs(preview.data[index + 1] - exported.data[index + 1]),
+          Math.abs(preview.data[index + 2] - exported.data[index + 2]),
+          Math.abs(preview.data[index + 3] - exported.data[index + 3]),
+        );
+        if (delta > 0) differentPixels += 1;
+        maxDelta = Math.max(maxDelta, delta);
+      }
+      return { sameSize: true, width: preview.width, height: preview.height, differentPixels, totalPixels: preview.width * preview.height, maxDelta };
+    });
+
+    expect(comparison.sameSize).toBe(true);
+    expect(comparison.width).toBe(200);
+    expect(comparison.height).toBe(150);
+    expect(comparison.differentPixels / comparison.totalPixels).toBeLessThanOrEqual(0.001);
+    expect(comparison.maxDelta).toBeLessThanOrEqual(2);
+    console.log('preview-export-comparison', JSON.stringify(comparison));
+    await page.close();
+  }, 30000);
+
   it('reuses unchanged renderer objects and avoids full syncs for selection changes', async () => {
     const page = await createEditorPage();
     const initialSyncs = await page.evaluate(() => ((window as any).wrivenStudio.performance()?.documentSyncs ?? 0));
