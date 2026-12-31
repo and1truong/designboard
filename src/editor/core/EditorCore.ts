@@ -24,8 +24,10 @@ export interface EditorCommand {
 export interface CommandResult<T = unknown> {
   ok: boolean;
   command?: string;
+  commandIndex?: number;
   data?: T;
   error?: string;
+  errorCode?: string;
 }
 
 export interface TransactionResult {
@@ -34,6 +36,8 @@ export interface TransactionResult {
   revision: number;
   results: CommandResult[];
   error?: string;
+  errorCode?: string;
+  failedCommandIndex?: number;
 }
 
 export interface InspectionElement {
@@ -83,6 +87,18 @@ const READ_ONLY_COMMANDS = new Set([
 
 function isReadOnlyCommand(type: string): boolean {
   return READ_ONLY_COMMANDS.has(type);
+}
+
+function errorDetails(error: unknown): { message: string; code: string } {
+  const message = error instanceof Error ? error.message : String(error);
+  let code = 'COMMAND_FAILED';
+  if (message.startsWith('Unknown command:')) code = 'UNKNOWN_COMMAND';
+  else if (message.startsWith('Element not found:')) code = 'ELEMENT_NOT_FOUND';
+  else if (message.startsWith('Page not found:')) code = 'PAGE_NOT_FOUND';
+  else if (message.startsWith('Asset not found:')) code = 'ASSET_NOT_FOUND';
+  else if (message.startsWith('Duplicate page id:')) code = 'DUPLICATE_PAGE_ID';
+  else if (message.includes('validation') || message.includes('Invalid')) code = 'INVALID_DOCUMENT';
+  return { message, code };
 }
 
 function cloneElement(element: DesignElement): DesignElement {
@@ -151,10 +167,12 @@ export class EditorCore {
       try {
         return { ok: true, command: command.type, data: this.applyCommand(command) as T };
       } catch (error) {
+        const details = errorDetails(error);
         return {
           ok: false,
           command: command.type,
-          error: error instanceof Error ? error.message : String(error),
+          error: details.message,
+          errorCode: details.code,
         };
       }
     }
@@ -171,10 +189,12 @@ export class EditorCore {
     } catch (error) {
       this.document = before;
       this.undoStack.pop();
+      const details = errorDetails(error);
       return {
         ok: false,
         command: command.type,
-        error: error instanceof Error ? error.message : String(error),
+        error: details.message,
+        errorCode: details.code,
       };
     }
   }
@@ -182,14 +202,10 @@ export class EditorCore {
   transaction(name: string, commands: EditorCommand[], dryRun = false): TransactionResult {
     if (dryRun) {
       const sandbox = new EditorCore(cloneDocument(this.document));
-      const dryResults = commands.map((command) => sandbox.execute(command));
-      const failed = dryResults.find((result) => !result.ok);
+      const simulated = sandbox.transaction(name, commands, false);
       return {
-        ok: !failed,
-        name,
+        ...simulated,
         revision: this.revision,
-        results: dryResults,
-        error: failed?.error,
       };
     }
 
@@ -197,38 +213,54 @@ export class EditorCore {
     const hasMutation = commands.some((command) => !isReadOnlyCommand(command.type));
     const results: CommandResult[] = [];
     if (hasMutation) this.pushHistory(name);
-    try {
-      for (const command of commands) {
-        try {
-          results.push({ ok: true, command: command.type, data: this.applyCommand(command) });
-        } catch (error) {
-          const failure = {
-            ok: false,
-            command: command.type,
-            error: error instanceof Error ? error.message : String(error),
-          };
-          results.push(failure);
-          throw new Error(failure.error);
-        }
+    let failure: CommandResult | undefined;
+    let validationError: { message: string; code: string } | undefined;
+
+    for (const [commandIndex, command] of commands.entries()) {
+      try {
+        results.push({ ok: true, command: command.type, commandIndex, data: this.applyCommand(command) });
+      } catch (error) {
+        const details = errorDetails(error);
+        failure = {
+          ok: false,
+          command: command.type,
+          commandIndex,
+          error: details.message,
+          errorCode: details.code,
+        };
+        results.push(failure);
+        break;
       }
-      validateDocument(this.document);
+    }
+
+    if (!failure) {
+      try {
+        validateDocument(this.document);
+      } catch (error) {
+        validationError = errorDetails(error);
+      }
+    }
+
+    if (!failure && !validationError) {
       if (hasMutation) {
         this.bumpRevision();
         this.redoStack = [];
         this.emit();
       }
       return { ok: true, name, revision: this.revision, results };
-    } catch (error) {
-      this.document = before;
-      if (hasMutation) this.undoStack.pop();
-      return {
-        ok: false,
-        name,
-        revision: this.revision,
-        results,
-        error: error instanceof Error ? error.message : String(error),
-      };
     }
+
+    this.document = before;
+    if (hasMutation) this.undoStack.pop();
+    return {
+      ok: false,
+      name,
+      revision: this.revision,
+      results,
+      error: failure?.error ?? validationError?.message,
+      errorCode: failure?.errorCode ?? validationError?.code ?? 'INVALID_DOCUMENT',
+      failedCommandIndex: failure?.commandIndex,
+    };
   }
 
   undo(): boolean {

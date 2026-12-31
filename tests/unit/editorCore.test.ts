@@ -44,7 +44,36 @@ describe('EditorCore', () => {
       { type: 'element.update', payload: { id: 'missing', x: 10 } },
     ]);
     expect(failed.ok).toBe(false);
+    expect(failed.failedCommandIndex).toBe(1);
+    expect(failed.errorCode).toBe('ELEMENT_NOT_FOUND');
+    expect(failed.results[1]).toMatchObject({ commandIndex: 1, errorCode: 'ELEMENT_NOT_FOUND' });
     expect(core.find({ id: 'temporary' })).toHaveLength(0);
+  });
+
+  it('dry-runs a batch sequentially without changing document, revision, or history', () => {
+    const core = new EditorCore(createEmptyDocument());
+    const before = core.getDocument();
+    const revision = core.revision;
+    const result = core.transaction('Dry run', [
+      { type: 'element.create', payload: { id: 'dry_a', type: 'rectangle' } },
+      { type: 'element.update', payload: { id: 'dry_a', x: 42 } },
+    ], true);
+    expect(result.ok).toBe(true);
+    expect(result.revision).toBe(revision);
+    expect(core.getDocument()).toEqual(before);
+    expect(core.revision).toBe(revision);
+    expect(core.canUndo()).toBe(false);
+
+    const failed = core.transaction('Dry failure', [
+      { type: 'element.create', payload: { id: 'dry_bad', type: 'rectangle' } },
+      { type: 'element.update', payload: { id: 'missing', x: 42 } },
+      { type: 'element.update', payload: { id: 'dry_bad', x: 99 } },
+    ], true);
+    expect(failed.ok).toBe(false);
+    expect(failed.failedCommandIndex).toBe(1);
+    expect(failed.results).toHaveLength(2);
+    expect(core.getDocument()).toEqual(before);
+    expect(core.canUndo()).toBe(false);
   });
 
   it('keeps inspection commands read-only and rolls back invalid mutations atomically', () => {
