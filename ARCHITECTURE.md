@@ -15,6 +15,7 @@
 - GUI, SDK, CLI và MCP dùng chung schema có phiên bản, ID ổn định và metadata ngữ nghĩa. Core chạy trong Node mà không khởi tạo DOM, renderer hay nhà cung cấp AI.
 - Khi kéo, renderer có thể hiển thị tạm. Khi thả, commit một transaction. Dry-run giữ nguyên tài liệu và history. Lỗi giữa batch phải trả mã lỗi, vị trí lệnh và giữ nguyên revision. Undo một lần khôi phục cả batch.
 - Agent đọc cấu trúc, bounds và preview. Kiểm tra overflow, font, asset và vùng vẽ trước khi xuất. Giới hạn số vòng sửa, báo lỗi còn lại và giữ bản có thể phục hồi.
+- Generation provider là boundary synchronous/core-compatible để command/undo giữ atomic. Evaluator offline kiểm tra editability, bounds, overflow, contrast và overlap; provider có thể `revise` từ feedback, còn fallback repair deterministic. External async model adapter phải orchestrate bên ngoài core trước khi apply, không gọi mạng trực tiếp trong core.
 - So sánh GUI với headless bằng cùng fixture, font, asset và kích thước. Ghi khác biệt giữa các renderer theo [benchmark](BENCHMARKS.md).
 - Giữ khả năng đọc tài liệu cũ. Thay đổi schema cần fixture trước và sau migration. Chỉ cân nhắc thay renderer sau khi đo nút thắt.
 

@@ -718,6 +718,8 @@ describe('Wriven Studio browser regression', () => {
     await page.getByRole('button', { name: 'Generate editable design' }).click();
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.length >= 6);
     await page.waitForSelector('text=Generated promo');
+    await page.waitForSelector('text=offline-rules-v1');
+    await page.waitForSelector('text=quality pass');
 
     const document = await page.evaluate(() => (window as any).wrivenStudio.getDocument());
     expect(document.name).toContain('Aurora Coffee launch');

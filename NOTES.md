@@ -18,6 +18,8 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2026-12-31: Render raster browser/CLI/MCP hiện dùng chung Fabric `ExportService` trong Chromium; `SvgRenderer` foreignObject đã bị xóa để tránh divergent semantics. Semantic text overflow là visible overflow: `height` ảnh hưởng bounds/selection/layout/validation nhưng không clip glyph. Fixture A3 khớp 0/1166400 pixels sau khi bootstrap chờ Inter và clear Fabric font cache; issue #11 đã xong.
 - 2026-12-31: Benchmark interaction sau dirty-region/CSS viewport preview đạt median drag 60.1/zoom 60.1/pan 60.0 FPS trong Chromium headless SwiftShader 10s×5 runs; đây là strong reproducible evidence nhưng vẫn chưa kết luận production laptop/GPU thật. Issue #15 đạt trong môi trường audit; issue #13 còn real GPU và true hardware input latency.
 - 2026-12-31: Sau B5 và issue #16, CAPABILITIES có 24/24 nhóm GUI outcome có direct browser/API regression. Regression metadata cũng phát hiện bug thật: Semantic metadata panel tự collapse khi edit Name; fixed bằng controlled details state và role select có aria-label.
+- 2026-12-31: Generation provider interface ở B3 là synchronous/core-compatible vì `EditorCore.execute` và undo history hiện synchronous; default `offline-rules-v1` chạy local. External async LLM provider chưa được tích hợp và sẽ cần orchestration/credentials riêng thay vì gọi mạng trực tiếp từ core.
+- 2026-12-31: B3 quality gate hiện structural/deterministic chứ không phải pixel visual review; raster visual evaluator được tách thành [issue #17](https://github.com/and1truong/designboard/issues/17) để không coupling core với Fabric/DOM.
 
 ## Tickets đang mở
 

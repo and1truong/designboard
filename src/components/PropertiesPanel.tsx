@@ -288,9 +288,9 @@ function GenerateSection() {
     const [width, height] = dimensions[size] ?? [undefined, undefined];
     const result = generateDesign(prompt, width, height);
     if (result.ok) {
-      const summary = (result.data as { summary?: { kind: string; palette: string; editableElements: number } } | undefined)?.summary;
+      const summary = (result.data as { summary?: { kind: string; palette: string; editableElements: number; provider?: string; quality?: { rounds: number } } } | undefined)?.summary;
       setError('');
-      setStatus(summary ? `Generated ${summary.kind} · ${summary.palette} palette · ${summary.editableElements} editable objects` : 'Generated editable design');
+      setStatus(summary ? `Generated ${summary.kind} · ${summary.palette} palette · ${summary.editableElements} editable objects · ${summary.provider ?? 'offline-rules-v1'} · quality pass in ${summary.quality?.rounds ?? 1} round${(summary.quality?.rounds ?? 1) === 1 ? '' : 's'}` : 'Generated editable design');
       return;
     }
     setStatus('');

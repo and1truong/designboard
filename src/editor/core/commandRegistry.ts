@@ -120,7 +120,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     examplePayload: { rows: 'headline\nOne\nTwo' }, gui: directGui('src/components/PropertiesPanel.tsx'),
   }),
   defineCommand({
-    type: 'design.generate', description: 'Generate a new editable design from a prompt and replace the document atomically.',
+    type: 'design.generate', description: 'Generate a provider-backed editable design from a prompt, quality-check/repair it offline, and replace the document atomically.',
     payloadSchema: z.looseObject({ prompt: stringValue.optional(), width: numberValue.optional(), height: numberValue.optional(), name: stringValue.optional() }),
     examplePayload: { prompt: 'Coffee launch poster', width: 1080, height: 1080 }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'generateDesign\\('),
   }),

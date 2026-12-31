@@ -7,16 +7,83 @@ export interface DesignGenerationInput {
   name?: string;
 }
 
+export type DesignGenerationKind = 'promo' | 'quote' | 'product' | 'event';
+
+export type NormalizedDesignGenerationInput = DesignGenerationInput & {
+  prompt: string;
+  width: number;
+  height: number;
+};
+
+export interface DesignProviderDraft {
+  document: DesignDocument;
+  metadata?: {
+    kind?: DesignGenerationKind;
+    palette?: string;
+    headline?: string;
+  };
+}
+
+export interface DesignQualityIssue {
+  code: 'OUT_OF_BOUNDS' | 'TEXT_OVERFLOW' | 'MISSING_TEXT' | 'MISSING_SEMANTIC_ROLES' | 'LIMITED_EDITABILITY' | 'LOW_CONTRAST' | 'TEXT_OVERLAP';
+  severity: 'error' | 'warning';
+  elementId?: string;
+  otherElementId?: string;
+  message: string;
+}
+
+export interface DesignQualityReport {
+  passed: boolean;
+  issues: DesignQualityIssue[];
+}
+
+export interface DesignGenerationFeedback {
+  round: number;
+  issues: DesignQualityIssue[];
+  previousDocument: DesignDocument;
+}
+
+export interface DesignGenerationProvider {
+  id: string;
+  generate(input: NormalizedDesignGenerationInput): DesignProviderDraft;
+  revise?(input: NormalizedDesignGenerationInput, feedback: DesignGenerationFeedback): DesignProviderDraft | undefined;
+}
+
+export interface DesignGenerationOptions {
+  provider?: DesignGenerationProvider;
+  maxRounds?: number;
+}
+
 export interface DesignGenerationResult {
   document: DesignDocument;
   summary: {
     prompt: string;
-    kind: 'promo' | 'quote' | 'product' | 'event';
+    kind: DesignGenerationKind;
+    palette: string;
+    headline: string;
+    editableElements: number;
+    provider: string;
+    quality: {
+      passed: boolean;
+      rounds: number;
+      maxRounds: number;
+      issues: DesignQualityIssue[];
+      repairActions: string[];
+      attempts: Array<{ round: number; passed: boolean; issueCodes: string[] }>;
+    };
+  };
+}
+
+type RuleBasedGenerationResult = {
+  document: DesignDocument;
+  summary: {
+    prompt: string;
+    kind: DesignGenerationKind;
     palette: string;
     headline: string;
     editableElements: number;
   };
-}
+};
 
 type Palette = {
   id: string;
@@ -113,7 +180,7 @@ function promptContent(prompt: string): { headline: string; detail: string } {
   return { headline, detail: truncateWords(detail, 128) };
 }
 
-function detectKind(prompt: string): DesignGenerationResult['summary']['kind'] {
+function detectKind(prompt: string): DesignGenerationKind {
   const lower = prompt.toLowerCase();
   if (/\b(quote|inspiration|motivation|trích dẫn|câu nói)\b/.test(lower)) return 'quote';
   if (/\b(product|shop|store|collection|sản phẩm|cửa hàng|bộ sưu tập)\b/.test(lower)) return 'product';
@@ -147,7 +214,7 @@ function pageBackground(document: DesignDocument, palette: Palette): ShapeElemen
   });
 }
 
-function finish(document: DesignDocument, prompt: string, kind: DesignGenerationResult['summary']['kind'], palette: Palette, headline: string): DesignGenerationResult {
+function finish(document: DesignDocument, prompt: string, kind: DesignGenerationKind, palette: Palette, headline: string): RuleBasedGenerationResult {
   document.elements.forEach((element) => {
     element.tags = Array.from(new Set([...element.tags, 'editable-generation', kind]));
   });
@@ -163,7 +230,7 @@ function finish(document: DesignDocument, prompt: string, kind: DesignGeneration
   };
 }
 
-function promoDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): DesignGenerationResult {
+function promoDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): RuleBasedGenerationResult {
   const { width, height } = input;
   const document = createEmptyDocument(width, height, input.name ?? 'Generated Promo');
   document.background = palette.background;
@@ -184,7 +251,7 @@ function promoDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'he
   return finish(document, input.prompt, 'promo', palette, headline);
 }
 
-function quoteDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): DesignGenerationResult {
+function quoteDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): RuleBasedGenerationResult {
   const { width, height } = input;
   const document = createEmptyDocument(width, height, input.name ?? 'Generated Quote');
   document.background = palette.background;
@@ -201,7 +268,7 @@ function quoteDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'he
   return finish(document, input.prompt, 'quote', palette, headline);
 }
 
-function productDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): DesignGenerationResult {
+function productDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): RuleBasedGenerationResult {
   const { width, height } = input;
   const document = createEmptyDocument(width, height, input.name ?? 'Generated Product');
   document.background = palette.background;
@@ -219,7 +286,7 @@ function productDocument(input: Required<Pick<DesignGenerationInput, 'width' | '
   return finish(document, input.prompt, 'product', palette, headline);
 }
 
-function eventDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): DesignGenerationResult {
+function eventDocument(input: Required<Pick<DesignGenerationInput, 'width' | 'height'>> & DesignGenerationInput, palette: Palette): RuleBasedGenerationResult {
   const promo = promoDocument(input, palette);
   promo.document.elements = promo.document.elements.map((element) => {
     if (element.id === 'generated_eyebrow' && element.type === 'text') element.content = 'UPCOMING EVENT';
@@ -234,7 +301,7 @@ function unitRadius(width: number, height: number, ratio: number): number {
   return Math.min(width, height) * ratio;
 }
 
-export function generateEditableDesign(input: DesignGenerationInput): DesignGenerationResult {
+function normalizeGenerationInput(input: DesignGenerationInput): NormalizedDesignGenerationInput {
   const prompt = normalizeWhitespace(input.prompt);
   if (!prompt) throw new Error('Prompt is required');
   const width = Math.round(input.width ?? 1080);
@@ -242,11 +309,256 @@ export function generateEditableDesign(input: DesignGenerationInput): DesignGene
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 100 || height < 100 || width > 4096 || height > 4096) {
     throw new Error('Generated design dimensions must be between 100 and 4096 px');
   }
-  const normalized = { ...input, prompt, width, height };
-  const palette = detectPalette(prompt);
-  const kind = detectKind(prompt);
-  if (kind === 'quote') return quoteDocument(normalized, palette);
-  if (kind === 'product') return productDocument(normalized, palette);
-  if (kind === 'event') return eventDocument(normalized, palette);
-  return promoDocument(normalized, palette);
+  return { ...input, prompt, width, height };
+}
+
+function generateRuleBasedDesign(input: NormalizedDesignGenerationInput): RuleBasedGenerationResult {
+  const palette = detectPalette(input.prompt);
+  const kind = detectKind(input.prompt);
+  if (kind === 'quote') return quoteDocument(input, palette);
+  if (kind === 'product') return productDocument(input, palette);
+  if (kind === 'event') return eventDocument(input, palette);
+  return promoDocument(input, palette);
+}
+
+function luminance(hex: string): number {
+  const raw = hex.replace('#', '');
+  const expanded = raw.length === 3 || raw.length === 4 ? raw.split('').map((char) => char + char).join('') : raw;
+  const channels = [0, 2, 4].map((index) => Number.parseInt(expanded.slice(index, index + 2), 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string): number {
+  const firstLuminance = luminance(first);
+  const secondLuminance = luminance(second);
+  return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
+}
+
+function requiredTextHeight(element: TextElement): number {
+  const averageGlyphWidth = element.fontSize * 0.56;
+  const charsPerLine = Math.max(1, Math.floor(element.width / averageGlyphWidth));
+  const lines = Math.ceil(element.content.length / charsPerLine);
+  return lines * element.fontSize * element.lineHeight;
+}
+
+function effectiveTextBackground(document: DesignDocument, element: TextElement): string {
+  const centerX = element.x + element.width / 2;
+  const centerY = element.y + element.height / 2;
+  const elementIndex = document.elements.findIndex((item) => item.id === element.id);
+  for (let index = elementIndex - 1; index >= 0; index -= 1) {
+    const candidate = document.elements[index];
+    if (!candidate.visible || candidate.pageId !== element.pageId || candidate.type === 'text') continue;
+    const containsCenter = candidate.x <= centerX && centerX <= candidate.x + candidate.width && candidate.y <= centerY && centerY <= candidate.y + candidate.height;
+    if (containsCenter && 'fill' in candidate) return candidate.fill;
+  }
+  return document.background;
+}
+
+function overlapRatio(first: { x: number; y: number; width: number; height: number }, second: { x: number; y: number; width: number; height: number }): number {
+  const width = Math.max(0, Math.min(first.x + first.width, second.x + second.width) - Math.max(first.x, second.x));
+  const height = Math.max(0, Math.min(first.y + first.height, second.y + second.height) - Math.max(first.y, second.y));
+  const area = width * height;
+  if (!area) return 0;
+  return area / Math.min(first.width * first.height, second.width * second.height);
+}
+
+export function evaluateGeneratedDesign(document: DesignDocument): DesignQualityReport {
+  const issues: DesignQualityIssue[] = [];
+  const visible = document.elements.filter((element) => element.visible);
+  const editable = visible.filter((element) => !element.locked);
+  const texts = visible.filter((element): element is TextElement => element.type === 'text');
+
+  if (!texts.length) {
+    issues.push({ code: 'MISSING_TEXT', severity: 'error', message: 'Generated design has no editable text element' });
+  }
+  if (!texts.some((element) => ['headline', 'subheadline', 'body', 'cta'].includes(element.role ?? ''))) {
+    issues.push({ code: 'MISSING_SEMANTIC_ROLES', severity: 'error', message: 'Generated design has no semantic text role such as headline, body, or CTA' });
+  }
+  if (editable.length < 2) {
+    issues.push({ code: 'LIMITED_EDITABILITY', severity: 'error', message: 'Generated design has fewer than two visible unlocked editable elements' });
+  }
+
+  for (const element of visible) {
+    if (element.x < 0 || element.y < 0 || element.x + element.width > document.width || element.y + element.height > document.height) {
+      issues.push({
+        code: 'OUT_OF_BOUNDS',
+        severity: 'error',
+        elementId: element.id,
+        message: `${element.name ?? element.id} extends beyond the generated artboard`,
+      });
+    }
+  }
+
+  for (const element of texts) {
+    const overflow = requiredTextHeight(element) - element.height;
+    if (overflow > 1) {
+      issues.push({
+        code: 'TEXT_OVERFLOW',
+        severity: 'error',
+        elementId: element.id,
+        message: `${element.name ?? element.id} may overflow vertically by ${Math.ceil(overflow)}px`,
+      });
+    }
+
+    const background = effectiveTextBackground(document, element);
+    const contrast = contrastRatio(element.color, background);
+    if (contrast < 3) {
+      issues.push({
+        code: 'LOW_CONTRAST',
+        severity: 'error',
+        elementId: element.id,
+        message: `${element.name ?? element.id} contrast is ${contrast.toFixed(2)}:1 against its generated backing`,
+      });
+    }
+  }
+
+  const meaningfulTexts = texts.filter((element) => element.role !== 'decoration');
+  for (let index = 0; index < meaningfulTexts.length; index += 1) {
+    for (let otherIndex = index + 1; otherIndex < meaningfulTexts.length; otherIndex += 1) {
+      const first = meaningfulTexts[index];
+      const second = meaningfulTexts[otherIndex];
+      if (first.pageId !== second.pageId) continue;
+      if (overlapRatio(first, second) > 0.12) {
+        issues.push({
+          code: 'TEXT_OVERLAP',
+          severity: 'warning',
+          elementId: first.id,
+          otherElementId: second.id,
+          message: `${first.name ?? first.id} overlaps ${second.name ?? second.id}`,
+        });
+      }
+    }
+  }
+
+  return { passed: !issues.some((issue) => issue.severity === 'error'), issues };
+}
+
+export function repairGeneratedDocument(document: DesignDocument, issues: DesignQualityIssue[]): { document: DesignDocument; actions: string[] } {
+  const repaired = structuredClone(document);
+  const actions: string[] = [];
+  const pushAction = (action: string) => {
+    if (!actions.includes(action)) actions.push(action);
+  };
+
+  for (const issue of issues) {
+    const element = issue.elementId ? repaired.elements.find((item) => item.id === issue.elementId) : undefined;
+    if (!element) continue;
+
+    if (issue.code === 'OUT_OF_BOUNDS') {
+      element.width = Math.max(1, Math.min(element.width, repaired.width));
+      element.height = Math.max(1, Math.min(element.height, repaired.height));
+      element.x = Math.max(0, Math.min(element.x, repaired.width - element.width));
+      element.y = Math.max(0, Math.min(element.y, repaired.height - element.height));
+      pushAction(`clamped ${element.name ?? element.id} inside the artboard`);
+    }
+
+    if (issue.code === 'TEXT_OVERFLOW' && element.type === 'text') {
+      const nextSize = fitFontSize(element.content, element.width, element.height, Math.max(10, element.fontSize - 1), element.lineHeight);
+      if (nextSize < element.fontSize) {
+        element.fontSize = nextSize;
+        pushAction(`reduced ${element.name ?? element.id} font size to fit`);
+      }
+      const required = requiredTextHeight(element);
+      if (required > element.height + 1 && element.y + required <= repaired.height) {
+        element.height = Math.ceil(required + 1);
+        pushAction(`expanded ${element.name ?? element.id} text box to fit`);
+      }
+    }
+
+    if (issue.code === 'LOW_CONTRAST' && element.type === 'text') {
+      const background = effectiveTextBackground(repaired, element);
+      const dark = '#111827';
+      const light = '#F8FAFC';
+      const next = contrastRatio(dark, background) >= contrastRatio(light, background) ? dark : light;
+      if (contrastRatio(next, background) > contrastRatio(element.color, background)) {
+        element.color = next;
+        pushAction(`adjusted ${element.name ?? element.id} text color for contrast`);
+      }
+    }
+  }
+
+  return { document: validateDocument(repaired), actions };
+}
+
+function prepareCandidate(draft: DesignProviderDraft, kind: DesignGenerationKind): DesignDocument {
+  const candidate = validateDocument(structuredClone(draft.document));
+  candidate.elements.forEach((element) => {
+    element.tags = Array.from(new Set([...element.tags, 'editable-generation', kind]));
+  });
+  return validateDocument(candidate);
+}
+
+export const offlineRuleBasedDesignProvider: DesignGenerationProvider = {
+  id: 'offline-rules-v1',
+  generate(input) {
+    const generated = generateRuleBasedDesign(input);
+    return {
+      document: generated.document,
+      metadata: {
+        kind: generated.summary.kind,
+        palette: generated.summary.palette,
+        headline: generated.summary.headline,
+      },
+    };
+  },
+};
+
+export function generateEditableDesign(input: DesignGenerationInput, options: DesignGenerationOptions = {}): DesignGenerationResult {
+  const normalized = normalizeGenerationInput(input);
+  const provider = options.provider ?? offlineRuleBasedDesignProvider;
+  const maxRounds = Math.max(1, Math.min(5, Math.round(options.maxRounds ?? 3)));
+  const repairActions: string[] = [];
+  const attempts: Array<{ round: number; passed: boolean; issueCodes: string[] }> = [];
+  let metadata: DesignProviderDraft['metadata'] = {};
+  let lastDocument: DesignDocument | undefined;
+  let lastReport: DesignQualityReport | undefined;
+
+  for (let round = 1; round <= maxRounds; round += 1) {
+    let draft: DesignProviderDraft | undefined;
+    if (round === 1) {
+      draft = provider.generate(normalized);
+    } else if (lastDocument && lastReport) {
+      const feedback: DesignGenerationFeedback = { round: round - 1, issues: lastReport.issues, previousDocument: lastDocument };
+      draft = provider.revise?.(normalized, feedback);
+      if (!draft) {
+        const repaired = repairGeneratedDocument(lastDocument, lastReport.issues);
+        repairActions.push(...repaired.actions.filter((action) => !repairActions.includes(action)));
+        draft = { document: repaired.document, metadata };
+      }
+    }
+    if (!draft) break;
+
+    metadata = { ...metadata, ...draft.metadata };
+    const kind = metadata.kind ?? 'promo';
+    const candidate = prepareCandidate(draft, kind);
+    const report = evaluateGeneratedDesign(candidate);
+    attempts.push({ round, passed: report.passed, issueCodes: report.issues.map((issue) => issue.code) });
+    if (report.passed) {
+      return {
+        document: candidate,
+        summary: {
+          prompt: normalized.prompt,
+          kind,
+          palette: metadata.palette ?? detectPalette(normalized.prompt).id,
+          headline: metadata.headline ?? promptContent(normalized.prompt).headline,
+          editableElements: candidate.elements.length,
+          provider: provider.id,
+          quality: {
+            passed: true,
+            rounds: round,
+            maxRounds,
+            issues: report.issues,
+            repairActions,
+            attempts,
+          },
+        },
+      };
+    }
+    lastDocument = candidate;
+    lastReport = report;
+  }
+
+  const blocking = lastReport?.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.code).join(', ') || 'unknown quality failure';
+  throw new Error(`Generated design did not pass quality evaluation after ${maxRounds} rounds: ${blocking}`);
 }

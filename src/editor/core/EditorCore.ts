@@ -11,7 +11,7 @@ import {
   type ElementPatch,
 } from '../models/document';
 import { applyDataRowToDocument, generateBulkDocument, parseDataRows } from '../dataBinding';
-import { generateEditableDesign } from '../generation';
+import { generateEditableDesign, type DesignGenerationProvider } from '../generation';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 import { validatePayloadForCommand } from './commandRegistry';
 
@@ -29,6 +29,11 @@ export interface CommandResult<T = unknown> {
   data?: T;
   error?: string;
   errorCode?: string;
+}
+
+export interface EditorCoreOptions {
+  designProvider?: DesignGenerationProvider;
+  generationMaxRounds?: number;
 }
 
 export interface TransactionResult {
@@ -135,9 +140,13 @@ export class EditorCore {
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
   private listeners = new Set<Listener>();
+  private readonly designProvider?: DesignGenerationProvider;
+  private readonly generationMaxRounds?: number;
 
-  constructor(document?: DesignDocument) {
+  constructor(document?: DesignDocument, options: EditorCoreOptions = {}) {
     this.document = validateDocument(document ?? createEmptyDocument());
+    this.designProvider = options.designProvider;
+    this.generationMaxRounds = options.generationMaxRounds;
   }
 
   getDocument(): DesignDocument {
@@ -203,7 +212,7 @@ export class EditorCore {
 
   transaction(name: string, commands: EditorCommand[], dryRun = false): TransactionResult {
     if (dryRun) {
-      const sandbox = new EditorCore(cloneDocument(this.document));
+      const sandbox = new EditorCore(cloneDocument(this.document), { designProvider: this.designProvider, generationMaxRounds: this.generationMaxRounds });
       const simulated = sandbox.transaction(name, commands, false);
       return {
         ...simulated,
@@ -461,7 +470,7 @@ export class EditorCore {
           width: payload.width === undefined ? this.document.width : Number(payload.width),
           height: payload.height === undefined ? this.document.height : Number(payload.height),
           name: payload.name === undefined ? undefined : String(payload.name),
-        });
+        }, { provider: this.designProvider, maxRounds: this.generationMaxRounds });
         this.document = generated.document;
         return { summary: generated.summary, inspection: this.inspect() };
       }
