@@ -241,13 +241,15 @@ function AnimationProperties({ element, update }: { element: DesignElement; upda
 }
 
 function SemanticProperties({ element, update }: { element: DesignElement; update: (patch: Record<string, unknown>) => void }) {
+  const hasMetadata = Boolean(element.role || element.description || element.tags.length);
+  const [open, setOpen] = useState(hasMetadata);
   return (
-    <details className="semantic-panel" open={Boolean(element.role || element.description || element.tags.length)}>
+    <details className="semantic-panel" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Semantic metadata</summary>
       <TextField label="Name" value={element.name ?? ''} placeholder="Meaningful object name" onCommit={(name) => update({ name })} />
       <label className="field">
         <span>Role</span>
-        <select value={element.role ?? 'unknown'} onChange={(event) => update({ role: event.target.value })}>
+        <select aria-label="Role" value={element.role ?? 'unknown'} onChange={(event) => update({ role: event.target.value })}>
           <option value="unknown">Unknown</option>
           <option value="headline">Headline</option>
           <option value="subheadline">Subheadline</option>
@@ -1114,7 +1116,7 @@ export function PropertiesPanel() {
 
         <ShadowProperties element={selected} update={update} />
         <AnimationProperties element={selected} update={update} />
-        <SemanticProperties element={selected} update={update} />
+        <SemanticProperties key={selected.id} element={selected} update={update} />
         <CollaborationSection />
       </div>
     </aside>

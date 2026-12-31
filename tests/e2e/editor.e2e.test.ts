@@ -1365,4 +1365,65 @@ describe('Wriven Studio browser regression', () => {
   }, 30000);
 
 
+
+  it('covers style fields and semantic metadata through the GUI', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'b5_style_meta', type: 'rectangle', name: 'B5 style metadata', x: 180, y: 180, width: 180, height: 120, fill: '#DC2626', stroke: '#111827', strokeWidth: 2, radius: 4, opacity: 1 },
+      });
+    });
+    await page.locator('.layer-row').filter({ hasText: 'B5 style metadata' }).first().locator('.layer-label').click();
+
+    const setColorInput = async (index: number, value: string) => {
+      await page.locator('.properties-content input[type="color"]').nth(index).evaluate((input: HTMLInputElement, next: string) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, next);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, value);
+    };
+    await setColorInput(0, '#123456');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.fill === '#123456');
+    await setColorInput(1, '#654321');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.stroke === '#654321');
+
+    const strokeWidth = page.locator('label:has-text("Stroke") input[type="number"]').first();
+    await strokeWidth.fill('7');
+    await strokeWidth.press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.strokeWidth === 7);
+    const radius = page.locator('label:has-text("Radius") input[type="number"]').first();
+    await radius.fill('18');
+    await radius.press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.radius === 18);
+
+    await page.locator('.opacity-field input[type="range"]').evaluate((input: HTMLInputElement) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '40');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.opacity === 0.4);
+
+    await page.getByText('Semantic metadata').click();
+    const name = page.getByLabel('Name', { exact: true });
+    await name.fill('CTA primary object');
+    await name.press('Tab');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.name === 'CTA primary object');
+    await page.getByLabel('Role', { exact: true }).selectOption('cta');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.role === 'cta');
+    const description = page.getByLabel('Description', { exact: true });
+    await description.fill('Primary purchase action');
+    await description.press('Tab');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta')?.description === 'Primary purchase action');
+    const tags = page.getByLabel('Tags', { exact: true });
+    await tags.fill('promotion, hero, seasonal');
+    await tags.press('Tab');
+    await page.waitForFunction(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'b5_style_meta');
+      return element?.tags?.join(',') === 'promotion,hero,seasonal';
+    });
+    await page.close();
+  }, 30000);
+
+
 });
