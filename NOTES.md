@@ -60,6 +60,7 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - Sau delete workspace, local document hiện tại có thể vẫn giữ id cũ cho tới khi load document khác; UI state phụ thuộc cloud membership phải react theo cloud design list, không chỉ document id.
 - File picker GTK trên Linux đôi khi double-click đóng dialog nhưng không import; chọn file rồi bấm Open là hành vi ổn định, không phải app regression.
 - Production testing nên dùng localhost-backed production server để tránh preview auth, nhưng phải ghi rõ đó là production process/static bundle.
+- Khi tính canvas coordinates trong test harness, không trộn backing-store pixels (`canvas.width`) với CSS/client coordinates (`getBoundingClientRect`) hoặc tự suy fit-transform khi zoom/pan đã thay đổi; một automated drag v32 từng miss thành marquee selection vì lỗi harness này, không phải product bug.
 - Disposable production users/workspaces/designs phải cleanup thủ công trong SQLite vì foreign-key cascade không được giả định.
 - Deploy production phải dùng port mới, deploy xong chờ khoảng 15s trước khi tắt server cũ.
 

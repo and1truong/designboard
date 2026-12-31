@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-- B2 interaction/undo #15 code/test DONE trong commit `36aa6b9`; production validation/deploy đang chờ. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13; sau đó B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
+- B2 interaction/undo #15 DONE: code/test commit `36aa6b9`, docs/benchmark commit `50af1ec`, production App v32 port `4205` deployed. B2 render parity issue #11 DONE ở App v31 deploy commit `f3537a8`. B2 chỉ còn benchmark môi trường thật/true input latency #13; sau đó B5. Vẫn tạm hoãn mở rộng thương mại phase 6.
 - B1 command registry/parity DONE đầy đủ: production App v30 port `4203`, deploy commit `fc4a856`, recording evidence pass.
 - Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
@@ -13,7 +13,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `f3537a8 docs: publish render parity hardening evidence` (B2 implementation commit `2236063`)
+- Commit production đang chạy: `50af1ec docs: publish interaction performance evidence` (B2 interaction implementation commit `36aa6b9`)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -44,8 +44,10 @@ Phạm vi đợt này: xử lý issue #15 trong môi trường benchmark hiện 
 
 ### Trạng thái/ticket
 
-- Code/test evidence cho #15 đạt near-60 FPS trong môi trường audit. Production deploy/recording vẫn pending trong phiên này.
-- #13 vẫn mở một phần vì VM không có desktop/laptop GPU thật và browser automation không đo được true hardware input-to-frame/presentation latency. Harness/manual command đã có nhưng evidence môi trường thật chưa có.
+- Code/test evidence cho #15 đạt near-60 FPS trong môi trường audit; issue #15 đã đóng với benchmark/implementation evidence. Production App v32 port `4205` deploy commit `50af1ec`.
+- Production localhost-backed smoke machine-readable `/home/ubuntu/wriven-v32-production-results.json`: SDK đúng `1.0.0-alpha.8`; snapping guides visible=2 trong drag và hidden=0 sau mouseup; delete làm blue=0/red tăng 5023→9932, undo khôi phục blue=10002/red=5023; click sau wheel-zoom commit chọn đúng rectangle; undo/redo x red 460→420→460; PNG export từ visible control đúng 1080×1080 và 27189 bytes. Console chỉ có warning `willReadFrequently` do chính test instrumentation đọc canvas nhiều lần, không phải app error.
+- Production screenshots đã có `/home/ubuntu/wriven-v32-drag-guides.png`, `/home/ubuntu/wriven-v32-after-drag.png`, `/home/ubuntu/wriven-v32-after-undo.png`, `/home/ubuntu/wriven-v32-final.png` và composite guide `/home/ubuntu/screenshots/wriven_v32_snapping_guides_composite.png`. Partial recording evidence: `/home/ubuntu/screencasts/rec-5ce47441-43d4-4255-857a-e1af149a2b34/rec-5ce47441-43d4-4255-857a-e1af149a2b34-edited.mp4`; recording dừng sớm sau guide/drag theo yêu cầu status, còn delete/undo/zoom/export được cover bằng automated production smoke phía trên.
+- #13 vẫn mở một phần vì VM không có desktop/laptop GPU thật và browser automation không đo được true hardware input-to-frame/presentation latency. Harness/manual command đã có nhưng evidence môi trường thật chưa có; issue #13 đã được comment partial progress.
 
 ## B2 — render parity browser/headless và benchmark refresh
 
