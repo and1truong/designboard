@@ -17,6 +17,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2026-12-31: `document.save` là exception semantic: command chỉ serialize/read document, còn persistence là adapter-specific IndexedDB/CLI/cloud. Không nên diễn giải command này là persistence transaction.
 - 2026-12-31: Render raster browser/CLI/MCP hiện dùng chung Fabric `ExportService` trong Chromium; `SvgRenderer` foreignObject đã bị xóa để tránh divergent semantics. Semantic text overflow là visible overflow: `height` ảnh hưởng bounds/selection/layout/validation nhưng không clip glyph. Fixture A3 khớp 0/1166400 pixels sau khi bootstrap chờ Inter và clear Fabric font cache; issue #11 đã xong.
 - 2026-12-31: Benchmark interaction sau dirty-region/CSS viewport preview đạt median drag 60.1/zoom 60.1/pan 60.0 FPS trong Chromium headless SwiftShader 10s×5 runs; đây là strong reproducible evidence nhưng vẫn chưa kết luận production laptop/GPU thật. Issue #15 đạt trong môi trường audit; issue #13 còn real GPU và true hardware input latency.
+- 2026-12-31: Sau B5, CAPABILITIES có 22/24 nhóm GUI outcome có direct browser/API regression; evidence gap còn lại là fill/stroke/radius/opacity từng field và semantic metadata, tracked issue #16.
 
 ## Tickets đang mở
 
@@ -32,6 +33,7 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
+- #16 — GUI regression coverage for style fields and semantic metadata: https://github.com/and1truong/designboard/issues/16
 
 ## Renderer/performance notes từ B2 interaction hardening
 
@@ -41,6 +43,11 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - Zoom/pan CSS transform preview phải commit vào Fabric viewport trước hit testing (`mouse:down:before`) và khi wheel idle/mouseup; nếu không input sẽ lệch dù hình ảnh đúng.
 - Benchmark drag phải reset target trước mỗi run. Nếu không, run sau có thể click vào empty canvas và báo FPS cao giả vì không thật sự drag object.
 - `renderOnAddRemove=false` chỉ an toàn vì renderer explicit full/dirty render sau reconcile; không bật/tắt flag này riêng lẻ.
+
+## Test automation gotchas
+
+- React controlled color inputs cần native `HTMLInputElement.prototype.value` setter trước khi dispatch `input`; gán trực tiếp `input.value` có thể không làm React nhận change trong browser regression.
+- Layer action buttons trong `LayersPanel` chỉ render visible khi hover/selected; browser click regression phải hover row trước khi click Hide/Lock/forward/backward.
 
 ## Review/security decisions đáng nhớ
 

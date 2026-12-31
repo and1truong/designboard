@@ -41,21 +41,21 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 
 | Command | Nhóm | GUI | SDK | CLI | MCP | Evidence / ngoại lệ |
 |---|---|---|---|---|---|---|
-| `data.apply` | data | G | V | V | V | GUI có Preview first row; chưa có click regression riêng. Core C1, surface CLI/MCP/SDK. |
+| `data.apply` | data | V | V | V | V | GUI Preview first row có browser click regression B5; core C1, surface CLI/MCP/SDK. |
 | `bulk.generate` | data | V | V | V | V | GUI bulk pages E2E; core C1; CLI/MCP generic. |
 | `design.generate` | generation | V | V | V | V | GUI generate E2E; CLI generate; MCP generate_design; core C1. |
 | `template.apply` | generation | V | V | V | V | GUI template E2E; core C1; generic agent surfaces. |
 | `document.create` | document | G | V | V | V | GUI New có code path; chưa có click regression riêng. Core C1. |
 | `document.open` | document | V | V | V | V | GUI mở JSON agent-generated E2E; schema roundtrip C1. |
 | `document.save` | document | N/A | V | V | V | Ngoại lệ semantic: command chỉ serialize/đọc document; persistence thuộc IndexedDB/CLI file/cloud, không phải mutation core. |
-| `document.rename` | document | G | V | V | V | GUI input có code path; chưa có typing regression riêng. Core C1. |
-| `document.resize` | document | G | V | V | V | GUI Properties có code path; chưa có regression riêng. Core C1. |
-| `document.background` | document | G | V | V | V | GUI color field có code path; MCP test dùng command; core C1. |
+| `document.rename` | document | V | V | V | V | GUI input có browser typing regression B5; core C1. |
+| `document.resize` | document | V | V | V | V | GUI Width/Height fields có browser regression B5; core C1. |
+| `document.background` | document | V | V | V | V | GUI color field có browser regression B5; MCP test dùng command; core C1. |
 | `page.add` | page | V | V | V | V | GUI Add page E2E; MCP test; core C1. |
 | `page.select` | page | V | V | V | V | GUI page select E2E; core C1. |
-| `page.rename` | page | G | V | V | V | GUI prompt có code path; chưa có regression riêng. Core C1. |
-| `page.duplicate` | page | G | V | V | V | GUI button có code path; chưa có regression riêng. Core C1. |
-| `page.delete` | page | G | V | V | V | GUI button có code path; chưa có regression riêng. Core C1. |
+| `page.rename` | page | V | V | V | V | GUI prompt có browser regression B5; core C1. |
+| `page.duplicate` | page | V | V | V | V | GUI button có browser regression B5; core C1. |
+| `page.delete` | page | V | V | V | V | GUI confirm/button có browser regression B5; core C1. |
 | `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; CLI/MCP tests; core C1. |
 | `element.update` | element | V | V | V | V | GUI canvas/properties/text/crop/shadow E2E; core C1. |
 | `element.style` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
@@ -66,8 +66,8 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `style.apply` | element | N/A | V | V | V | Batch convenience; GUI multi-edit dùng transaction element.update cùng kết quả. |
 | `style.copy` | element | V | V | V | V | GUI Copy/Paste style + browser regression arrange/style-copy; core C1. |
 | `transform.flip` | transform | V | V | V | V | GUI flip buttons + E2E từ audit commit 7d3d215; core C1. |
-| `animation.set` | animation | G | V | V | V | GUI animation panel có code path; E2E kiểm panel nhưng chưa click set trực tiếp. Core C1. |
-| `animation.clear` | animation | G | V | V | V | Cùng animation panel; chưa có click regression riêng. Core C1. |
+| `animation.set` | animation | V | V | V | V | GUI Enable animation checkbox có browser click regression B5; core C1. |
+| `animation.clear` | animation | V | V | V | V | GUI Enable animation uncheck có browser click regression B5; core C1. |
 | `element.delete` | element | V | V | V | V | GUI Delete/keyboard E2E; core C1. |
 | `element.duplicate` | element | N/A | V | V | V | GUI Ctrl+D đạt cùng outcome bằng transaction element.create có remap id/group; command là convenience. |
 | `element.group` | element | V | V | V | V | GUI Ctrl+G E2E; MCP test; core C1. |
@@ -75,18 +75,18 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `asset.import` | asset | V | V | V | V | GUI image upload E2E; hydration path CLI/MCP; core C1. |
 | `asset.list` | asset | V | V | V | V | GUI asset panel/reinsert E2E; read-only command trong C1. |
 | `asset.inspect` | asset | N/A | V | V | V | Metadata read-only API; GUI asset panel không hiển thị đủ metadata nên không có human operation tương đương. |
-| `layer.forward` | layer | G | V | V | V | GUI buttons có code path; chưa click regression riêng. Core C1. |
-| `layer.backward` | layer | G | V | V | V | GUI buttons có code path; chưa click regression riêng. Core C1. |
+| `layer.forward` | layer | V | V | V | V | GUI layer row button có browser click regression B5; core C1. |
+| `layer.backward` | layer | V | V | V | V | GUI layer row button có browser click regression B5; core C1. |
 | `layer.reorder` | layer | N/A | V | V | V | Composition helper documented trong registry/CAPABILITY_MATRIX: GUI forward/backward compose arbitrary reordering; không cần numeric-index control riêng. |
-| `layout.center` | layout | G | V | V | V | GUI H/V center có code path; chưa click regression riêng. Core C1. |
+| `layout.center` | layout | V | V | V | V | GUI Center H/V buttons có browser click regression B5; core C1. |
 | `layout.align` | layout | V | V | V | V | GUI Align edge buttons + browser regression arrange/style-copy; core C1. |
 | `layout.distribute` | layout | V | V | V | V | GUI Distribute H/V buttons + browser regression arrange/style-copy; core/CLI test. |
 | `query.find` | query | N/A | V | V | V | API/read model, không phải human design operation; core C1/MCP find. |
 | `query.get` | query | N/A | V | V | V | API/read model; core C1. |
 | `query.list` | query | N/A | V | V | V | API/read model; CLI sequential apply test. |
 | `query.bounds` | query | N/A | V | V | V | API/read model; core C1. |
-| `document.inspect` | query | G | V | V | V | GUI Inspect button có code path nhưng chưa click regression; SDK/MCP tested. |
-| `validate.document` | validation | G | V | V | V | GUI Validate button có code path nhưng chưa click regression; core/MCP tested. |
+| `document.inspect` | query | V | V | V | V | GUI Inspect button có browser click regression B5; SDK/MCP tested. |
+| `validate.document` | validation | V | V | V | V | GUI Validate buttons có browser click regression B5; core/MCP tested. |
 | `validate.layout` | validation | N/A | V | V | V | Subset validation preset; GUI chỉ validate tổng hợp. |
 | `validate.overflow` | validation | N/A | V | V | V | Subset validation preset; GUI chỉ validate tổng hợp. |
 | `history.undo` | history | V | V | V | V | GUI keyboard/buttons E2E; CLI sequential apply test; MCP undo test. |
@@ -99,30 +99,30 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Nhóm outcome GUI | Mapping API | GUI evidence | Kết luận |
 |---|---|---|---|
 | Tạo/mở/lưu/download document | `document.create/open`, `getDocument`, storage/CLI/cloud adapters | autosave/open JSON E2E | V cho outcome chính; `document.save` là exception semantic đã ghi |
-| Đổi tên/resize/background document | `document.rename/resize/background` | control tồn tại, thiếu regression riêng | Structural parity, test gap |
-| Template/offline generation/data binding/bulk | `template.apply/design.generate/data.apply/bulk.generate` | template/generate/bulk E2E; data preview thiếu click test | Mostly verified |
-| Quản lý page | `page.add/select/rename/duplicate/delete` | add/select E2E; rename/duplicate/delete thiếu test riêng | Structural parity, test gap |
+| Đổi tên/resize/background document | `document.rename/resize/background` | browser regression B5 cho input rename, Width/Height và background color | V |
+| Template/offline generation/data binding/bulk | `template.apply/design.generate/data.apply/bulk.generate` | template/generate/bulk E2E + Preview first row click regression B5 | V |
+| Quản lý page | `page.add/select/rename/duplicate/delete` | add/select E2E + rename/duplicate/delete click regression B5 | V |
 | Thêm text/shape/image | `element.create`, `asset.import` | insert/upload/reinsert E2E | V |
 | Move/resize/rotate/nudge | `element.update` / transform aliases | drag/snap/resize/text E2E | V |
 | Typography và nội dung tiếng Việt | `element.update` | inline text E2E + roundtrip Vietnamese | V |
 | Fill/stroke/radius/opacity | `element.update` | crop/shadow E2E có liên quan; chưa đủ từng field | Structural parity, test gap |
 | Crop image | `element.update(crop*)` | crop panel E2E | V |
 | Shadow | `element.update(shadow)` | shadow panel E2E | V |
-| Visibility/lock | `element.update` | layer buttons tồn tại, thiếu click regression | Structural parity, test gap |
+| Visibility/lock | `element.update` | Hide/Show và Lock/Unlock layer buttons có browser click regression B5 | V |
 | Semantic metadata | `element.update(name/role/tags/description)` | panel tồn tại, thiếu regression | Structural parity, test gap |
-| Animation | `element.update(animation)` hoặc `animation.set/clear` | panel/export/preview E2E, chưa click set trực tiếp | Mostly verified |
+| Animation | `element.update(animation)` hoặc `animation.set/clear` | panel/export/preview E2E + Enable animation set/clear click regression B5 | V |
 | Copy/paste/duplicate/delete | transaction `element.create/delete` | keyboard workflow E2E | V |
 | Group/ungroup | `element.group/ungroup` | GUI E2E | V |
-| Layer forward/backward | `layer.forward/backward` | control tồn tại, thiếu click regression | Structural parity, test gap |
-| Center selection | `layout.center` | control tồn tại, thiếu click regression | Structural parity, test gap |
+| Layer forward/backward | `layer.forward/backward` | layer row forward/backward click regression B5 | V |
+| Center selection | `layout.center` | Center horizontally/vertically click regression B5 | V |
 | Multi-select transform | transaction `element.update` | multi-select drag E2E | V |
 | Flip | `transform.flip` | flip GUI E2E | V |
 | Undo/redo | `history.undo/redo` hoặc SDK undo/redo | keyboard E2E + transaction tests | V |
 | Export PNG/JPEG/preview | SDK/export service/CLI/MCP adapters | export/preview pixel E2E | V |
 | Export animation WebM | SDK `exportAnimationWebm` / animation export adapter | GUI/WebM export E2E | V |
-| Inspect/validate | `document.inspect/validate.*` | SDK/MCP tests; GUI buttons thiếu click regression | Mostly verified |
+| Inspect/validate | `document.inspect/validate.*` | SDK/MCP tests + GUI Inspect/Validate click regression B5 | V |
 
-Ước tính audit: **24/24 nhóm outcome GUI có mapping API structural**. Trong đó 14/24 có browser/API regression khá trực tiếp, 3/24 mostly verified, 7/24 vẫn là structural parity vì GUI chỉ gọi chung `element.update` hoặc chưa có click test riêng. Đây là test/mapping-evidence gap, không phải bằng chứng thiếu tính năng.
+Ước tính audit sau B5: **24/24 nhóm outcome GUI có mapping API structural**. Trong đó **22/24** có browser/API regression khá trực tiếp; chỉ còn **2/24** structural parity/test gap là fill/stroke/radius/opacity từng field và semantic metadata. Đây là test/mapping-evidence gap, không phải bằng chứng thiếu tính năng.
 
 ## Phát hiện A1 cần xử lý
 
