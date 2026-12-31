@@ -1451,6 +1451,151 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('formats separate Vietnamese rich-text ranges inline and preserves them through editing and undo', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'Rich text regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    const content = 'Xin chào Việt Nam đẹp tươi';
+    await page.evaluate((text) => {
+      const result = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'rich_text_gui', type: 'text', name: 'Rich text regression', content: text, x: 40, y: 40, width: 220, height: 120, fontSize: 24, fontWeight: 500, color: '#111827' },
+      });
+      if (!result.ok) throw new Error(result.error);
+    }, content);
+
+    const collapseToTextEnd = async (length: number) => {
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ArrowRight');
+      return length;
+    };
+    const selectRange = async (length: number, start: number, end: number) => {
+      await collapseToTextEnd(length);
+      for (let index = end; index < length; index += 1) await page.keyboard.press('ArrowLeft');
+      await page.keyboard.down('Shift');
+      for (let index = start; index < end; index += 1) await page.keyboard.press('ArrowLeft');
+      await page.keyboard.up('Shift');
+    };
+    const exitEditing = async () => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    };
+    const richElement = async () => page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'rich_text_gui'));
+
+    await page.waitForTimeout(300);
+    let center = await sceneToClient(page, 70, 58);
+    await page.mouse.dblclick(center.x, center.y);
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(content);
+
+    const vietnamStart = content.indexOf('Việt Nam');
+    const vietnamEnd = vietnamStart + 'Việt Nam'.length;
+    await selectRange(content.length, vietnamStart, vietnamEnd);
+    await page.keyboard.press('Control+b');
+
+    const beautifulStart = content.indexOf('đẹp');
+    const beautifulEnd = beautifulStart + 'đẹp'.length;
+    await selectRange(content.length, beautifulStart, beautifulEnd);
+    await page.keyboard.press('Control+i');
+    await page.keyboard.press('Control+u');
+    await exitEditing();
+
+    await page.waitForFunction(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'rich_text_gui');
+      return element?.styleRanges?.length >= 2;
+    });
+    let element = await richElement();
+    expect(element.content).toBe(content);
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ start: vietnamStart, end: vietnamEnd, style: expect.objectContaining({ fontWeight: 700 }) }),
+      expect.objectContaining({ start: beautifulStart, end: beautifulEnd, style: expect.objectContaining({ fontStyle: 'italic', underline: true }) }),
+    ]));
+
+    center = await sceneToClient(page, 70, 58);
+    await page.mouse.dblclick(center.x, center.y);
+    await page.waitForTimeout(150);
+    await collapseToTextEnd(content.length);
+    await page.keyboard.type('!');
+    await exitEditing();
+    element = await richElement();
+    expect(element.content).toBe(`${content}!`);
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ start: vietnamStart, end: vietnamEnd }),
+      expect.objectContaining({ start: beautifulStart, end: beautifulEnd }),
+    ]));
+
+    center = await sceneToClient(page, 70, 58);
+    await page.mouse.dblclick(center.x, center.y);
+    await page.waitForTimeout(150);
+    await collapseToTextEnd(content.length + 1);
+    await page.keyboard.press('Backspace');
+    await collapseToTextEnd(content.length);
+    for (let index = beautifulStart; index < content.length; index += 1) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await exitEditing();
+    element = await richElement();
+    expect(element.content).toBe(content.replace('đẹp', '\nđẹp'));
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ start: vietnamStart, end: vietnamEnd, style: expect.objectContaining({ fontWeight: 700 }) }),
+      expect.objectContaining({ start: beautifulStart + 1, end: beautifulEnd + 1, style: expect.objectContaining({ fontStyle: 'italic', underline: true }) }),
+    ]));
+
+    await page.getByTitle('Undo (Ctrl+Z)').click();
+    await page.waitForFunction((expected) => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((entry: any) => entry.id === 'rich_text_gui');
+      return item?.content === expected;
+    }, `${content}!`);
+    await page.getByTitle('Undo (Ctrl+Z)').click();
+    await page.waitForFunction((expected) => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((entry: any) => entry.id === 'rich_text_gui');
+      return item?.content === expected;
+    }, content);
+    element = await richElement();
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ start: vietnamStart, end: vietnamEnd }),
+      expect.objectContaining({ start: beautifulStart, end: beautifulEnd }),
+    ]));
+
+    await page.evaluate(() => {
+      const created = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'agent_rich_text', type: 'text', content: 'Agent bold', x: 270, y: 220, width: 210, height: 55, fontSize: 28, color: '#111827' },
+      });
+      if (!created.ok) throw new Error(created.error);
+      const formatted = (window as any).wrivenStudio.execute({
+        type: 'text.format',
+        payload: { id: 'agent_rich_text', start: 0, end: 5, style: { color: '#FF00FF', fontWeight: 700 } },
+      });
+      if (!formatted.ok) throw new Error(formatted.error);
+    });
+
+    const exported = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    expect(exported.startsWith('data:image/png')).toBe(true);
+    expect(exported.length).toBeGreaterThan(10000);
+    const magentaPixels = await page.evaluate(`(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let offset = 0; offset < pixels.length; offset += 4) {
+        if (pixels[offset] > 180 && pixels[offset + 1] < 120 && pixels[offset + 2] > 180) count += 1;
+      }
+      return count;
+    })(${JSON.stringify(exported)})`);
+    expect(magentaPixels).toBeGreaterThan(20);
+    await page.close();
+  }, 45000);
+
   it('covers style fields and semantic metadata through the GUI', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {

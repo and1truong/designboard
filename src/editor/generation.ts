@@ -145,6 +145,7 @@ function text(input: Partial<TextElement> & Pick<TextElement, 'id' | 'x' | 'y' |
     fontStyle: 'normal',
     underline: false,
     letterSpacing: 0,
+    styleRanges: [],
     ...input,
   } as TextElement;
 }

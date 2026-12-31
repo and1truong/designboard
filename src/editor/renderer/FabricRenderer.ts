@@ -1,6 +1,7 @@
 import { ActiveSelection, Canvas, Point, Rect, util, type FabricObject, type TPointerEventInfo } from 'fabric';
 import { getPageElements, type DesignDocument } from '../models/document';
-import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, type WrivenFabricObject } from './fabricObjects';
+import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
+import { adjustTextStyleRangesForEdit, applyTextStyleRange, type TextStyleRange } from '../models/textStyles';
 import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
 
 interface FabricRendererCallbacks {
@@ -36,6 +37,7 @@ function patchFromObject(object: FabricObject): Record<string, unknown> {
   };
   if (typeof objectWithText.text === 'string') {
     patch.content = objectWithText.text;
+    patch.styleRanges = textRangesFromFabricObject(object);
     delete patch.height;
   }
   return patch;
@@ -99,6 +101,10 @@ function elementFingerprint(element: DesignDocument['elements'][number], documen
 
 function closeEnough(left: unknown, right: unknown, tolerance = 0.76): boolean {
   return Math.abs(Number(left ?? 0) - Number(right ?? 0)) <= tolerance;
+}
+
+function patchAlreadyApplied(element: DesignDocument['elements'][number], patch: Record<string, unknown>): boolean {
+  return Object.entries(patch).every(([key, value]) => stableSerialize(value) === stableSerialize((element as unknown as Record<string, unknown>)[key]));
 }
 
 function objectGeometryMatches(object: FabricObject, element: DesignDocument['elements'][number]): boolean {
@@ -170,6 +176,7 @@ export class FabricRenderer {
   private moveRenderFrame = 0;
   private zoomPreview: { baseZoom: number; targetZoom: number; origin: Point } | undefined;
   private zoomCommitTimer = 0;
+  private editingTextState: { id: string; content: string; styleRanges: TextStyleRange[] } | undefined;
   private performanceStats: RendererPerformanceStats = {
     documentSyncs: 0,
     selectionSyncs: 0,
@@ -182,6 +189,51 @@ export class FabricRenderer {
   };
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = true;
+    if (!(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (!['b', 'i', 'u'].includes(key)) return;
+    const target = this.canvas.getActiveObject() as (FabricObject & {
+      text?: string;
+      isEditing?: boolean;
+      fontWeight?: unknown;
+      selectionStart?: number;
+      selectionEnd?: number;
+      getSelectionStyles?: (start?: number, end?: number, complete?: boolean) => Array<Record<string, unknown>>;
+      setSelectionStyles?: (style: Record<string, unknown>, start?: number, end?: number) => void;
+    }) | undefined;
+    if (!target?.isEditing || typeof target.text !== 'string' || !target.getSelectionStyles || !target.setSelectionStyles) return;
+    const start = Math.min(target.selectionStart ?? 0, target.selectionEnd ?? 0);
+    const end = Math.max(target.selectionStart ?? 0, target.selectionEnd ?? 0);
+    if (start === end) return;
+    const styles = target.getSelectionStyles(start, end, true);
+    if (!styles.length) return;
+    let semanticStyle: Record<string, unknown>;
+    if (key === 'b') {
+      const allBold = styles.every((style) => Number(style.fontWeight) >= 600);
+      const baseWeight = Number(target.fontWeight ?? 400);
+      semanticStyle = { fontWeight: allBold ? (baseWeight >= 600 ? 400 : baseWeight) : 700 };
+    } else if (key === 'i') {
+      const allItalic = styles.every((style) => style.fontStyle === 'italic');
+      semanticStyle = { fontStyle: allItalic ? 'normal' : 'italic' };
+    } else {
+      const allUnderlined = styles.every((style) => Boolean(style.underline));
+      semanticStyle = { underline: !allUnderlined };
+    }
+    target.setSelectionStyles(semanticStyle, start, end);
+    const editingId = elementIdOf(target);
+    if (this.editingTextState && editingId === this.editingTextState.id) {
+      this.editingTextState.styleRanges = applyTextStyleRange(
+        this.editingTextState.content,
+        this.editingTextState.styleRanges,
+        start,
+        end,
+        semanticStyle,
+      );
+    }
+    target.dirty = true;
+    this.canvas.requestRenderAll();
+    event.preventDefault();
+    event.stopPropagation();
   };
   private keyUp = (event: KeyboardEvent) => {
     if (event.code === 'Space') this.spacePressed = false;
@@ -659,9 +711,28 @@ export class FabricRenderer {
       this.commitTarget(target);
     });
 
+    this.canvas.on('text:editing:entered', (event) => {
+      const target = (event as unknown as { target?: FabricObject }).target;
+      const id = target ? elementIdOf(target) : undefined;
+      const element = id ? this.document?.elements.find((item) => item.id === id) : undefined;
+      const text = (target as unknown as { text?: string } | undefined)?.text;
+      if (!id || element?.type !== 'text' || typeof text !== 'string') return;
+      this.editingTextState = { id, content: text, styleRanges: structuredClone(element.styleRanges) };
+    });
+
+    this.canvas.on('text:changed', (event) => {
+      const target = (event as unknown as { target?: FabricObject }).target;
+      const id = target ? elementIdOf(target) : undefined;
+      const text = (target as unknown as { text?: string } | undefined)?.text;
+      if (!id || !this.editingTextState || this.editingTextState.id !== id || typeof text !== 'string') return;
+      this.editingTextState.styleRanges = adjustTextStyleRangesForEdit(this.editingTextState.content, text, this.editingTextState.styleRanges);
+      this.editingTextState.content = text;
+    });
+
     this.canvas.on('text:editing:exited', (event) => {
       const target = (event as unknown as { target?: FabricObject }).target;
       this.commitTarget(target);
+      this.editingTextState = undefined;
     });
 
     this.canvas.on('mouse:wheel', (event) => {
@@ -867,7 +938,15 @@ export class FabricRenderer {
     const commits = targets.flatMap((object) => {
       const id = elementIdOf(object);
       if (!id) return [];
-      return [{ id, patch: patchFromObject(object) }];
+      const patch = patchFromObject(object);
+      const semantic = this.document?.elements.find((element) => element.id === id);
+      if (semantic?.type === 'text' && typeof patch.content === 'string') {
+        patch.styleRanges = this.editingTextState?.id === id
+          ? structuredClone(this.editingTextState.styleRanges)
+          : adjustTextStyleRangesForEdit(semantic.content, patch.content, semantic.styleRanges);
+      }
+      if (semantic && patchAlreadyApplied(semantic, patch)) return [];
+      return [{ id, patch }];
     });
     if (commits.length) this.callbacks.onObjectsCommit(commits);
   }

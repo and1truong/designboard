@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assetSchema, designDocumentSchema } from '../models/document';
+import { richTextStyleSchema } from '../models/textStyles';
 
 const id = z.string().min(1);
 const optionalId = id.optional();
@@ -182,6 +183,19 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   defineCommand({
     type: 'element.update', description: 'Patch arbitrary semantic fields on one element.',
     payloadSchema: elementPatchPayload, examplePayload: { id: 'headline', x: 120 }, gui: directGui('src/stores/editorStore.ts'),
+  }),
+  defineCommand({
+    type: 'text.format', description: 'Apply or remove rich-text style attributes for a character range inside one text element.',
+    payloadSchema: z.looseObject({
+      id,
+      start: numberValue,
+      end: numberValue,
+      style: richTextStyleSchema.optional(),
+      remove: z.array(z.enum(['fontFamily', 'fontSize', 'fontWeight', 'color', 'fontStyle', 'underline'])).optional(),
+    }),
+    examplePayload: { id: 'headline', start: 0, end: 8, style: { fontWeight: 700, color: '#4F46E5' } },
+    gui: directGui('src/editor/renderer/FabricRenderer.ts', 'Inline text selection supports Ctrl/Cmd+B/I/U rich formatting', 'setSelectionStyles'),
+    testEvidence: ['tests/unit/typography.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'element.style', description: 'Compatibility alias for patching style fields on one element.',

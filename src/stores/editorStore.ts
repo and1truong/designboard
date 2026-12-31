@@ -449,7 +449,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   execute: (command) => {
     if (isSharedViewer() && !VIEWER_ALLOWED_COMMANDS.has(command.type)) return readOnlyCommand(command);
-    return core.execute(command);
+    const result = core.execute(command);
+    if (result.ok && ['document.open', 'document.create'].includes(command.type)) {
+      const document = get().document;
+      renderer?.fit(document.width, document.height);
+    }
+    return result;
   },
   transaction: (name, commands, dryRun = false) => {
     if (isSharedViewer() && !dryRun) return { ok: false, name, revision: core.revision, results: [], error: 'Shared link is view-only' };

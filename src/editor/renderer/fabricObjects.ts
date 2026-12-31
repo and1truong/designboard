@@ -8,6 +8,7 @@ import {
   type FabricObject,
 } from 'fabric';
 import type { DesignDocument, DesignElement } from '../models/document';
+import { normalizeTextStyleRanges, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
 
 const fabricImageElementCache = new Map<string, Promise<HTMLImageElement>>();
 
@@ -65,6 +66,100 @@ function commonOptions(element: DesignElement) {
   };
 }
 
+type FabricTextStyleDeclaration = {
+  fill?: string;
+  fontSize?: number;
+  fontWeight?: string | number;
+  fontFamily?: string;
+  fontStyle?: string;
+  underline?: boolean;
+};
+
+function declarationFromRichStyle(style: RichTextStyle): FabricTextStyleDeclaration {
+  const declaration: FabricTextStyleDeclaration = {};
+  if (style.fontFamily !== undefined) declaration.fontFamily = style.fontFamily;
+  if (style.fontSize !== undefined) declaration.fontSize = style.fontSize;
+  if (style.fontWeight !== undefined) declaration.fontWeight = style.fontWeight;
+  if (style.color !== undefined) declaration.fill = style.color;
+  if (style.fontStyle !== undefined) declaration.fontStyle = style.fontStyle;
+  if (style.underline !== undefined) declaration.underline = style.underline;
+  return declaration;
+}
+
+function richStyleFromDeclaration(declaration: FabricTextStyleDeclaration): RichTextStyle {
+  const style: RichTextStyle = {};
+  if (typeof declaration.fontFamily === 'string') style.fontFamily = declaration.fontFamily;
+  const fontSize = Number(declaration.fontSize);
+  if (Number.isFinite(fontSize) && fontSize > 0) style.fontSize = fontSize;
+  const fontWeight = Number(declaration.fontWeight);
+  if (Number.isFinite(fontWeight)) style.fontWeight = fontWeight;
+  if (typeof declaration.fill === 'string' && declaration.fill.startsWith('#')) style.color = declaration.fill;
+  if (declaration.fontStyle === 'italic' || declaration.fontStyle === 'normal') style.fontStyle = declaration.fontStyle;
+  if (declaration.underline !== undefined) style.underline = Boolean(declaration.underline);
+  return style;
+}
+
+export function fabricStylesFromTextRanges(
+  content: string,
+  ranges: TextStyleRange[],
+  locate?: (position: number) => { lineIndex: number; charIndex: number },
+): Record<number, Record<number, FabricTextStyleDeclaration>> {
+  const normalized = normalizeTextStyleRanges(content, ranges);
+  const byIndex = Array.from({ length: content.length }, () => undefined as RichTextStyle | undefined);
+  for (const range of normalized) {
+    for (let index = range.start; index < range.end; index += 1) byIndex[index] = range.style;
+  }
+  const styles: Record<number, Record<number, FabricTextStyleDeclaration>> = {};
+  let lineIndex = 0;
+  let charIndex = 0;
+  for (let index = 0; index < content.length; index += 1) {
+    if (locate) {
+      const location = locate(index);
+      lineIndex = location.lineIndex;
+      charIndex = location.charIndex;
+    } else if (content[index] === '\n') {
+      lineIndex += 1;
+      charIndex = 0;
+      continue;
+    }
+    const style = byIndex[index];
+    if (style) {
+      styles[lineIndex] ??= {};
+      styles[lineIndex][charIndex] = declarationFromRichStyle(style);
+    }
+    if (!locate) charIndex += 1;
+  }
+  return styles;
+}
+
+type FabricTextWithLocations = FabricObject & {
+  styles: Record<number, Record<number, FabricTextStyleDeclaration>>;
+  get2DCursorLocation: (position: number, skipWrapping?: boolean) => { lineIndex: number; charIndex: number };
+};
+
+export function applyTextRangesToFabricObject(object: FabricObject, content: string, ranges: TextStyleRange[]): void {
+  const target = object as FabricTextWithLocations;
+  target.styles = fabricStylesFromTextRanges(content, ranges, (position) => target.get2DCursorLocation(position));
+}
+
+type FabricStyledText = FabricObject & {
+  text?: string;
+  getStyleAtPosition?: (position: number, complete?: boolean) => FabricTextStyleDeclaration;
+};
+
+export function textRangesFromFabricObject(object: FabricObject): TextStyleRange[] {
+  const target = object as FabricStyledText;
+  const content = target.text ?? '';
+  if (!target.getStyleAtPosition) return [];
+  const ranges: TextStyleRange[] = [];
+  for (let index = 0; index < content.length; index += 1) {
+    if (content[index] === '\n') continue;
+    const style = richStyleFromDeclaration(target.getStyleAtPosition(index, false) ?? {});
+    if (Object.keys(style).length) ranges.push({ start: index, end: index + 1, style });
+  }
+  return normalizeTextStyleRanges(content, ranges);
+}
+
 function mark(object: FabricObject, element: DesignElement): WrivenFabricObject {
   const target = object as WrivenFabricObject;
   target.data = { elementId: element.id, elementType: element.type };
@@ -88,6 +183,7 @@ export async function createFabricObject(element: DesignElement, document: Desig
       editable: true,
       splitByGrapheme: false,
     });
+    applyTextRangesToFabricObject(object, element.content, element.styleRanges);
     return mark(object, element);
   }
 

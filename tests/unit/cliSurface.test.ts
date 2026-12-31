@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(50);
+    expect(registry).toHaveLength(51);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -41,6 +41,8 @@ describe('design CLI audit surface', () => {
       transaction: true,
       name: 'CLI audit transaction',
       commands: [
+        { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'CLI rich text', x: 100, y: 20, width: 300, height: 60, fontSize: 28 } },
+        { type: 'text.format', payload: { id: 'headline', start: 4, end: 8, style: { fontWeight: 700, color: '#FF00FF' } } },
         { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111' } },
         { type: 'element.create', payload: { id: 'b', type: 'rectangle', x: 250, y: 100, width: 100, height: 80, fill: '#222222' } },
         { type: 'element.create', payload: { id: 'c', type: 'rectangle', x: 700, y: 100, width: 100, height: 80, fill: '#333333' } },
@@ -60,10 +62,12 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     const output = JSON.parse(await readFile(input, 'utf8'));
     const b = output.elements.find((element: { id: string }) => element.id === 'b');
     expect(b).toMatchObject({ fill: '#111111', flipX: true, flipY: true });
+    const headline = output.elements.find((element: { id: string }) => element.id === 'headline');
+    expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { color: '#FF00FF', fontWeight: 700 } }]);
     expect(output.revision).toBe(1);
   }, 30000);
 

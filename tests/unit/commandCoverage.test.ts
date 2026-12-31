@@ -37,6 +37,7 @@ describe('EditorCore command coverage audit', () => {
       { type: 'element.create', payload: { id: 'shape_c', type: 'line', x: 680, y: 240, width: 140, height: 4, stroke: '#333333', strokeWidth: 4, role: 'decoration' } },
       { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset_coverage', x: 80, y: 380, width: 100, height: 80, cropX: 5, cropY: 5, cropWidth: 80, cropHeight: 60, role: 'image' } },
       { type: 'element.update', payload: { id: 'headline', x: 90 } },
+      { type: 'text.format', payload: { id: 'headline', start: 0, end: 2, style: { fontWeight: 700, color: '#4F46E5' } } },
       { type: 'element.style', payload: { id: 'shape_a', fill: '#123456' } },
       { type: 'style.set', payload: { id: 'shape_a', opacity: 0.9 } },
       { type: 'transform.move', payload: { id: 'shape_a', x: 100, y: 230 } },
@@ -81,7 +82,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(50);
+    expect(expected).toHaveLength(51);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

@@ -11,14 +11,14 @@ Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau comm
 
 | Mã | Bằng chứng |
 |---|---|
-| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 50/50 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
+| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 51/51 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
 | D1 | `tests/unit/coreDependencies.test.ts` quét core/model/data/generation/template không import React/Fabric/renderer/cloud và không dùng browser globals. |
 | CLI1 | `tests/unit/cliSurface.test.ts` chứng minh CLI `apply` generic, rare commands (`style.copy`, `transform.flip`, `layout.distribute`), dry-run, rollback, sequential history/read-only. |
 | MCP1 | `tests/unit/mcpServer.test.ts` chứng minh MCP `apply_transaction`, dry-run không ghi file, structured failure, undo/redo/render/export. |
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
 | GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/shadow/share/animation. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
-| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 50 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
+| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 51 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
 Kết luận dependency A1: **PASS có bằng chứng**. Core command/model/data/generation/template chỉ phụ thuộc TypeScript/Zod và các module cùng core; không phụ thuộc React, DOM, Canvas, Fabric, MCP, browser APIs hay cloud services. Điều này được guard bằng D1.
 
@@ -58,6 +58,7 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `page.delete` | page | V | V | V | V | GUI confirm/button có browser regression B5; core C1. |
 | `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; CLI/MCP tests; core C1. |
 | `element.update` | element | V | V | V | V | GUI canvas/properties/text/crop/shadow E2E; core C1. |
+| `text.format` | typography | V | V | V | V | GUI inline Ctrl/Cmd+B/I/U rich-text regression cho hai cụm tiếng Việt, insert/delete/newline/undo; agent SDK/CLI/MCP generic cùng core command; pixel export chứng minh agent-created range color render. |
 | `element.style` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
 | `style.set` | element | N/A | V | V | V | Alias của element.update trong core; GUI dùng element.update, không cần GUI riêng. |
 | `transform.move` | transform | N/A | V | V | V | Alias semantic của element.update; GUI drag/properties commit element.update. |
@@ -104,7 +105,7 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Quản lý page | `page.add/select/rename/duplicate/delete` | add/select E2E + rename/duplicate/delete click regression B5 | V |
 | Thêm text/shape/image | `element.create`, `asset.import` | insert/upload/reinsert E2E | V |
 | Move/resize/rotate/nudge | `element.update` / transform aliases | drag/snap/resize/text E2E | V |
-| Typography và nội dung tiếng Việt | `element.update` | inline text E2E + roundtrip Vietnamese | V |
+| Typography và nội dung tiếng Việt | `element.update` / `text.format` | inline text E2E + roundtrip Vietnamese + rich text ranges E2E | V |
 | Fill/stroke/radius/opacity | `element.update` | browser regression cho fill/stroke color, stroke width, radius và opacity range | V |
 | Crop image | `element.update(crop*)` | crop panel E2E | V |
 | Shadow | `element.update(shadow)` | shadow panel E2E | V |

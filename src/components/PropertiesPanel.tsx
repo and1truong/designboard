@@ -109,6 +109,7 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
         <NumberField label="Spacing" value={element.letterSpacing} step={0.5} onCommit={(letterSpacing) => update({ letterSpacing })} />
       </div>
       <ColorField label="Text color" value={element.color} onCommit={(color) => update({ color })} />
+      <p className="helper-text">Rich text: double-click text, select words, then Ctrl/Cmd+B bold, Ctrl/Cmd+I italic, Ctrl/Cmd+U underline.</p>
     </>
   );
 }

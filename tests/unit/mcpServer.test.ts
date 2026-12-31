@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(50);
+    expect(registry).toHaveLength(51);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -83,18 +83,23 @@ describe('Wriven design MCP server', () => {
           { type: 'page.add', payload: { id: 'page_2', name: 'MCP second page' } },
           { type: 'document.background', payload: { color: '#111827' } },
           { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
+          { type: 'text.format', payload: { id: 'headline', start: 0, end: 3, style: { fontWeight: 700, fontStyle: 'italic' } } },
           { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', role: 'cta', shadow: { color: '#000000', blur: 12, offsetX: 0, offsetY: 6 } } },
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
         ],
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(5);
+    expect(applied.results).toHaveLength(6);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
     expect(inspected.elementCount).toBe(2);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
+    const persisted = JSON.parse(await readFile(documentPath, 'utf8'));
+    expect(persisted.elements.find((element: { id: string }) => element.id === 'headline').styleRanges).toEqual([
+      { start: 0, end: 3, style: { fontStyle: 'italic', fontWeight: 700 } },
+    ]);
 
     const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
     expect(found).toHaveLength(1);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeTextStyleRanges, textStyleRangeSchema } from './textStyles';
 
 export const DOCUMENT_SCHEMA_VERSION = 1;
 
@@ -71,6 +72,7 @@ export const textElementSchema = baseElementSchema.extend({
   fontStyle: z.enum(['normal', 'italic']).default('normal'),
   underline: z.boolean().default(false),
   letterSpacing: z.number().min(-20).max(100).default(0),
+  styleRanges: z.array(textStyleRangeSchema).default([]),
 });
 
 export const imageElementSchema = baseElementSchema.extend({
@@ -211,6 +213,7 @@ export function createStarterDocument(): DesignDocument {
     fontStyle: 'normal',
     underline: false,
     letterSpacing: 0,
+    styleRanges: [],
     name: 'Welcome headline',
     role: 'headline',
     description: 'Primary editable headline',
@@ -260,6 +263,7 @@ export function createStarterDocument(): DesignDocument {
     fontStyle: 'normal',
     underline: false,
     letterSpacing: 0,
+    styleRanges: [],
     name: 'Instruction label',
     role: 'cta',
     tags: ['starter'],
@@ -292,6 +296,9 @@ export function validateDocument(input: unknown): DesignDocument {
   for (const element of parsed.elements) {
     if (ids.has(element.id)) throw new Error(`Duplicate element id: ${element.id}`);
     ids.add(element.id);
+  }
+  for (const element of parsed.elements) {
+    if (element.type === 'text') element.styleRanges = normalizeTextStyleRanges(element.content, element.styleRanges);
   }
   for (const element of parsed.elements) {
     if (element.type !== 'image') continue;

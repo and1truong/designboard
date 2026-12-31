@@ -14,6 +14,7 @@ import { applyDataRowToDocument, generateBulkDocument, parseDataRows } from '../
 import { generateEditableDesign, type DesignGenerationProvider } from '../generation';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 import { validatePayloadForCommand } from './commandRegistry';
+import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
 
 export type CommandPayload = Record<string, unknown>;
 
@@ -584,6 +585,22 @@ export class EditorCore {
         delete (patch as CommandPayload).id;
         return this.updateElement(id, patch);
       }
+      case 'text.format': {
+        const id = String(payload.id);
+        const element = this.requireElement(id);
+        if (element.type !== 'text') throw new Error(`text.format requires a text element: ${id}`);
+        const style = structuredClone((payload.style ?? {}) as Record<string, unknown>);
+        const remove = Array.isArray(payload.remove) ? payload.remove.map(String) as RichTextStyleKey[] : [];
+        const styleRanges = applyTextStyleRange(
+          element.content,
+          element.styleRanges,
+          Number(payload.start ?? 0),
+          Number(payload.end ?? element.content.length),
+          style,
+          remove,
+        );
+        return this.updateElement(id, { styleRanges });
+      }
       case 'style.apply': {
         const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [String(payload.id)];
         const style = structuredClone((payload.style ?? payload.patch ?? {}) as ElementPatch);
@@ -834,9 +851,9 @@ export class EditorCore {
       throw new Error(`Duplicate element id: ${base.id}`);
     }
     if (type === 'text') {
-      return {
+      const element: Extract<DesignElement, { type: 'text' }> = {
         ...base,
-        type,
+        type: 'text',
         content: String(payload.content ?? 'Double-click to edit'),
         fontFamily: String(payload.fontFamily ?? 'Inter'),
         fontSize: Number(payload.fontSize ?? 48),
@@ -847,7 +864,10 @@ export class EditorCore {
         fontStyle: (payload.fontStyle as 'normal' | 'italic' | undefined) ?? 'normal',
         underline: Boolean(payload.underline ?? false),
         letterSpacing: Number(payload.letterSpacing ?? 0),
+        styleRanges: Array.isArray(payload.styleRanges) ? structuredClone(payload.styleRanges) as TextStyleRange[] : [],
       };
+      element.styleRanges = normalizeTextStyleRanges(element.content, element.styleRanges);
+      return element;
     }
     if (type === 'image') {
       return {
@@ -876,7 +896,14 @@ export class EditorCore {
   private updateElement(id: string, patch: ElementPatch): DesignElement {
     const index = this.document.elements.findIndex((element) => element.id === id);
     if (index < 0) throw new Error(`Element not found: ${id}`);
-    const next = patchElement(this.document.elements[index], patch);
+    const previous = this.document.elements[index];
+    const next = patchElement(previous, patch);
+    if (previous.type === 'text' && next.type === 'text') {
+      if (typeof patch.content === 'string' && patch.styleRanges === undefined) {
+        next.styleRanges = adjustTextStyleRangesForEdit(previous.content, next.content, previous.styleRanges);
+      }
+      next.styleRanges = normalizeTextStyleRanges(next.content, next.styleRanges);
+    }
     validateDocument({ ...this.document, elements: this.document.elements.map((element, itemIndex) => itemIndex === index ? next : element) });
     this.document.elements[index] = next;
     return cloneElement(next);
