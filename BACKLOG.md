@@ -6,7 +6,7 @@
 - [ ] B1 · P0 · Registry đọc được bằng máy, schema từng lệnh, lỗi có cấu trúc và CI so sánh GUI/API. Thử bỏ một mapping để chứng minh CI báo lỗi.
 - [ ] B2 · P0 · So sánh render trình duyệt và headless, kiểm tra font, crop, shadow và overflow. Đo lại kéo 200 object.
 - [ ] B3 · P1 · v0.5 cần interface cho provider, mock offline và kiểm thử preview → đánh giá → sửa → kiểm tra lại. Dừng khi đạt hoặc hết số vòng. Tách kiểm thử mô hình thật khi có quyết định và credentials. Giữ bộ quy tắc offline.
-- [ ] B4 · Xác minh phase 5 bằng test restore hợp lệ, rollback khi lỗi, giới hạn plan, cô lập quyền và bằng chứng deploy. Đã có code và test trong Git.
+- [x] B4 · DONE · Phase 5 restore đã xác minh bằng test hợp lệ/invalid, entitlement limits, quyền cô lập, production deploy App v29 và recording evidence; xem `PROGRESS.md` phase 5.
 
 ## Đề xuất mở rộng cần chọn phạm vi riêng
 

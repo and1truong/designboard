@@ -5,14 +5,14 @@
 ## Trạng thái điều phối
 
 - Tiếp theo là [audit A1–A3](ROADMAP.md). Tạm hoãn mở rộng thương mại phase 6. [Backlog](BACKLOG.md) giữ các mục tiêu chưa đạt.
-- Phase 5 UNVERIFIED về nghiệm thu. Đã có backend (6f1bdf1), GUI (cc66704) và test (2bcbf05). Cần đối chiếu kết quả và deploy theo B4.
+- Phase 5/B4 DONE về nghiệm thu restore: backend `6f1bdf1`, GUI `cc66704`, tests `2bcbf05`, stale-link fixes `dcc1707`/`ac31507`; production App v29 port `4202`, deploy commit `9b9c921`, 57/57 tests pass.
 - Các mốc phía dưới ghi phạm vi từng đợt triển khai. Thông tin production là ảnh chụp lịch sử, cần xác minh lại trước khi dùng.
 
-## Môi trường ghi nhận ngày 2026-12-30
+## Môi trường ghi nhận ngày 2026-12-31
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `e795d3f fix: preserve workspace selection until membership refresh`
+- Commit production đang chạy: `9b9c921 Merge remote-tracking branch 'origin/main'` (code fix cuối `ac31507`)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -92,7 +92,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
-6. Production server mới nhất hiện chạy port `4199`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
+6. Production server mới nhất hiện chạy port `4202`; deploy bản mới phải dùng port khác, chờ 15s rồi mới tắt server cũ.
 7. Xem AGENTS.md và kiểm tra nhánh hiện tại trước khi đồng bộ.
 
 ## Log v0.2
@@ -286,7 +286,7 @@ Giới hạn phase 2: chưa gửi email invite thật, chưa workspace-level bil
 - 2026-12-30: deploy production App version 21 port `4194`; production recording phát hiện một UI/console regression thật: editor/viewer load workspace design thì Sharing panel tự gọi owner-only `/shares` và browser log 403, đồng thời vẫn hiển thị share buttons dù server deny. Không có permission bypass; editor save revision `r1→r2`, viewer direct save đúng 403.
 - 2026-12-30: fix regression bằng cách skip `/shares` cho workspace non-owner và hiển thị owner-only note thay share controls. Commit `a59afeb`; metadata lock commit `4dbc3be`. Deploy production App version 22 port `4195`; focused recording pass: anonymous/editor/viewer/owner console đều sạch, editor/viewer không phát sinh `/shares` request, chỉ thấy owner-only note, viewer Save disabled và direct save 403, owner vẫn thấy share controls và `/shares` 200. Disposable production users/workspace/design đã cleanup; remaining rows kiểm tra = 0. Final validation sau fix: lint/build pass, **51/51 tests pass**. Evidence v22: `/home/ubuntu/screencasts/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298/rec-43d77e00-de0f-4ed4-a5b8-d2172c1be298-edited.mp4`, `/home/ubuntu/screenshots/wriven_v22_editor_viewer_sharing_readonly_composite.png`, `/home/ubuntu/screenshots/wriven_v22_owner_share_controls.png`; evidence workflow đầy đủ v21: `/home/ubuntu/screencasts/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87/rec-f90bf8eb-14c0-45ba-b2ce-03596046cc87-edited.mp4`, `/home/ubuntu/screenshots/wriven_v21_owner_workspace_evidence.png`, `/home/ubuntu/screenshots/wriven_v21_editor_viewer_permission_evidence.png`.
 
-## v1.0 phase 5 — đã có code và test, chờ xác minh nghiệm thu
+## v1.0 phase 5 — DONE
 
 Mục tiêu tiếp theo của data governance là đóng vòng backup/restore sau khi phase 4 đã có export/delete:
 
@@ -298,6 +298,14 @@ Mục tiêu tiếp theo của data governance là đóng vòng backup/restore sa
 6. Regression tests backend/GUI, production deploy và recording evidence.
 
 Giới hạn phase 5: restore là disaster recovery/migration một chiều, không phải exact clone org cũ: members/invites/shares/audit history không được khôi phục; share links cũ không revive; server revision của designs reset theo rows mới. Chưa có archive/undelete grace period cho hard-delete, external audit shipping, Stripe/email thật hay realtime CRDT.
+
+### Nghiệm thu B4/phase 5
+
+- 2026-12-31: backend restore import commit `6f1bdf1`, GUI commit `cc66704`, test/docs version commit `2bcbf05`; full validation sau regression cuối lint/build pass, **57/57 tests pass**.
+- 2026-12-31: production App v27 port `4200` pass backup restore workflow: export redacted backup, exact-name delete, import override name, auto-select restored workspace, một sole owner member, `workspace.import` audit, restored design/comment ids remapped, zero invites/shares restored. Test phát hiện bug UI thật: stale invite/share links từ workspace đã delete vẫn hiển thị trong restored UI dù backend không restore rows.
+- 2026-12-31: fix stale links commit `dcc1707`, deploy App v28 port `4201`; critical after-restore assertions pass và valid new share vẫn hiển thị. Test phát hiện residual edge: ngay sau delete trước khi load document mới, share UI cũ vẫn còn.
+- 2026-12-31: fix residual commit `ac31507` bằng refresh share rows theo cloud membership/workspace role changes; deploy final App v29 port `4202`, deploy commit `9b9c921`. Production recording pass: ngay sau delete `.share-row=0`, `.share-link-input=0`, không còn `Editor link đã sẵn sàng`; `.workspace-invite-link=0`; restore vẫn hoạt động; new share trên restored design vẫn hiển thị đúng; console zero errors/warnings; không stale workspace request/negative API; disposable rows cleanup zero. Evidence v27: `/home/ubuntu/screencasts/rec-98468dc5-91eb-4747-bc3e-4cfc61eb9ccd/rec-98468dc5-91eb-4747-bc3e-4cfc61eb9ccd-edited.mp4`, `/home/ubuntu/screenshots/wriven_v27_restore_result_and_cleanup_composite.png`; v28: `/home/ubuntu/screencasts/rec-b40be2a1-56fe-4e6d-bd2a-e3af48c60602/rec-b40be2a1-56fe-4e6d-bd2a-e3af48c60602-edited.mp4`, `/home/ubuntu/screenshots/wriven_v28_share_state_evolution_composite.png`; v29: `/home/ubuntu/screencasts/rec-ded2ea8b-6db4-4668-ab60-08f6c6f5d405/rec-ded2ea8b-6db4-4668-ab60-08f6c6f5d405-edited.mp4`, `/home/ubuntu/screenshots/wriven_v29_share_refresh_regression_composite.png`, `/home/ubuntu/screenshots/wriven_v29_workflow_composite.png`.
+- 2026-12-31: user thêm hệ tài liệu điều phối `GOAL.md`/`PROGRESS.md`/`NOTES.md` và roadmap audit A1–A3; tạo tickets tech-debt/later tasks #3–#10. SaaS commercial expansion phase 6 tạm hoãn cho tới khi audit xong.
 
 ## v1.0 phase 4 — hoàn thành
 
