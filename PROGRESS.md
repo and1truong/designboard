@@ -1,5 +1,7 @@
 # Wriven Studio progress
 
+Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
+
 Cập nhật gần nhất: 2026-12-30
 
 ## Trạng thái hiện tại
@@ -82,7 +84,7 @@ Mục tiêu theo roadmap: multi-page, template engine, asset manager. Template c
 ## Cách tiếp tục khi context cạn
 
 1. `cd /home/ubuntu/repos/wriven-studio`
-2. Đọc file này, `git status`, `git log --oneline -10`.
+2. Đọc `GOAL.md`, file này, `git status`, `git log --oneline -10`.
 3. Chạy `npm test` trước khi sửa lớn.
 4. Làm theo thứ tự: schema/core → renderer/export → GUI panels/shortcuts → tests → README → commit → deploy.
 5. Commit từng phần hoàn chỉnh. Không force-push, không destructive git.
