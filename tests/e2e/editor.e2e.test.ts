@@ -1598,6 +1598,226 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 45000);
 
+  it('covers gradients, stroke and shadow through GUI/agent and render parity', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'C2 paint regression');
+    await page.evaluate((designDocument) => {
+      const opened = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!opened.ok) throw new Error(opened.error);
+      const created = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'c2_gradient_card', type: 'rectangle', name: 'C2 gradient card', x: 55, y: 55, width: 220, height: 145, fill: '#EF4444', stroke: '#111111', strokeWidth: 0, radius: 10 },
+      });
+      if (!created.ok) throw new Error(created.error);
+    }, blank);
+    await page.locator('.layer-row').filter({ hasText: 'C2 gradient card' }).first().locator('.layer-label').click();
+
+    const numberInput = (label: string) => page.locator(`xpath=//div[contains(@class,'properties-content')]//label[span[normalize-space()='${label}']]/input[@type='number']`).first();
+    const rangeInput = (label: string) => page.locator(`xpath=//div[contains(@class,'properties-content')]//label[span[normalize-space()='${label}']]/input[@type='range']`).first();
+    const commitNumber = async (label: string, value: number) => {
+      const input = numberInput(label);
+      await input.fill(String(value));
+      await input.press('Enter');
+    };
+    const setColor = async (locator: ReturnType<Page['locator']>, value: string) => {
+      await locator.evaluate((input: HTMLInputElement, next: string) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, next);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+    };
+    const setRange = async (label: string, value: number) => {
+      await rangeInput(label).evaluate((input: HTMLInputElement, next: number) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, String(next));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+    };
+    const cardState = async () => page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card'));
+
+    await page.locator('.gradient-panel input[type="checkbox"]').check();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.gradient?.type === 'linear');
+    await page.locator('.gradient-panel select').selectOption('radial');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.gradient?.type === 'radial');
+    expect((await cardState()).gradient).toMatchObject({ type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.5 });
+    await page.locator('.gradient-panel select').selectOption('linear');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.gradient?.type === 'linear');
+
+    await commitNumber('Gradient angle', 35);
+    await page.getByRole('button', { name: 'Add stop' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.gradient?.stops?.length === 3);
+    const rows = page.locator('.gradient-stop-row');
+    const setStopNumber = async (rowIndex: number, fieldIndex: number, value: number) => {
+      const input = rows.nth(rowIndex).locator('input[type="number"]').nth(fieldIndex);
+      await input.fill(String(value));
+      await input.press('Enter');
+    };
+    await setStopNumber(1, 0, 0.5);
+    await setColor(rows.nth(0).locator('input[type="color"]'), '#FF0000');
+    await setColor(rows.nth(1).locator('input[type="color"]'), '#FACC15');
+    await setColor(rows.nth(2).locator('input[type="color"]'), '#0000FF');
+    await setStopNumber(1, 1, 0.8);
+    await page.waitForFunction(() => {
+      const gradient = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.gradient;
+      return gradient?.angle === 35 && gradient?.stops?.length === 3 && gradient?.stops?.[1]?.offset === 0.5 && gradient?.stops?.[1]?.opacity === 0.8;
+    });
+    expect((await cardState()).gradient.stops.map((stop: any) => stop.color)).toEqual(['#FF0000', '#FACC15', '#0000FF']);
+
+    await commitNumber('Stroke', 8);
+    await setRange('Stroke opacity', 55);
+    await page.locator("xpath=//section[h3[normalize-space()='Effects']]//input[@type='checkbox']").check();
+    await setRange('Shadow opacity', 40);
+    await commitNumber('Blur', 18);
+    await commitNumber('Offset X', 7);
+    await commitNumber('Offset Y', 9);
+    await setRange('Opacity', 85);
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((entry: any) => entry.id === 'c2_gradient_card');
+      return item?.strokeWidth === 8 && item?.strokeOpacity === 0.55 && item?.opacity === 0.85 && item?.shadow?.opacity === 0.4 && item?.shadow?.blur === 18 && item?.shadow?.offsetX === 7 && item?.shadow?.offsetY === 9;
+    });
+
+    await commitNumber('Rotate', 15);
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.rotation === 15);
+    await page.getByTitle('Undo (Ctrl+Z)').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.rotation === 0);
+    await page.getByTitle('Redo (Ctrl+Shift+Z)').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_gradient_card')?.rotation === 15);
+
+    await page.evaluate(() => {
+      const created = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: {
+          id: 'c2_agent_radial',
+          type: 'ellipse',
+          name: 'C2 agent radial',
+          x: 310,
+          y: 80,
+          width: 135,
+          height: 135,
+          rotation: 25,
+          gradient: {
+            type: 'radial',
+            centerX: 0.62,
+            centerY: 0.38,
+            radius: 0.72,
+            stops: [
+              { offset: 0, color: '#FFFFFF', opacity: 1 },
+              { offset: 0.45, color: '#22C55E', opacity: 0.85 },
+              { offset: 1, color: '#14532D', opacity: 1 },
+            ],
+          },
+          stroke: '#052e16',
+          strokeWidth: 5,
+          strokeOpacity: 0.65,
+          shadow: { color: '#000000', opacity: 0.35, blur: 12, offsetX: 5, offsetY: 6 },
+        },
+      });
+      if (!created.ok) throw new Error(created.error);
+    });
+    const agentShape = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c2_agent_radial'));
+    expect(agentShape).toMatchObject({ rotation: 25, strokeOpacity: 0.65, shadow: { opacity: 0.35, blur: 12 } });
+    expect(agentShape.gradient).toMatchObject({ type: 'radial', centerX: 0.62, centerY: 0.38, radius: 0.72 });
+    expect(agentShape.gradient.stops).toHaveLength(3);
+
+    const reopened = await page.evaluate(() => {
+      const document = (window as any).wrivenStudio.getDocument();
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: JSON.parse(JSON.stringify(document)) } });
+      if (!result.ok) throw new Error(result.error);
+      return (window as any).wrivenStudio.getDocument();
+    });
+    expect(reopened.elements.find((item: any) => item.id === 'c2_gradient_card').gradient.stops).toHaveLength(3);
+    expect(reopened.elements.find((item: any) => item.id === 'c2_agent_radial').gradient.type).toBe('radial');
+    await page.waitForTimeout(300);
+
+    const document = await documentState(page);
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const previewDataUrl = await page.evaluate(() => (window as any).wrivenStudio.preview(500));
+    const headlessPng = await renderDocumentImage(document, 'png', 1);
+    await page.evaluate(({ browserDataUrl, previewDataUrl, headlessBase64 }) => {
+      (window as any).__paintBrowserDataUrl = browserDataUrl;
+      (window as any).__paintPreviewDataUrl = previewDataUrl;
+      (window as any).__paintHeadlessDataUrl = `data:image/png;base64,${headlessBase64}`;
+    }, { browserDataUrl, previewDataUrl, headlessBase64: headlessPng.toString('base64') });
+
+    const comparison = await page.evaluate(`(async () => {
+      const decode = async (dataUrl) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+      };
+      const compare = (left, right) => {
+        if (left.width !== right.width || left.height !== right.height) return { sameSize: false, ratio: 1, maxDelta: 255, differentPixels: -1, totalPixels: 0 };
+        let differentPixels = 0;
+        let maxDelta = 0;
+        for (let index = 0; index < left.data.length; index += 4) {
+          const delta = Math.max(
+            Math.abs(left.data[index] - right.data[index]),
+            Math.abs(left.data[index + 1] - right.data[index + 1]),
+            Math.abs(left.data[index + 2] - right.data[index + 2]),
+            Math.abs(left.data[index + 3] - right.data[index + 3]),
+          );
+          if (delta > 2) differentPixels += 1;
+          maxDelta = Math.max(maxDelta, delta);
+        }
+        const totalPixels = left.width * left.height;
+        return { sameSize: true, ratio: differentPixels / totalPixels, maxDelta, differentPixels, totalPixels };
+      };
+      const [browserImage, previewImage, headlessImage] = await Promise.all([
+        decode(window.__paintBrowserDataUrl),
+        decode(window.__paintPreviewDataUrl),
+        decode(window.__paintHeadlessDataUrl),
+      ]);
+      const metrics = { red: 0, yellow: 0, blue: 0, green: 0, nonWhite: 0, uniqueBuckets: new Set() };
+      for (let offset = 0; offset < browserImage.data.length; offset += 4) {
+        const r = browserImage.data[offset];
+        const g = browserImage.data[offset + 1];
+        const b = browserImage.data[offset + 2];
+        if (r < 245 || g < 245 || b < 245) metrics.nonWhite += 1;
+        if (r > 150 && g < 130 && b < 130) metrics.red += 1;
+        if (r > 150 && g > 100 && b < 130) metrics.yellow += 1;
+        if (b > 110 && b > r + 20 && b > g + 10) metrics.blue += 1;
+        if (g > 90 && g > r + 15 && g > b + 5) metrics.green += 1;
+        if (r < 245 || g < 245 || b < 245) metrics.uniqueBuckets.add((r >> 4) + ',' + (g >> 4) + ',' + (b >> 4));
+      }
+      return {
+        width: browserImage.width,
+        height: browserImage.height,
+        previewVsExport: compare(previewImage, browserImage),
+        browserVsHeadless: compare(browserImage, headlessImage),
+        redPixels: metrics.red,
+        yellowPixels: metrics.yellow,
+        bluePixels: metrics.blue,
+        greenPixels: metrics.green,
+        nonWhitePixels: metrics.nonWhite,
+        uniqueBuckets: metrics.uniqueBuckets.size,
+      };
+    })()`);
+
+    expect(comparison.width).toBe(500);
+    expect(comparison.height).toBe(300);
+    expect(comparison.previewVsExport.sameSize).toBe(true);
+    expect(comparison.previewVsExport.ratio).toBeLessThanOrEqual(0.001);
+    expect(comparison.browserVsHeadless.sameSize).toBe(true);
+    expect(comparison.browserVsHeadless.ratio).toBeLessThanOrEqual(0.005);
+    expect(comparison.browserVsHeadless.maxDelta).toBeLessThanOrEqual(8);
+    expect(comparison.redPixels).toBeGreaterThan(20);
+    expect(comparison.yellowPixels).toBeGreaterThan(10);
+    expect(comparison.bluePixels).toBeGreaterThan(20);
+    expect(comparison.greenPixels).toBeGreaterThan(10);
+    expect(comparison.nonWhitePixels).toBeGreaterThan(10000);
+    expect(comparison.uniqueBuckets).toBeGreaterThan(25);
+    console.log('c2-paint-render-metrics', JSON.stringify(comparison));
+    await page.close();
+  }, 60000);
+
   it('covers style fields and semantic metadata through the GUI', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {
