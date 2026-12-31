@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.4.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.5.
 
 The product is built around a shared editor engine for two clients:
 
@@ -163,6 +163,8 @@ v1.0 phase 3 adds workspace commercial operations. Plan-based entitlements are F
 
 v1.0 phase 4 adds workspace lifecycle/data governance. Owners can change accepted members between editor and viewer, export an owner-only JSON backup, and delete a workspace only after typing its exact name. Backup exports include workspace metadata/usage, members, redacted invite metadata, workspace cloud documents, comments, redacted share metadata, and audit logs with share/invite token targets redacted; presence is ephemeral and intentionally omitted. Workspace deletion is transactional and removes workspace memberships/invites/audit rows plus workspace cloud designs and their shares/comments/presence, but never deletes user accounts.
 
+v1.0 phase 5 adds workspace backup restore. A signed-in owner can import a `wriven-workspace-backup` version 1 JSON file as a new workspace owned by that user. Restore validates every document/comment before writing, remaps design/comment ids so a backup can be restored repeatedly, enforces workspace ownership and cloud-design entitlements, and writes the workspace/design/comment rows transactionally. For security, members, invites, share links and old audit history are not restored: the importer is the initial sole owner/member and must re-invite collaborators.
+
 Additional workspace routes:
 
 - `POST /api/workspaces/:id/rename`
@@ -170,8 +172,9 @@ Additional workspace routes:
 - `POST /api/workspaces/:id/members/:userId/role`
 - `POST /api/workspaces/:id/export`
 - `POST /api/workspaces/:id/delete`
+- `POST /api/workspaces/import`
 
-Workspace limitations: no real email delivery, workspace backup import/restore, archive/undelete grace period, external/tamper-proof audit shipping, granular per-document roles beyond existing share links, or CRDT realtime collaboration. Anonymous share links keep their existing viewer/editor token semantics. Workspace delete is a destructive hard-delete after explicit exact-name confirmation.
+Workspace limitations: no real email delivery, exact member/share/audit-history restoration, archive/undelete grace period, external/tamper-proof audit shipping, granular per-document roles beyond existing share links, or CRDT realtime collaboration. Anonymous share links keep their existing viewer/editor token semantics. Workspace delete is a destructive hard-delete after explicit exact-name confirmation.
 
 ### Billing plans
 

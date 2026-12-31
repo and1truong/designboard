@@ -48,7 +48,7 @@ function documentWithoutAssetPayloads(document: DesignDocument): DocumentWithout
 export function createDesignMcpServer(): McpServer {
   const server = new McpServer({
     name: 'wriven-design',
-    version: '1.0.0-alpha.4',
+    version: '1.0.0-alpha.5',
   });
   const cores = new Map<string, { core: EditorCore; mtimeMs: number }>();
 

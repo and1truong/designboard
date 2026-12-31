@@ -486,6 +486,26 @@ describe('Wriven Studio browser regression', () => {
     expect(await ownerPage.locator('.cloud-design-row').count()).toBe(0);
     expect(await ownerPage.getByRole('button', { name: 'Delete workspace' }).count()).toBe(0);
 
+    await ownerPage.getByLabel('Restored workspace name').fill('Lifecycle GUI Restored');
+    await ownerPage.locator('.workspace-import-file').setInputFiles({
+      name: 'lifecycle-backup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(backup)),
+    });
+    await ownerPage.waitForFunction(() => document.querySelector('.workspace-panel')?.textContent?.includes('Lifecycle GUI Restored (owner)'));
+    await ownerPage.waitForSelector('text=Members');
+    await ownerPage.waitForFunction(() => document.querySelector('.cloud-design-list')?.textContent?.includes('Lifecycle GUI Restored · owner'));
+    expect(await ownerPage.locator('.workspace-member-row').count()).toBe(1);
+    await ownerPage.waitForSelector('text=workspace import');
+    await ownerPage.getByRole('button', { name: 'Load', exact: true }).click();
+    await ownerPage.waitForFunction((sourceId) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.id !== sourceId && doc.name === 'Lifecycle GUI Design';
+    }, backup.designs[0].id);
+    const restoredDocument = await documentState(ownerPage);
+    expect(restoredDocument.id).not.toBe(backup.designs[0].id);
+    expect(restoredDocument.width).toBe(backup.designs[0].width);
+
     const staleWorkspaceDetailRequests: number[] = [];
     editorPage.on('response', (response) => {
       const path = new globalThis.URL(response.url()).pathname;
@@ -498,7 +518,7 @@ describe('Wriven Studio browser regression', () => {
     expect(staleWorkspaceDetailRequests).toHaveLength(0);
     await editorPage.close();
     await ownerPage.close();
-  }, 45000);
+  }, 60000);
 
   it('generates an editable design through the GUI and keeps it undoable', async () => {
     const page = await createEditorPage();
