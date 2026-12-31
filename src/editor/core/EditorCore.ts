@@ -365,7 +365,7 @@ export class EditorCore {
     if (check('text-overflow')) {
       for (const element of this.document.elements) {
         if (element.type !== 'text' || !element.visible) continue;
-        const averageGlyphWidth = element.fontSize * 0.56;
+        const averageGlyphWidth = Math.max(1, element.fontSize * 0.56 + element.letterSpacing);
         const charsPerLine = Math.max(1, Math.floor(element.width / averageGlyphWidth));
         const lines = Math.ceil(element.content.length / charsPerLine);
         const requiredHeight = lines * element.fontSize * element.lineHeight;
@@ -608,6 +608,9 @@ export class EditorCore {
               color: source.color,
               align: source.align,
               lineHeight: source.lineHeight,
+              fontStyle: source.fontStyle,
+              underline: source.underline,
+              letterSpacing: source.letterSpacing,
             });
           }
           if (source.type !== 'text' && source.type !== 'image' && target.type !== 'text' && target.type !== 'image') {
@@ -841,6 +844,9 @@ export class EditorCore {
         color: String(payload.color ?? '#111827'),
         align: (payload.align as 'left' | 'center' | 'right' | undefined) ?? 'left',
         lineHeight: Number(payload.lineHeight ?? 1.2),
+        fontStyle: (payload.fontStyle as 'normal' | 'italic' | undefined) ?? 'normal',
+        underline: Boolean(payload.underline ?? false),
+        letterSpacing: Number(payload.letterSpacing ?? 0),
       };
     }
     if (type === 'image') {

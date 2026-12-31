@@ -68,6 +68,9 @@ export const textElementSchema = baseElementSchema.extend({
   color: hexColor.default('#111827'),
   align: z.enum(['left', 'center', 'right']).default('left'),
   lineHeight: z.number().positive().default(1.2),
+  fontStyle: z.enum(['normal', 'italic']).default('normal'),
+  underline: z.boolean().default(false),
+  letterSpacing: z.number().min(-20).max(100).default(0),
 });
 
 export const imageElementSchema = baseElementSchema.extend({
@@ -205,6 +208,9 @@ export function createStarterDocument(): DesignDocument {
     color: '#111827',
     align: 'center',
     lineHeight: 1.1,
+    fontStyle: 'normal',
+    underline: false,
+    letterSpacing: 0,
     name: 'Welcome headline',
     role: 'headline',
     description: 'Primary editable headline',
@@ -251,6 +257,9 @@ export function createStarterDocument(): DesignDocument {
     color: '#4F46E5',
     align: 'center',
     lineHeight: 1.2,
+    fontStyle: 'normal',
+    underline: false,
+    letterSpacing: 0,
     name: 'Instruction label',
     role: 'cta',
     tags: ['starter'],

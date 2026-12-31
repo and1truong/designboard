@@ -142,6 +142,9 @@ function text(input: Partial<TextElement> & Pick<TextElement, 'id' | 'x' | 'y' |
     color: '#111827',
     align: 'left',
     lineHeight: 1.2,
+    fontStyle: 'normal',
+    underline: false,
+    letterSpacing: 0,
     ...input,
   } as TextElement;
 }

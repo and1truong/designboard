@@ -544,6 +544,13 @@ button:disabled {
   accent-color: var(--accent);
 }
 
+.checkbox-field input {
+  justify-self: start;
+  width: 18px;
+  height: 18px;
+  margin-top: 4px;
+}
+
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

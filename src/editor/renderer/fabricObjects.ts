@@ -82,6 +82,9 @@ export async function createFabricObject(element: DesignElement, document: Desig
       fill: element.color,
       textAlign: element.align,
       lineHeight: element.lineHeight,
+      fontStyle: element.fontStyle,
+      underline: element.underline,
+      charSpacing: (element.letterSpacing / Math.max(1, element.fontSize)) * 1000,
       editable: true,
       splitByGrapheme: false,
     });

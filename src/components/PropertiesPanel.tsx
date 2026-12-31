@@ -91,6 +91,23 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
           </select>
         </label>
       </div>
+      <div className="field-grid">
+        <label className="field compact">
+          <span>Style</span>
+          <select value={element.fontStyle} onChange={(event) => update({ fontStyle: event.target.value })}>
+            <option value="normal">Normal</option>
+            <option value="italic">Italic</option>
+          </select>
+        </label>
+        <label className="field compact checkbox-field">
+          <span>Underline</span>
+          <input type="checkbox" checked={element.underline} onChange={(event) => update({ underline: event.target.checked })} />
+        </label>
+      </div>
+      <div className="field-grid">
+        <NumberField label="Line" value={element.lineHeight} min={0.5} step={0.05} onCommit={(lineHeight) => update({ lineHeight })} />
+        <NumberField label="Spacing" value={element.letterSpacing} step={0.5} onCommit={(letterSpacing) => update({ letterSpacing })} />
+      </div>
       <ColorField label="Text color" value={element.color} onCommit={(color) => update({ color })} />
     </>
   );
