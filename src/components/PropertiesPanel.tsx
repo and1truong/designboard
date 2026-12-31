@@ -808,14 +808,14 @@ function ShareSection() {
   const refreshShareLinks = useEditorStore((state) => state.refreshShareLinks);
   const revokeShareLink = useEditorStore((state) => state.revokeShareLink);
   const [feedback, setFeedback] = useState<{ documentId: string; latestLink: string; status: string } | undefined>();
+  const currentCloudDesign = cloudDesigns.find((design) => design.id === documentId);
 
   useEffect(() => {
     if (user) void refreshShareLinks();
-  }, [user, documentId, refreshShareLinks]);
+  }, [user, documentId, currentCloudDesign?.id, currentCloudDesign?.workspaceId, currentCloudDesign?.workspaceRole, refreshShareLinks]);
 
   if (!user) return null;
 
-  const currentCloudDesign = cloudDesigns.find((design) => design.id === documentId);
   if (currentCloudDesign?.workspaceId && currentCloudDesign.workspaceRole !== 'owner') {
     return (
       <section className="cloud-panel share-panel">

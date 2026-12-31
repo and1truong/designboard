@@ -488,6 +488,9 @@ describe('Wriven Studio browser regression', () => {
     expect(await ownerPage.locator('.workspace-member-row').count()).toBe(0);
     expect(await ownerPage.locator('.cloud-design-row').count()).toBe(0);
     expect(await ownerPage.getByRole('button', { name: 'Delete workspace' }).count()).toBe(0);
+    await ownerPage.waitForFunction(() => document.querySelectorAll('.share-row').length === 0);
+    expect(await ownerPage.locator('.share-link-input').count()).toBe(0);
+    expect(await ownerPage.getByText('Editor link đã sẵn sàng').count()).toBe(0);
 
     await ownerPage.getByLabel('Restore name override').fill('Lifecycle GUI Restored');
     await ownerPage.locator('.workspace-import-file').setInputFiles({
