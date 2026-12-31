@@ -14,7 +14,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `50af1ec docs: publish interaction performance evidence` (B2 interaction implementation commit `36aa6b9`)
+- Commit production đang chạy: `36eea9a docs: publish complete GUI capability evidence` (alpha.9 implementation commit `2586757`)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -36,7 +36,7 @@ Phạm vi đợt này: bổ sung browser click regression cho các GUI control c
 - `npm run lint` PASS.
 - `npm run build` PASS; chỉ còn warning chunking/dynamic import không blocking đã có trước.
 - `npm test` PASS **79/79** trên 9 files sau follow-up issue #16.
-- Commit `2586757` bump SDK/MCP/package version `1.0.0-alpha.9` vì có user-visible bug fix nhỏ trong Semantic metadata panel. Production redeploy đang được chuẩn bị; App v32 vẫn là snapshot trước deploy này.
+- Commit `2586757` bump SDK/MCP/package version `1.0.0-alpha.9` vì có user-visible bug fix nhỏ trong Semantic metadata panel. Production App v33 port `4206` đã deploy ở docs commit `36eea9a`; focused production recording pass: SDK đúng alpha.9, metadata panel không collapse khi edit Name, Role/Description/Tags vẫn visible và commit đúng, fill/stroke/stroke width/radius/opacity commit đúng, console errors/warnings/page errors = 0. Evidence `/home/ubuntu/screencasts/rec-ef766232-4275-4367-ae28-72eb7b35d150/rec-ef766232-4275-4367-ae28-72eb7b35d150-edited.mp4`, composite `/home/ubuntu/screenshots/wriven_v33_semantic_style_composite.png`, machine results `/home/ubuntu/wriven-v33-semantic-results.json`.
 
 ## B2 performance — interaction/undo/benchmark hardening
 
