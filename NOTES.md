@@ -38,6 +38,7 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 
 
 - #39 — Clarify validation summary when only warnings are present: https://github.com/and1truong/designboard/issues/39
+- #41 — Cloud design rows ellipsize long workspace metadata: https://github.com/and1truong/designboard/issues/41
 - #32 — Expand SVG import/export fidelity beyond initial subset: https://github.com/and1truong/designboard/issues/32
 - #31 — Invalid or empty mutation commands can report success/create undo history: https://github.com/and1truong/designboard/issues/31
 - #29 — Reduce initial bundle size and restore effective feature code-splitting: https://github.com/and1truong/designboard/issues/29
