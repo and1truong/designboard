@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(65);
+    expect(registry).toHaveLength(70);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -92,6 +92,13 @@ describe('Wriven design MCP server', () => {
           { type: 'text.format', payload: { id: 'headline', start: 0, end: 3, style: { fontWeight: 700, fontStyle: 'italic' } } },
           { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', gradient: { type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 0.4, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#312E81' }] }, strokeOpacity: 0.75, role: 'cta', shadow: { color: '#000000', opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } } },
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
+          { type: 'element.create', payload: { id: 'mcp_auto_title', type: 'text', content: 'MCP auto layout', x: 120, y: 760, width: 260, height: 48, fontSize: 28 } },
+          { type: 'element.create', payload: { id: 'mcp_auto_cta', type: 'rectangle', x: 120, y: 830, width: 150, height: 54, fill: '#4F46E5' } },
+          { type: 'layout.apply', payload: { id: 'mcp_auto_layout', childIds: ['mcp_auto_title', 'mcp_auto_cta'], direction: 'vertical', padding: 18, gap: 12 } },
+          { type: 'layout.updateChild', payload: { id: 'mcp_auto_layout', childId: 'mcp_auto_cta', mainAxis: 'fill', crossAxis: 'stretch' } },
+          { type: 'layout.removeChild', payload: { id: 'mcp_auto_layout', childId: 'mcp_auto_cta' } },
+          { type: 'layout.addChild', payload: { id: 'mcp_auto_layout', childId: 'mcp_auto_cta', index: 1, crossAxis: 'center' } },
+          { type: 'layout.setChildren', payload: { id: 'mcp_auto_layout', children: [{ id: 'mcp_auto_title', crossAxis: 'stretch' }, { id: 'mcp_auto_cta', mainAxis: 'fixed', crossAxis: 'center' }] } },
           { type: 'svg.export', payload: {} },
           { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect id="mcp_svg_box" x="20" y="20" width="30" height="20" fill="#00AAFF"/></svg>' } },
           { type: 'page.update', payload: { id: 'page_2', width: 900, height: 1200, background: '#0F172A' } },
@@ -100,10 +107,10 @@ describe('Wriven design MCP server', () => {
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(16);
+    expect(applied.results).toHaveLength(23);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
-    expect(inspected.elementCount).toBe(5);
+    expect(inspected.elementCount).toBe(8);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements.find((element: { id: string }) => element.id === 'headline')).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
     expect(inspected.pages.find((page: { id: string }) => page.id === 'page_2')).toMatchObject({ width: 900, height: 1200, background: '#0F172A', effectiveWidth: 900, effectiveHeight: 1200, effectiveBackground: '#0F172A' });
@@ -119,6 +126,11 @@ describe('Wriven design MCP server', () => {
     expect(cta.gradient).toMatchObject({ type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7 });
     expect(cta.gradient.stops).toHaveLength(3);
     expect(persisted.elements.find((element: { id: string }) => element.id === 'svg_mcp_svg_box')).toMatchObject({ type: 'rectangle', x: 20, y: 20, width: 30, height: 20, fill: '#00AAFF' });
+    const autoLayout = persisted.elements.find((element: { id: string }) => element.id === 'mcp_auto_layout');
+    expect(autoLayout).toMatchObject({ type: 'layout', direction: 'vertical', gap: 12 });
+    expect(autoLayout.children.map((child: { id: string }) => child.id)).toEqual(['mcp_auto_title', 'mcp_auto_cta']);
+    const autoTitle = persisted.elements.find((element: { id: string }) => element.id === 'mcp_auto_title');
+    expect(autoTitle.width).toBe(autoLayout.width - 36);
     const vector = persisted.elements.find((element: { id: string }) => element.id === 'mcp_vector');
     expect(vector).toMatchObject({ type: 'vector', closed: true, fill: '#AA44FF' });
     expect(vector.points).toHaveLength(4);
@@ -130,14 +142,14 @@ describe('Wriven design MCP server', () => {
     const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
     expect(foundGroup).toHaveLength(2);
     const foundPage = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, pageId: 'page_2' } }));
-    expect(foundPage).toHaveLength(5);
+    expect(foundPage).toHaveLength(8);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);
     expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
     const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
     expect(redone.changed).toBe(true);
-    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(5);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(8);
 
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);

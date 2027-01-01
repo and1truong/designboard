@@ -1,3 +1,4 @@
+import { remapLayoutChildIds } from './models/autoLayout';
 import { createUniqueId, getActivePageId, getPageElements, validateDocument, type DesignDocument, type DesignElement } from './models/document';
 
 export type DataRow = Record<string, string>;
@@ -159,6 +160,8 @@ export function generateBulkDocument(document: DesignDocument, rows: DataRow[]):
       }
       return copy;
     });
+    const idMap = new Map(sourceElements.map((source, index) => [source.id, copies[index].id]));
+    remapLayoutChildIds(copies, idMap);
     next.elements.push(...copies);
   });
 

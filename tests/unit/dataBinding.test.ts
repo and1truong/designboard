@@ -60,6 +60,29 @@ describe('data binding and bulk generation', () => {
     expect(core.find({ id: 'headline' })[0]).toMatchObject({ content: '{{headline}}' });
   });
 
+  it('remaps auto-layout child references independently on every bulk page', () => {
+    const core = new EditorCore(createEmptyDocument(800, 600));
+    expect(core.transaction('Create auto-layout bulk template', [
+      { type: 'element.create', payload: { id: 'bulk_title', type: 'text', content: '{{headline}}', x: 80, y: 80, width: 320, height: 60 } },
+      { type: 'element.create', payload: { id: 'bulk_cta', type: 'rectangle', x: 80, y: 160, width: 140, height: 48 } },
+      { type: 'layout.apply', payload: { id: 'bulk_layout', childIds: ['bulk_title', 'bulk_cta'], direction: 'vertical', padding: 20, gap: 12 } },
+    ]).ok).toBe(true);
+
+    const result = core.execute({ type: 'bulk.generate', payload: { rows: 'headline,page\nOne,First\nTwo,Second' } });
+    expect(result.ok).toBe(true);
+    const document = core.getDocument();
+    const layouts = document.elements.filter((element) => element.type === 'layout');
+    expect(layouts).toHaveLength(2);
+    expect(layouts[0].children.map((child) => child.id)).not.toEqual(layouts[1].children.map((child) => child.id));
+    for (const layout of layouts) {
+      expect(layout.children).toHaveLength(2);
+      for (const child of layout.children) {
+        const owned = document.elements.find((element) => element.id === child.id);
+        expect(owned?.pageId).toBe(layout.pageId);
+      }
+    }
+  });
+
   it('rejects bulk generation without rows or template elements atomically', () => {
     const core = new EditorCore(createEmptyDocument(800, 600));
     const before = core.getDocument();

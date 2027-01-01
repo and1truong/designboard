@@ -2796,4 +2796,236 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 90000);
 
+
+  it('creates and edits auto layout constraints through GUI with agent parity, overflow validation, save/reopen and render parity', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      const created = api.execute({ type: 'document.create', payload: { width: 500, height: 650, name: 'c6-auto-layout-regression' } });
+      if (!created.ok) throw new Error(created.error);
+      for (const command of [
+        { type: 'element.create', payload: { id: 'c6_title', type: 'text', name: 'C6 title', content: 'Short title', x: 100, y: 100, width: 220, height: 48, fontSize: 30, fontWeight: 700, color: '#111827' } },
+        { type: 'element.create', payload: { id: 'c6_body', type: 'text', name: 'C6 body', content: 'Body copy', x: 140, y: 180, width: 180, height: 40, fontSize: 20, color: '#374151' } },
+        { type: 'element.create', payload: { id: 'c6_cta', type: 'rectangle', name: 'C6 CTA', x: 180, y: 260, width: 120, height: 56, fill: '#4F46E5', strokeWidth: 0 } },
+      ]) {
+        const result = api.execute(command);
+        if (!result.ok) throw new Error(result.error);
+      }
+    });
+    await page.waitForTimeout(350);
+
+    await page.locator('.layer-row').filter({ hasText: 'C6 title' }).locator('.layer-label').click();
+    await page.locator('.layer-row').filter({ hasText: 'C6 body' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.locator('.layer-row').filter({ hasText: 'C6 CTA' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.getByRole('button', { name: 'Auto layout' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.type === 'layout'));
+    let doc = await documentState(page);
+    let autoLayout = doc.elements.find((element: any) => element.type === 'layout');
+    expect(autoLayout).toMatchObject({ x: 80, y: 80, width: 260, height: 208, direction: 'vertical', gap: 12 });
+    expect(autoLayout.children.map((child: any) => child.id)).toEqual(['c6_title', 'c6_body', 'c6_cta']);
+    expect(elementById(doc, 'c6_title')).toMatchObject({ x: 100, y: 100 });
+    expect(elementById(doc, 'c6_body')).toMatchObject({ x: 100, y: 160 });
+    expect(elementById(doc, 'c6_cta')).toMatchObject({ x: 100, y: 212 });
+
+    await page.locator('.layer-row').filter({ hasText: 'Layout' }).first().locator('.layer-label').click();
+    await page.waitForSelector('.auto-layout-panel');
+    await page.getByLabel('Direction', { exact: true }).selectOption('horizontal');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.type === 'layout')?.direction === 'horizontal');
+    doc = await documentState(page);
+    expect(elementById(doc, 'c6_body').x).toBe(elementById(doc, 'c6_title').x + elementById(doc, 'c6_title').width + 12);
+    await page.getByLabel('Direction', { exact: true }).selectOption('vertical');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.type === 'layout')?.direction === 'vertical');
+
+    await page.getByLabel('Gap', { exact: true }).fill('20');
+    await page.getByLabel('Gap', { exact: true }).press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.type === 'layout')?.gap === 20);
+    await page.getByLabel('Pad left', { exact: true }).fill('30');
+    await page.getByLabel('Pad left', { exact: true }).press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.type === 'layout')?.padding?.left === 30);
+
+    await page.getByLabel('W', { exact: true }).fill('320');
+    await page.getByLabel('W', { exact: true }).press('Enter');
+    await page.getByLabel('H', { exact: true }).fill('320');
+    await page.getByLabel('H', { exact: true }).press('Enter');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.width === 320 && item?.height === 320;
+    });
+    await page.locator('[aria-label="Anchor c6_title"]').selectOption('stretch');
+    await page.locator('[aria-label="Anchor c6_body"]').selectOption('end');
+    await page.locator('[aria-label="Main size c6_cta"]').selectOption('fill');
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const layout = doc.elements.find((item: any) => item.type === 'layout');
+      return layout?.children?.[0]?.crossAxis === 'stretch' && layout?.children?.[1]?.crossAxis === 'end' && layout?.children?.[2]?.mainAxis === 'fill';
+    });
+    doc = await documentState(page);
+    autoLayout = doc.elements.find((element: any) => element.type === 'layout');
+    expect(elementById(doc, 'c6_title')).toMatchObject({ x: 110, y: 100, width: 270, height: 48 });
+    expect(elementById(doc, 'c6_body')).toMatchObject({ x: 200, y: 168, width: 180, height: 40 });
+    expect(elementById(doc, 'c6_cta')).toMatchObject({ x: 110, y: 228, width: 120, height: 152 });
+
+    await page.getByLabel('W', { exact: true }).fill('300');
+    await page.getByLabel('W', { exact: true }).press('Enter');
+    await page.getByLabel('H', { exact: true }).fill('500');
+    await page.getByLabel('H', { exact: true }).press('Enter');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.width === 300 && item?.height === 500;
+    });
+    doc = await documentState(page);
+    expect(elementById(doc, 'c6_title')).toMatchObject({ x: 110, y: 100, width: 250, height: 48 });
+    expect(elementById(doc, 'c6_body')).toMatchObject({ x: 180, y: 168, width: 180, height: 40 });
+    expect(elementById(doc, 'c6_cta')).toMatchObject({ x: 110, y: 228, width: 120, height: 332 });
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.width === 300 && item?.height === 320;
+    });
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.width === 300 && item?.height === 500;
+    });
+
+    await page.locator('.layer-row').filter({ hasText: 'Layout' }).first().locator('.layer-label').click();
+    await page.locator('[aria-label="Remove c6_cta from layout"]').click();
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.children?.length === 2;
+    });
+    await page.locator('.layer-row').filter({ hasText: 'Layout' }).first().locator('.layer-label').click();
+    await page.locator('.layer-row').filter({ hasText: 'C6 CTA' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.getByRole('button', { name: 'Auto layout' }).click();
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.children?.length === 3;
+    });
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.children?.length === 2;
+    });
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.children?.length === 3;
+    });
+
+    await page.locator('[aria-label="Move c6_cta up in layout"]').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const item = doc.elements.find((element: any) => element.type === 'layout');
+      const body = doc.elements.find((element: any) => element.id === 'c6_body');
+      return item?.children?.map((child: any) => child.id).join(',') === 'c6_title,c6_cta,c6_body' && body?.y === 520;
+    });
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.children?.map((child: any) => child.id).join(',') === 'c6_title,c6_body,c6_cta';
+    });
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
+      return item?.children?.map((child: any) => child.id).join(',') === 'c6_title,c6_cta,c6_body';
+    });
+    await page.locator('[aria-label="Move c6_cta down in layout"]').click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const item = doc.elements.find((element: any) => element.type === 'layout');
+      const body = doc.elements.find((element: any) => element.id === 'c6_body');
+      return item?.children?.map((child: any) => child.id).join(',') === 'c6_title,c6_body,c6_cta' && body?.y === 168;
+    });
+
+    await page.locator('.layer-row').filter({ hasText: 'C6 title' }).locator('.layer-label').click();
+    const longTitle = 'Một tiêu đề rất dài để kiểm tra auto layout reflow, wrapping và báo tràn trong khung portrait';
+    await page.getByLabel('Content', { exact: true }).fill(longTitle);
+    await page.getByLabel('Content', { exact: true }).evaluate((element: HTMLTextAreaElement) => element.blur());
+    await page.waitForFunction((content) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c6_title')?.content === content, longTitle);
+    const validation = await page.evaluate(() => (window as any).wrivenStudio.validate(['auto-layout-overflow', 'text-overflow']));
+    expect(validation.issues.some((issue: any) => issue.code === 'TEXT_OVERFLOW' && issue.elementId === 'c6_title')).toBe(true);
+    await page.getByRole('button', { name: 'Validate' }).click();
+    await page.waitForFunction(() => document.querySelector('.validation-popover')?.textContent?.includes('TEXT_OVERFLOW'));
+    doc = await documentState(page);
+    expect(elementById(doc, 'c6_body')).toMatchObject({ y: 168 });
+    expect(elementById(doc, 'c6_cta')).toMatchObject({ y: 228, height: 332 });
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c6_title')?.content === 'Short title');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.waitForFunction((content) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c6_title')?.content === content, longTitle);
+
+    const agentEvidence = await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      const result = api.transaction('agent auto layout evidence', [
+        { type: 'element.create', payload: { id: 'c6_agent_label', type: 'text', content: 'Agent label', x: 330, y: 40, width: 130, height: 32, fontSize: 18 } },
+        { type: 'element.create', payload: { id: 'c6_agent_button', type: 'rectangle', x: 330, y: 90, width: 100, height: 42, fill: '#EC4899', strokeWidth: 0 } },
+        { type: 'layout.apply', payload: { id: 'c6_agent_layout', childIds: ['c6_agent_label', 'c6_agent_button'], direction: 'horizontal', padding: 12, gap: 10, align: 'center', width: 320 } },
+        { type: 'layout.updateChild', payload: { id: 'c6_agent_layout', childId: 'c6_agent_button', mainAxis: 'fill', crossAxis: 'stretch' } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+      const doc = api.getDocument();
+      return {
+        layout: doc.elements.find((item: any) => item.id === 'c6_agent_layout'),
+        label: doc.elements.find((item: any) => item.id === 'c6_agent_label'),
+        button: doc.elements.find((item: any) => item.id === 'c6_agent_button'),
+      };
+    });
+    expect(agentEvidence.layout.children.map((child: any) => child.id)).toEqual(['c6_agent_label', 'c6_agent_button']);
+    expect(agentEvidence.button.width).toBeGreaterThan(100);
+    expect(agentEvidence.button.height).toBe(agentEvidence.layout.height - 24);
+
+    await page.waitForTimeout(1500);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForTimeout(400);
+    doc = await documentState(page);
+    autoLayout = doc.elements.find((element: any) => element.id === autoLayout.id);
+    expect(autoLayout).toMatchObject({ type: 'layout', width: 300, height: 500, direction: 'vertical' });
+    expect(autoLayout.children.map((child: any) => child.id)).toEqual(['c6_title', 'c6_body', 'c6_cta']);
+    expect(elementById(doc, 'c6_title').content).toBe(longTitle);
+    expect(elementById(doc, 'c6_cta')).toMatchObject({ y: 228, height: 332 });
+    expect(doc.elements.some((element: any) => element.id === 'c6_agent_layout')).toBe(true);
+
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(doc, 'png', 1);
+    const comparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = window.document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      let changed = 0;
+      let layoutStrokePixels = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+      }
+      for (let x = 80; x < 380; x += 1) {
+        const offset = (80 * browserImage.width + x) * 4;
+        if (browserImage.data[offset] < 180 && browserImage.data[offset + 1] < 190) layoutStrokePixels += 1;
+      }
+      return { width: browserImage.width, height: browserImage.height, changed, layoutStrokePixels };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(comparison).toMatchObject({ width: 500, height: 650 });
+    expect(comparison.changed).toBe(0);
+    await page.context().close();
+  }, 60000);
+
 });

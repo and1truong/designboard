@@ -21,7 +21,7 @@ import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } fro
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
-export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line' | 'vector';
+export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line' | 'vector' | 'layout';
 
 type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 
@@ -423,7 +423,7 @@ function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, of
   const groupMap = new Map<string, string>();
   const takenElementIds = new Set(targetDocument?.elements.map((element) => element.id) ?? []);
   const takenGroupIds = new Set(targetDocument?.elements.flatMap((element) => element.groupId ? [element.groupId] : []) ?? []);
-  return elements.map((element) => {
+  const copies = elements.map((element) => {
     const copy = structuredClone(element);
     const sourceId = element.id;
     copy.id = createUniqueId(element.type, takenElementIds);
@@ -444,6 +444,15 @@ function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, of
     }
     return { copy, sourceId };
   });
+  const idMap = new Map(copies.map(({ copy, sourceId }) => [sourceId, copy.id]));
+  for (const { copy } of copies) {
+    if (copy.type !== 'layout') continue;
+    copy.children = copy.children.flatMap((child) => {
+      const remapped = idMap.get(child.id);
+      return remapped ? [{ ...child, id: remapped }] : [];
+    });
+  }
+  return copies;
 }
 
 export const useEditorStore = create<EditorState>((set, get) => ({
@@ -555,6 +564,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       ellipse: { width: 220, height: 220, fill: '#F59E0B', stroke: '#D97706', strokeWidth: 0, role: 'decoration' },
       line: { width: 260, height: 1, fill: '#111827', stroke: '#111827', strokeWidth: 5, role: 'decoration' },
       vector: { width: 240, height: 180, fill: '#8B5CF6', stroke: '#4F46E5', strokeWidth: 3, closed: true, role: 'decoration' },
+      layout: { width: 360, height: 260, direction: 'vertical', padding: 20, gap: 12, fill: '#FFFFFF', fillOpacity: 0, stroke: '#64748B', strokeWidth: 1, strokeOpacity: 0, role: 'decoration' },
     };
     const size = defaults[tool];
     const width = Number(size.width);

@@ -51,6 +51,26 @@ describe('SVG import/export subset', () => {
     expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
   });
 
+  it('skips persistent auto-layout frames with an explicit warning while keeping children editable', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'SVG auto layout'));
+    expect(core.execute({ type: 'element.create', payload: { id: 'title', type: 'text', x: 40, y: 40, width: 180, height: 40, content: 'Editable child' } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 40, y: 100, width: 100, height: 42 } }).ok).toBe(true);
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'cta'], padding: 16, gap: 10 } }).ok).toBe(true);
+
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported.ok).toBe(true);
+    expect(exported.data?.warnings.join('\n')).toContain('persistent auto-layout containers');
+    expect(exported.data?.svg).not.toContain('id="layout_main"');
+    expect(exported.data?.svg).toContain('id="title"');
+
+    const target = new EditorCore(createEmptyDocument(400, 300, 'SVG auto layout target'));
+    const imported = target.execute<{ elementIds: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(imported.ok).toBe(true);
+    expect(imported.data?.elementIds).toEqual(['svg_title', 'svg_cta']);
+    expect(target.getDocument().elements.some((element) => element.type === 'layout')).toBe(false);
+    expect(target.execute({ type: 'element.update', payload: { id: 'svg_title', content: 'Still editable' } }).ok).toBe(true);
+  });
+
   it('imports generic SVG group transforms into semantic editable geometry', () => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'Generic SVG'));
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(40 20)"><rect id="box" x="10" y="10" width="50" height="30" fill="rgb(255, 0, 0)"/><circle id="dot" cx="100" cy="80" r="10" fill="blue"/></g></svg>`;

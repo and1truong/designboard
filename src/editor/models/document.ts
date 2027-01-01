@@ -116,11 +116,40 @@ export const vectorElementSchema = baseElementSchema.extend({
   strokeOpacity: z.number().min(0).max(1).default(1),
 });
 
+export const layoutPaddingSchema = z.object({
+  top: z.number().min(0).max(500).default(16),
+  right: z.number().min(0).max(500).default(16),
+  bottom: z.number().min(0).max(500).default(16),
+  left: z.number().min(0).max(500).default(16),
+});
+
+export const layoutChildSchema = z.object({
+  id: z.string().min(1),
+  mainAxis: z.enum(['fixed', 'fill']).default('fixed'),
+  crossAxis: z.enum(['start', 'center', 'end', 'stretch']).optional(),
+});
+
+export const layoutElementSchema = baseElementSchema.extend({
+  type: z.literal('layout'),
+  direction: z.enum(['horizontal', 'vertical']).default('vertical'),
+  padding: layoutPaddingSchema.default({ top: 16, right: 16, bottom: 16, left: 16 }),
+  gap: z.number().min(0).max(500).default(12),
+  justify: z.enum(['start', 'center', 'end', 'space-between']).default('start'),
+  align: z.enum(['start', 'center', 'end', 'stretch']).default('start'),
+  children: z.array(layoutChildSchema).max(200).default([]),
+  fill: hexColor.default('#FFFFFF'),
+  fillOpacity: z.number().min(0).max(1).default(0),
+  stroke: hexColor.default('#64748B'),
+  strokeWidth: z.number().min(0).default(1),
+  strokeOpacity: z.number().min(0).max(1).default(0),
+});
+
 export const designElementSchema = z.discriminatedUnion('type', [
   textElementSchema,
   imageElementSchema,
   shapeElementSchema,
   vectorElementSchema,
+  layoutElementSchema,
 ]);
 
 export const assetSchema = z.object({
@@ -162,6 +191,9 @@ export type TextElement = z.infer<typeof textElementSchema>;
 export type ImageElement = z.infer<typeof imageElementSchema>;
 export type ShapeElement = z.infer<typeof shapeElementSchema>;
 export type VectorElement = z.infer<typeof vectorElementSchema>;
+export type LayoutElement = z.infer<typeof layoutElementSchema>;
+export type LayoutChild = z.infer<typeof layoutChildSchema>;
+export type LayoutPadding = z.infer<typeof layoutPaddingSchema>;
 export type DesignElement = z.infer<typeof designElementSchema>;
 export type ElementAnimation = z.infer<typeof animationSchema>;
 export type DesignAsset = z.infer<typeof assetSchema>;
@@ -171,7 +203,8 @@ export type DesignDocument = z.infer<typeof designDocumentSchema>;
 export type ElementPatch = Partial<Omit<TextElement, 'type' | 'id'>> &
   Partial<Omit<ImageElement, 'type' | 'id'>> &
   Partial<Omit<ShapeElement, 'type' | 'id'>> &
-  Partial<Omit<VectorElement, 'type' | 'id'>>;
+  Partial<Omit<VectorElement, 'type' | 'id'>> &
+  Partial<Omit<LayoutElement, 'type' | 'id'>>;
 
 export function createId(prefix = 'el'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -418,10 +451,25 @@ export function validateDocument(input: unknown): DesignDocument {
     if (ids.has(element.id)) throw new Error(`Duplicate element id: ${element.id}`);
     ids.add(element.id);
   }
+  const layoutOwners = new Map<string, string>();
   for (const element of parsed.elements) {
     if (element.type === 'text') element.styleRanges = normalizeTextStyleRanges(element.content, element.styleRanges);
     if ((element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector') && element.gradient) {
       element.gradient = normalizeShapeGradient(element.gradient);
+    }
+    if (element.type !== 'layout') continue;
+    const childIds = new Set<string>();
+    for (const child of element.children) {
+      if (child.id === element.id) throw new Error(`Auto layout ${element.id} cannot contain itself`);
+      if (childIds.has(child.id)) throw new Error(`Duplicate auto layout child ${child.id} in ${element.id}`);
+      childIds.add(child.id);
+      const target = parsed.elements.find((candidate) => candidate.id === child.id);
+      if (!target) throw new Error(`Auto layout ${element.id} references missing child ${child.id}`);
+      if (target.type === 'layout') throw new Error(`Nested auto layout child ${child.id} is not supported`);
+      if (target.pageId !== element.pageId) throw new Error(`Auto layout child ${child.id} must be on the same page as ${element.id}`);
+      const owner = layoutOwners.get(child.id);
+      if (owner) throw new Error(`Auto layout child ${child.id} belongs to both ${owner} and ${element.id}`);
+      layoutOwners.set(child.id, element.id);
     }
   }
   for (const element of parsed.elements) {

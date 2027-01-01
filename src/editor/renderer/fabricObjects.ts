@@ -407,6 +407,19 @@ export async function createFabricObject(element: DesignElement, document: Desig
     return mark(group, element);
   }
 
+  if (element.type === 'layout') {
+    const object = new Rect({
+      ...commonOptions(element),
+      width: Math.max(1, element.width),
+      height: Math.max(1, element.height),
+      fill: colorWithOpacity(element.fill, element.fillOpacity),
+      stroke: element.strokeWidth > 0 ? colorWithOpacity(element.stroke, element.strokeOpacity) : 'transparent',
+      strokeWidth: element.strokeWidth,
+      strokeUniform: true,
+    });
+    return mark(object, element);
+  }
+
   if (element.type === 'line') {
     const object = new Line([0, 0, Math.max(1, element.width), Math.max(1, element.height)], {
       ...commonOptions(element),

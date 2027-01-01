@@ -2,7 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement, type VectorElement } from './document';
 import { vectorScenePathData, type VectorPoint } from './vector';
 
-export const SVG_SUPPORT_SUMMARY = 'Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+export const SVG_SUPPORT_SUMMARY = 'Auto-layout container metadata is not exported. Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
 export type SvgExportResult = {
   svg: string;
@@ -67,6 +67,10 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     const anchor = element.align === 'center' ? 'middle' : element.align === 'right' ? 'end' : 'start';
     const x = element.align === 'center' ? element.x + element.width / 2 : element.align === 'right' ? element.x + element.width : element.x;
     return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${element.letterSpacing ? ` letter-spacing="${numberText(element.letterSpacing)}"` : ''}${transformAttribute(element)}>${escapeXml(element.content)}</text>`;
+  }
+  if (element.type === 'layout') {
+    warnings.push(`${element.id}: SVG export subset does not support persistent auto-layout containers; container frame skipped while children remain editable`);
+    return '';
   }
   if (element.type === 'vector') {
     const fillAttribute = element.closed ? ` fill="${element.gradient ? element.fill : element.fill}"` : ' fill="none"';

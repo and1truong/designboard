@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Circle, Copy, FileInput, Group, ImagePlus, Layers, Minus, MousePointer2, PenTool, Square, Trash2, Type, Ungroup } from 'lucide-react';
+import { Circle, Copy, FileInput, Frame, Group, ImagePlus, Layers, Minus, MousePointer2, PenTool, Square, Trash2, Type, Ungroup } from 'lucide-react';
 import { useEditorStore, type EditorTool } from '../stores/editorStore';
 import { LayersPanel } from './LayersPanel';
 
@@ -10,6 +10,7 @@ const tools: Array<{ id: EditorTool; label: string; icon: typeof MousePointer2; 
   { id: 'ellipse', label: 'Ellipse', icon: Circle, hint: 'O' },
   { id: 'line', label: 'Line', icon: Minus, hint: 'L' },
   { id: 'vector', label: 'Vector', icon: PenTool, hint: 'P' },
+  { id: 'layout', label: 'Layout', icon: Frame, hint: 'F' },
 ];
 
 export function Sidebar() {

@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, FlipHorizontal2, FlipVertical2, SendToBack } from 'lucide-react';
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
-import { getActivePageId, getPage, getPageFrame, type DesignElement, type ImageElement, type ShapeElement, type TextElement, type VectorElement } from '../editor/models/document';
+import { getActivePageId, getPage, getPageFrame, type DesignElement, type ImageElement, type LayoutElement, type ShapeElement, type TextElement, type VectorElement } from '../editor/models/document';
 import type { ShapeGradient } from '../editor/models/paint';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -23,6 +23,7 @@ function NumberField({ label, value, onCommit, step = 1, min }: { label: string;
       <input
         key={display}
         type="number"
+        aria-label={label}
         step={step}
         defaultValue={display}
         onBlur={(event) => commit(event.target.value)}
@@ -67,6 +68,7 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
       <label className="field">
         <span>Content</span>
         <textarea
+          aria-label="Content"
           key={element.content}
           defaultValue={element.content}
           rows={3}
@@ -80,7 +82,7 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
       <div className="field-grid">
         <label className="field compact">
           <span>Align</span>
-          <select value={element.align} onChange={(event) => update({ align: event.target.value })}>
+          <select aria-label="Align" value={element.align} onChange={(event) => update({ align: event.target.value })}>
             <option value="left">Left</option>
             <option value="center">Center</option>
             <option value="right">Right</option>
@@ -326,6 +328,105 @@ function ImageProperties({ element, update }: { element: ImageElement; update: (
         <button className="mini-button" onClick={() => update({ adjustments: undefined })}>Reset adjustments</button>
       </div>
     </>
+  );
+}
+
+function LayoutProperties({ element, update }: { element: LayoutElement; update: (patch: Record<string, unknown>) => void }) {
+  const document = useEditorStore((state) => state.document);
+  const execute = useEditorStore((state) => state.execute);
+  const updatePadding = (key: 'top' | 'right' | 'bottom' | 'left', value: number) => update({ padding: { ...element.padding, [key]: value } });
+  const childRows = element.children.map((child, index) => ({
+    child,
+    index,
+    element: document.elements.find((candidate) => candidate.id === child.id),
+  })).filter((row) => row.element);
+  const moveChild = (childId: string, delta: -1 | 1) => {
+    const entries = element.children.map((child) => ({ ...child }));
+    const index = entries.findIndex((child) => child.id === childId);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= entries.length) return;
+    [entries[index], entries[target]] = [entries[target], entries[index]];
+    execute({ type: 'layout.setChildren', payload: { id: element.id, children: entries } });
+  };
+
+  return (
+    <section className="auto-layout-panel">
+      <h3>Auto layout</h3>
+      <div className="field-grid">
+        <label className="field compact">
+          <span>Direction</span>
+          <select aria-label="Direction" value={element.direction} onChange={(event) => update({ direction: event.target.value })}>
+            <option value="vertical">Vertical</option>
+            <option value="horizontal">Horizontal</option>
+          </select>
+        </label>
+        <NumberField label="Gap" value={element.gap} min={0} onCommit={(gap) => update({ gap })} />
+      </div>
+      <div className="field-grid">
+        <NumberField label="Pad top" value={element.padding.top} min={0} onCommit={(value) => updatePadding('top', value)} />
+        <NumberField label="Pad right" value={element.padding.right} min={0} onCommit={(value) => updatePadding('right', value)} />
+      </div>
+      <div className="field-grid">
+        <NumberField label="Pad bottom" value={element.padding.bottom} min={0} onCommit={(value) => updatePadding('bottom', value)} />
+        <NumberField label="Pad left" value={element.padding.left} min={0} onCommit={(value) => updatePadding('left', value)} />
+      </div>
+      <div className="field-grid">
+        <label className="field compact">
+          <span>Justify</span>
+          <select aria-label="Justify" value={element.justify} onChange={(event) => update({ justify: event.target.value })}>
+            <option value="start">Start</option>
+            <option value="center">Center</option>
+            <option value="end">End</option>
+            <option value="space-between">Space between</option>
+          </select>
+        </label>
+        <label className="field compact">
+          <span>Align</span>
+          <select aria-label="Align" value={element.align} onChange={(event) => update({ align: event.target.value })}>
+            <option value="start">Start</option>
+            <option value="center">Center</option>
+            <option value="end">End</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </label>
+      </div>
+      <div className="field-grid">
+        <NumberField label="Fill opacity" value={element.fillOpacity * 100} min={0} onCommit={(value) => update({ fillOpacity: Math.min(100, value) / 100 })} />
+        <NumberField label="Stroke opacity" value={element.strokeOpacity * 100} min={0} onCommit={(value) => update({ strokeOpacity: Math.min(100, value) / 100 })} />
+      </div>
+      <NumberField label="Stroke width" value={element.strokeWidth} min={0} onCommit={(strokeWidth) => update({ strokeWidth })} />
+      <ColorField label="Frame fill" value={element.fill} onCommit={(fill) => update({ fill })} />
+      <ColorField label="Frame stroke" value={element.stroke} onCommit={(stroke) => update({ stroke })} />
+      <h3>Layout children</h3>
+      {!childRows.length && <p className="helper-text">Empty frame. Select this frame plus other elements, then choose Auto layout to add children.</p>}
+      {childRows.map(({ child, index, element: childElement }) => childElement && (
+        <div className="layout-child-row" key={child.id}>
+          <strong title={childElement.name ?? child.id}>{childElement.name ?? child.id}</strong>
+          <div className="layout-order-actions">
+            <button className="tiny-icon" aria-label={`Move ${child.id} up in layout`} disabled={index === 0} onClick={() => moveChild(child.id, -1)}>↑</button>
+            <button className="tiny-icon" aria-label={`Move ${child.id} down in layout`} disabled={index === element.children.length - 1} onClick={() => moveChild(child.id, 1)}>↓</button>
+          </div>
+          <label>
+            <span>Size</span>
+            <select aria-label={`Main size ${child.id}`} value={child.mainAxis} onChange={(event) => execute({ type: 'layout.updateChild', payload: { id: element.id, childId: child.id, mainAxis: event.target.value } })}>
+              <option value="fixed">Fixed</option>
+              <option value="fill">Fill</option>
+            </select>
+          </label>
+          <label>
+            <span>Anchor</span>
+            <select aria-label={`Anchor ${child.id}`} value={child.crossAxis ?? element.align} onChange={(event) => execute({ type: 'layout.updateChild', payload: { id: element.id, childId: child.id, crossAxis: event.target.value } })}>
+              <option value="start">Start</option>
+              <option value="center">Center</option>
+              <option value="end">End</option>
+              <option value="stretch">Stretch</option>
+            </select>
+          </label>
+          <button className="mini-button" aria-label={`Remove ${child.id} from layout`} onClick={() => execute({ type: 'layout.removeChild', payload: { id: element.id, childId: child.id } })}>Remove</button>
+        </div>
+      ))}
+      <p className="helper-text">Children are ordered in flow. Fill uses remaining main-axis space; anchors pin the cross axis when the frame resizes.</p>
+    </section>
   );
 }
 
@@ -679,6 +780,8 @@ export function PropertiesPanel() {
   const centerSelected = useEditorStore((state) => state.centerSelected);
   const reorderSelected = useEditorStore((state) => state.reorderSelected);
   const execute = useEditorStore((state) => state.execute);
+  const transaction = useEditorStore((state) => state.transaction);
+  const selectElements = useEditorStore((state) => state.selectElements);
   const [styleSourceId, setStyleSourceId] = useState<string | null>(null);
   const [vectorEditorOpen, setVectorEditorOpen] = useState(false);
   const selected = document.elements.find((element) => element.id === selectedIds[0]);
@@ -724,6 +827,33 @@ export function PropertiesPanel() {
             <button className="mini-button" disabled={selectedIds.length < 3} onClick={() => execute({ type: 'layout.distribute', payload: { ids: selectedIds, axis: 'horizontal' } })} title="Distribute horizontally">Distribute H</button>
             <button className="mini-button" disabled={selectedIds.length < 3} onClick={() => execute({ type: 'layout.distribute', payload: { ids: selectedIds, axis: 'vertical' } })} title="Distribute vertically">Distribute V</button>
           </div>
+          {(() => {
+            const selectedElements = selectedIds.map((id) => document.elements.find((element) => element.id === id)).filter((element): element is DesignElement => Boolean(element));
+            const layoutSelections = selectedElements.filter((element) => element.type === 'layout');
+            const existingLayout = layoutSelections.length === 1 ? layoutSelections[0] : undefined;
+            const childCandidates = selectedElements.filter((element) => element.type !== 'layout' && element.id !== existingLayout?.id);
+            const canApply = existingLayout ? childCandidates.length > 0 : layoutSelections.length === 0 && childCandidates.length >= 2;
+            return (
+              <div className="quick-row">
+                <button
+                  className="mini-button primary"
+                  disabled={!canApply}
+                  title={existingLayout ? 'Add selected elements to this auto layout' : 'Create an auto-layout frame around the selection'}
+                  onClick={() => {
+                    if (!canApply) return;
+                    if (existingLayout) {
+                      transaction('Add to auto layout', childCandidates.map((child) => ({ type: 'layout.addChild', payload: { id: existingLayout.id, childId: child.id } })));
+                      selectElements([existingLayout.id]);
+                      return;
+                    }
+                    const result = execute({ type: 'layout.apply', payload: { childIds: childCandidates.map((element) => element.id), direction: 'vertical', padding: 20, gap: 12 } });
+                    const layout = (result.data as { layout?: LayoutElement } | undefined)?.layout;
+                    if (result.ok && layout) selectElements([layout.id]);
+                  }}
+                >Auto layout</button>
+              </div>
+            );
+          })()}
         </section>
 
         <section>
@@ -769,7 +899,7 @@ export function PropertiesPanel() {
             >Paste style</button>
           </div>
           {selected.type === 'text' && <TextProperties element={selected} update={update} />}
-          {selected.type !== 'text' && selected.type !== 'image' && <ShapeProperties element={selected} update={update} />}
+          {['rectangle','ellipse','line','vector'].includes(selected.type) && <ShapeProperties element={selected as ShapeElement | VectorElement} update={update} />}
           {selected.type === 'vector' && (
             <>
               <label className="field compact checkbox-field">
@@ -782,6 +912,7 @@ export function PropertiesPanel() {
           {selected.type === 'image' && <ImageProperties element={selected} update={update} />}
         </section>
 
+        {selected.type === 'layout' && <LayoutProperties element={selected} update={update} />}
         <ShadowProperties element={selected} update={update} />
         <AnimationProperties element={selected} update={update} />
         <SemanticProperties key={selected.id} element={selected} update={update} />

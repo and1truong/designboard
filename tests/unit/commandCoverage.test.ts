@@ -41,6 +41,8 @@ describe('EditorCore command coverage audit', () => {
       { type: 'element.create', payload: { id: 'shape_c', type: 'line', x: 680, y: 240, width: 140, height: 4, stroke: '#333333', strokeWidth: 4, role: 'decoration' } },
       { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset_coverage', x: 80, y: 380, width: 100, height: 80, cropX: 5, cropY: 5, cropWidth: 80, cropHeight: 60, panX: 12, panY: -6, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 }, role: 'image' } },
       { type: 'element.create', payload: { id: 'vector_1', type: 'vector', x: 480, y: 380, width: 160, height: 100, closed: true, points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.4 }, { x: 0.4, y: 0.9 }], role: 'decoration' } },
+      { type: 'element.create', payload: { id: 'auto_title', type: 'text', content: 'Auto title', x: 520, y: 520, width: 180, height: 40, fontSize: 24 } },
+      { type: 'element.create', payload: { id: 'auto_cta', type: 'rectangle', x: 520, y: 580, width: 120, height: 48, fill: '#4F46E5' } },
       { type: 'element.update', payload: { id: 'headline', x: 90 } },
       { type: 'text.format', payload: { id: 'headline', start: 0, end: 2, style: { fontWeight: 700, color: '#4F46E5' } } },
       { type: 'vector.addNode', payload: { id: 'vector_1', index: 1, x: 0.5, y: 0.5, outX: 0.1, outY: -0.1 } },
@@ -65,6 +67,11 @@ describe('EditorCore command coverage audit', () => {
       { type: 'layer.forward', payload: { id: 'shape_a' } },
       { type: 'layer.backward', payload: { id: 'shape_a' } },
       { type: 'layer.reorder', payload: { id: 'shape_a', index: 1 } },
+      { type: 'layout.apply', payload: { id: 'auto_layout', childIds: ['auto_title', 'auto_cta'], direction: 'vertical', padding: 16, gap: 10 } },
+      { type: 'layout.addChild', payload: { id: 'auto_layout', childId: 'shape_c', index: 2, crossAxis: 'center' } },
+      { type: 'layout.updateChild', payload: { id: 'auto_layout', childId: 'shape_c', mainAxis: 'fill', crossAxis: 'stretch' } },
+      { type: 'layout.removeChild', payload: { id: 'auto_layout', childId: 'shape_c' } },
+      { type: 'layout.setChildren', payload: { id: 'auto_layout', children: [{ id: 'auto_title', crossAxis: 'stretch' }, { id: 'auto_cta', mainAxis: 'fill' }] } },
       { type: 'layout.center', payload: { id: 'headline', axis: 'horizontal' } },
       { type: 'layout.align', payload: { ids: ['shape_a', 'shape_b'], edge: 'top' } },
       { type: 'layout.distribute', payload: { ids: ['shape_a', 'shape_b', 'shape_c'], axis: 'horizontal' } },
@@ -98,7 +105,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(65);
+    expect(expected).toHaveLength(70);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

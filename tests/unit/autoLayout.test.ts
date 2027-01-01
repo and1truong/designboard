@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { EditorCore } from '../../src/editor/core/EditorCore';
+import { createEmptyDocument, parseDocument, serializeDocument, validateDocument, type LayoutElement } from '../../src/editor/models/document';
+
+function seedCore(): EditorCore {
+  const core = new EditorCore(createEmptyDocument(900, 700, 'Auto layout test'));
+  for (const command of [
+    { type: 'element.create', payload: { id: 'title', type: 'text', content: 'Short title', x: 100, y: 100, width: 220, height: 48, fontSize: 32 } },
+    { type: 'element.create', payload: { id: 'body', type: 'text', content: 'Body copy', x: 140, y: 180, width: 180, height: 40, fontSize: 20 } },
+    { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 180, y: 260, width: 120, height: 56, fill: '#6366F1' } },
+  ]) {
+    const result = core.execute(command);
+    expect(result.ok, result.error).toBe(true);
+  }
+  return core;
+}
+
+function element(core: EditorCore, id: string) {
+  const found = core.getDocument().elements.find((item) => item.id === id);
+  expect(found, id).toBeTruthy();
+  return found!;
+}
+
+function layout(core: EditorCore, id = 'layout_main'): LayoutElement {
+  const found = element(core, id);
+  expect(found.type).toBe('layout');
+  return found as LayoutElement;
+}
+
+describe('auto layout semantic model and commands', () => {
+  it('applies vertical flow with padding, gap, ordering and one undo/redo step', () => {
+    const core = seedCore();
+    const result = core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body', 'cta'], direction: 'vertical', padding: 20, gap: 12 } });
+    expect(result.ok, result.error).toBe(true);
+
+    expect(layout(core)).toMatchObject({ x: 80, y: 80, width: 260, height: 208, direction: 'vertical', gap: 12 });
+    expect(element(core, 'title')).toMatchObject({ x: 100, y: 100, width: 220, height: 48 });
+    expect(element(core, 'body')).toMatchObject({ x: 100, y: 160, width: 180, height: 40 });
+    expect(element(core, 'cta')).toMatchObject({ x: 100, y: 212, width: 120, height: 56 });
+    expect(core.getDocument().elements.findIndex((item) => item.id === 'layout_main')).toBeLessThan(core.getDocument().elements.findIndex((item) => item.id === 'title'));
+
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(core.getDocument().elements.some((item) => item.type === 'layout')).toBe(false);
+    expect(element(core, 'body')).toMatchObject({ x: 140, y: 180 });
+    expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
+    expect(element(core, 'body')).toMatchObject({ x: 100, y: 160 });
+  });
+
+  it('supports horizontal flow, fill sizing, cross-axis anchors and resize reflow', () => {
+    const core = seedCore();
+    expect(core.execute({
+      type: 'layout.apply',
+      payload: {
+        id: 'layout_main',
+        x: 40,
+        y: 40,
+        width: 420,
+        height: 180,
+        direction: 'horizontal',
+        padding: { top: 20, right: 30, bottom: 20, left: 30 },
+        gap: 20,
+        align: 'center',
+        children: [
+          { id: 'title', mainAxis: 'fill', crossAxis: 'stretch' },
+          { id: 'body', mainAxis: 'fixed', crossAxis: 'end' },
+          { id: 'cta', mainAxis: 'fixed', crossAxis: 'start' },
+        ],
+      },
+    }).ok).toBe(true);
+
+    expect(element(core, 'title')).toMatchObject({ x: 70, y: 60, width: 20, height: 140 });
+    expect(element(core, 'body')).toMatchObject({ x: 110, y: 160, width: 180, height: 40 });
+    expect(element(core, 'cta')).toMatchObject({ x: 310, y: 60, width: 120, height: 56 });
+
+    expect(core.execute({ type: 'element.update', payload: { id: 'layout_main', width: 300, height: 500 } }).ok).toBe(true);
+    expect(element(core, 'title')).toMatchObject({ x: 70, y: 60, width: 1, height: 460 });
+    expect(element(core, 'body')).toMatchObject({ x: 91, y: 480, width: 180, height: 40 });
+    expect(element(core, 'cta')).toMatchObject({ x: 291, y: 60, width: 120, height: 56 });
+  });
+
+  it('uses layout align as the default child anchor while allowing per-child overrides', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body'], direction: 'vertical', padding: 20, width: 400, height: 260, x: 0, y: 0, align: 'end' } }).ok).toBe(true);
+    expect(element(core, 'title').x).toBe(160);
+    expect(element(core, 'body').x).toBe(200);
+    expect(core.execute({ type: 'layout.updateChild', payload: { id: 'layout_main', childId: 'body', crossAxis: 'start' } }).ok).toBe(true);
+    expect(element(core, 'body').x).toBe(20);
+    expect(element(core, 'title').x).toBe(160);
+  });
+
+  it('reports long-title text overflow and auto-layout container overflow after content/frame changes', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body'], direction: 'vertical', padding: 10, gap: 10, x: 20, y: 20, width: 320, height: 120 } }).ok).toBe(true);
+    const longTitle = 'A very long editable Vietnamese headline thay đổi độ dài để kiểm tra wrapping và báo tràn trong auto layout';
+    expect(core.execute({ type: 'element.update', payload: { id: 'title', content: longTitle } }).ok).toBe(true);
+    const overflow = core.validate(['text-overflow']);
+    expect(overflow.issues.some((issue) => issue.code === 'TEXT_OVERFLOW' && issue.elementId === 'title')).toBe(true);
+
+    expect(core.execute({ type: 'element.update', payload: { id: 'layout_main', height: 90 } }).ok).toBe(true);
+    const layoutOverflow = core.validate(['auto-layout-overflow']);
+    expect(layoutOverflow.issues.some((issue) => issue.code === 'AUTO_LAYOUT_OVERFLOW' && issue.elementId === 'body' && issue.otherElementId === 'layout_main')).toBe(true);
+  });
+
+  it('adds, reorders, updates and removes children with undo for each operation', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title'], padding: 20 } }).ok).toBe(true);
+    expect(core.execute({ type: 'layout.addChild', payload: { id: 'layout_main', childId: 'body', index: 0, crossAxis: 'center' } }).ok).toBe(true);
+    expect(layout(core).children.map((child) => child.id)).toEqual(['body', 'title']);
+    expect(core.execute({ type: 'layout.addChild', payload: { id: 'layout_main', childId: 'cta', index: 2, mainAxis: 'fill' } }).ok).toBe(true);
+    expect(layout(core).children.map((child) => child.id)).toEqual(['body', 'title', 'cta']);
+    expect(layout(core).children[2]).toMatchObject({ mainAxis: 'fill' });
+
+    expect(core.execute({ type: 'layout.updateChild', payload: { id: 'layout_main', childId: 'cta', crossAxis: 'stretch' } }).ok).toBe(true);
+    expect(layout(core).children[2].crossAxis).toBe('stretch');
+    const widthAfterStretch = element(core, 'cta').width;
+    expect(widthAfterStretch).toBe(layout(core).width - 40);
+
+    expect(core.execute({ type: 'layout.removeChild', payload: { id: 'layout_main', childId: 'cta' } }).ok).toBe(true);
+    expect(layout(core).children.map((child) => child.id)).toEqual(['body', 'title']);
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(layout(core).children.map((child) => child.id)).toEqual(['body', 'title', 'cta']);
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(layout(core).children[2].crossAxis).toBeUndefined();
+  });
+
+  it('rejects duplicate ownership and nested layout atomically', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title'] } }).ok).toBe(true);
+    const before = serializeDocument(core.getDocument());
+    const nested = core.execute({ type: 'layout.apply', payload: { id: 'layout_nested', childIds: ['title', 'layout_main'] } });
+    expect(nested.ok).toBe(false);
+    expect(serializeDocument(core.getDocument())).toBe(before);
+  });
+
+  it('removes references when a child is deleted and remaps children when a page is duplicated', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body'] } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.delete', payload: { id: 'body' } }).ok).toBe(true);
+    expect(layout(core).children.map((child) => child.id)).toEqual(['title']);
+
+    expect(core.execute({ type: 'page.duplicate', payload: { id: 'page_1', newId: 'page_copy' } }).ok).toBe(true);
+    const copyLayout = core.getDocument().elements.find((item) => item.type === 'layout' && item.pageId === 'page_copy') as LayoutElement | undefined;
+    expect(copyLayout).toBeTruthy();
+    expect(copyLayout!.children).toHaveLength(1);
+    expect(copyLayout!.children[0].id).not.toBe('title');
+    expect(core.getDocument().elements.some((item) => item.id === copyLayout!.children[0].id && item.pageId === 'page_copy')).toBe(true);
+  });
+
+  it('creates an empty layout element and normalizes numeric or partial padding patches', () => {
+    const core = new EditorCore(createEmptyDocument(900, 700, 'Empty layout test'));
+    expect(core.execute({ type: 'element.create', payload: { id: 'empty_layout', type: 'layout', x: 30, y: 40, width: 220, height: 160 } }).ok).toBe(true);
+    expect(layout(core, 'empty_layout')).toMatchObject({ x: 30, y: 40, width: 220, height: 160, direction: 'vertical', fillOpacity: 0, strokeOpacity: 0, children: [] });
+
+    expect(core.execute({ type: 'element.update', payload: { id: 'empty_layout', padding: 24 } }).ok).toBe(true);
+    expect(layout(core, 'empty_layout').padding).toEqual({ top: 24, right: 24, bottom: 24, left: 24 });
+    expect(core.execute({ type: 'element.update', payload: { id: 'empty_layout', padding: { left: 8 } } }).ok).toBe(true);
+    expect(layout(core, 'empty_layout').padding).toEqual({ top: 24, right: 24, bottom: 24, left: 8 });
+  });
+
+  it('serializes layout documents and rejects dangling child references', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title'], padding: 20 } }).ok).toBe(true);
+    const roundtrip = parseDocument(serializeDocument(core.getDocument()));
+    const roundtripLayout = roundtrip.elements.find((item) => item.id === 'layout_main') as LayoutElement;
+    expect(roundtripLayout).toMatchObject({ type: 'layout', direction: 'vertical', gap: 12 });
+    expect(roundtripLayout.children[0].id).toBe('title');
+
+    const invalid = structuredClone(roundtrip);
+    invalid.elements = invalid.elements.filter((item) => item.id !== 'title');
+    expect(() => validateDocument(invalid)).toThrow(/missing child/);
+  });
+});

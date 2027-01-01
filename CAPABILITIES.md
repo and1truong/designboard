@@ -18,7 +18,7 @@ Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau comm
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
 | GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/mask/pan/adjustments/shadow/share/animation/gradient/stroke-opacity/vector-node editing. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
-| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 65 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
+| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 70 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
 Kết luận dependency A1: **PASS có bằng chứng**. Core command/model/data/generation/template chỉ phụ thuộc TypeScript/Zod và các module cùng core; không phụ thuộc React, DOM, Canvas, Fabric, MCP, browser APIs hay cloud services. Điều này được guard bằng D1.
 
@@ -93,6 +93,11 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `layer.forward` | layer | V | V | V | V | GUI layer row button có browser click regression B5; core C1. |
 | `layer.backward` | layer | V | V | V | V | GUI layer row button có browser click regression B5; core C1. |
 | `layer.reorder` | layer | N/A | V | V | V | Composition helper documented trong registry/CAPABILITY_MATRIX: GUI forward/backward compose arbitrary reordering; không cần numeric-index control riêng. |
+| `layout.apply` | auto layout | V | V | V | V | GUI multi-selection Auto layout browser regression C6; CLI/MCP generic transaction fixtures; core ordering/padding/gap/undo unit coverage. |
+| `layout.setChildren` | auto layout | V | V | V | V | GUI child up/down rows execute canonical atomic child-list replacement; browser reorder/undo/redo regression C6; core/CLI/MCP coverage. |
+| `layout.addChild` | auto layout | V | V | V | V | GUI select existing layout plus elements then Auto layout browser regression C6; core reorder/index/unit và CLI/MCP generic fixtures. |
+| `layout.removeChild` | auto layout | V | V | V | V | GUI child Remove row browser regression C6; undo keeps detached element editable; CLI/MCP generic fixtures. |
+| `layout.updateChild` | auto layout | V | V | V | V | GUI Fixed/Fill size và Start/Center/End/Stretch anchor selects browser regression C6; resize/fill/anchor unit coverage và CLI/MCP fixtures. |
 | `layout.center` | layout | V | V | V | V | GUI Center H/V buttons có browser click regression B5; core C1. |
 | `layout.align` | layout | V | V | V | V | GUI Align edge buttons + browser regression arrange/style-copy; core C1. |
 | `layout.distribute` | layout | V | V | V | V | GUI Distribute H/V buttons + browser regression arrange/style-copy; core/CLI test. |
@@ -132,6 +137,7 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Layer forward/backward | `layer.forward/backward` | layer row forward/backward click regression B5 | V |
 | Center selection | `layout.center` | Center horizontally/vertically click regression B5 | V |
 | Multi-select transform | transaction `element.update` | multi-select drag E2E | V |
+| Auto layout/constraints | `layout.apply/setChildren/addChild/removeChild/updateChild` | C6 browser regression cho create/add/remove/reorder, direction/padding/gap, resize portrait, fill/anchors, long-title overflow validation, save/reopen và render parity | V |
 | Flip | `transform.flip` | flip GUI E2E | V |
 | Undo/redo | `history.undo/redo` hoặc SDK undo/redo | keyboard E2E + transaction tests | V |
 | Export/import SVG editable subset | `svg.export` / `svg.import` | TopBar download + Sidebar file browser regression, drag/reopen, warning/error dialogs | V |
@@ -139,7 +145,7 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Export animation WebM | SDK `exportAnimationWebm` / animation export adapter | GUI/WebM export E2E | V |
 | Inspect/validate | `document.inspect/validate.*` | SDK/MCP tests + GUI Inspect/Validate click regression B5 | V |
 
-Ước tính audit sau B5/issue #16, C2 paint regression và C5 vector regression: **26/26 nhóm outcome GUI có mapping API structural và browser/API regression khá trực tiếp**. Không còn nhóm structural parity/test gap trong ma trận outcome; các N/A trong command matrix là alias/composition/read-model đã ghi ngoại lệ riêng.
+Ước tính audit sau B5/issue #16, C2 paint regression và C5 vector regression: **27/27 nhóm outcome GUI có mapping API structural và browser/API regression khá trực tiếp**. Không còn nhóm structural parity/test gap trong ma trận outcome; các N/A trong command matrix là alias/composition/read-model đã ghi ngoại lệ riêng.
 
 ## Phát hiện A1 cần xử lý
 

@@ -248,9 +248,18 @@ export function scaleElementsToFrame(elements: readonly DesignElement[], source:
       copy.panX = Math.round(copy.panX * scale * 100) / 100;
       copy.panY = Math.round(copy.panY * scale * 100) / 100;
     }
+    if (copy.type === 'layout') {
+      copy.gap = Math.round(copy.gap * scale * 100) / 100;
+      copy.padding = {
+        top: Math.round(copy.padding.top * scale * 100) / 100,
+        right: Math.round(copy.padding.right * scale * 100) / 100,
+        bottom: Math.round(copy.padding.bottom * scale * 100) / 100,
+        left: Math.round(copy.padding.left * scale * 100) / 100,
+      };
+    }
     if (copy.type !== 'text' && copy.type !== 'image') {
       copy.strokeWidth = Math.round(copy.strokeWidth * scale * 100) / 100;
-      if (copy.type !== 'vector') copy.radius = Math.round(copy.radius * scale * 100) / 100;
+      if (copy.type !== 'vector' && copy.type !== 'layout') copy.radius = Math.round(copy.radius * scale * 100) / 100;
     }
     return copy;
   });

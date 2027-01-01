@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assetSchema, designDocumentSchema, shadowSchema } from '../models/document';
+import { assetSchema, designDocumentSchema, layoutChildSchema, shadowSchema } from '../models/document';
 import { shapeGradientSchema } from '../models/paint';
 import { imageAdjustmentsSchema, imageMaskSchema } from '../models/imageEdit';
 import { richTextStyleSchema } from '../models/textStyles';
@@ -14,6 +14,38 @@ const unknownValue = z.unknown();
 const stringArray = z.array(z.string());
 const ids = z.array(id).min(1);
 const patch = z.record(z.string(), z.unknown());
+
+const layoutPaddingInputSchema = z.union([
+  z.number().min(0).max(500),
+  z.looseObject({
+    top: z.number().min(0).max(500).optional(),
+    right: z.number().min(0).max(500).optional(),
+    bottom: z.number().min(0).max(500).optional(),
+    left: z.number().min(0).max(500).optional(),
+  }),
+]);
+const layoutChildInputSchema = z.union([
+  id,
+  z.looseObject({
+    id,
+    mainAxis: z.enum(['fixed', 'fill']).optional(),
+    crossAxis: z.enum(['start', 'center', 'end', 'stretch']).optional(),
+  }),
+]);
+const layoutConfigFields = {
+  direction: z.enum(['horizontal', 'vertical']).optional(),
+  padding: layoutPaddingInputSchema.optional(),
+  gap: z.number().min(0).max(500).optional(),
+  justify: z.enum(['start', 'center', 'end', 'space-between']).optional(),
+  align: z.enum(['start', 'center', 'end', 'stretch']).optional(),
+};
+const layoutChildMutationFields = {
+  childId: optionalId,
+  elementId: optionalId,
+  mainAxis: z.enum(['fixed', 'fill']).optional(),
+  crossAxis: z.enum(['start', 'center', 'end', 'stretch']).optional(),
+};
+
 
 const emptyPayload = z.looseObject({});
 const idPayload = z.looseObject({ id });
@@ -38,6 +70,13 @@ const elementPatchPayload = z.looseObject({
   panY: numberValue.optional(),
   mask: imageMaskSchema.optional(),
   adjustments: imageAdjustmentsSchema.optional(),
+  direction: z.enum(['horizontal', 'vertical']).optional(),
+  padding: layoutPaddingInputSchema.optional(),
+  gap: z.number().min(0).max(500).optional(),
+  justify: z.enum(['start', 'center', 'end', 'space-between']).optional(),
+  align: z.enum(['start', 'center', 'end', 'stretch']).optional(),
+  children: z.array(layoutChildSchema).max(200).optional(),
+  fillOpacity: z.number().min(0).max(1).optional(),
   shadow: shadowSchema.optional(),
 });
 const transformMovePayload = z.union([
@@ -53,7 +92,7 @@ const alignEdgeValue = z.enum(['left', 'right', 'centerX', 'horizontal', 'top', 
 
 const queryPayload = z.looseObject({
   id: optionalId,
-  type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line', 'vector']).optional(),
+  type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line', 'vector', 'layout']).optional(),
   role: stringValue.optional(),
   groupId: stringValue.optional(),
   pageId: stringValue.optional(),
@@ -82,7 +121,6 @@ const presetDuplicateMutationPayload = z.looseObject({ ...formatTargetFields, id
 const vectorNodeIndex = z.number().int().min(0).max(199);
 const vectorNodeMutationPayload = z.looseObject({ id, index: vectorNodeIndex });
 const vectorHandleSideSchema = z.union([z.looseObject({ x: z.number().min(-2).max(2).optional(), y: z.number().min(-2).max(2).optional() }), z.null()]);
-
 export type GuiSupport = 'direct' | 'composition' | 'agent-facing' | 'adapter';
 export type SurfaceSupport = 'generic' | 'convenience' | 'direct';
 
@@ -278,11 +316,12 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     type: 'element.create', description: 'Create a text, image, rectangle, ellipse, or line element.',
     payloadSchema: z.looseObject({
       id: optionalId,
-      type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line', 'vector']).optional(),
+      type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line', 'vector', 'layout']).optional(),
       x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(),
       pageId: stringValue.optional(), assetId: stringValue.optional(), content: stringValue.optional(),
       fill: stringValue.optional(), gradient: shapeGradientSchema.optional(), stroke: stringValue.optional(), strokeWidth: numberValue.optional(), strokeOpacity: numberValue.optional(), radius: numberValue.optional(), shadow: shadowSchema.optional(),
       points: z.array(vectorPointSchema).min(2).max(200).optional(), closed: booleanValue.optional(),
+      direction: z.enum(['horizontal', 'vertical']).optional(), padding: layoutPaddingInputSchema.optional(), gap: z.number().min(0).max(500).optional(), justify: z.enum(['start', 'center', 'end', 'space-between']).optional(), align: z.enum(['start', 'center', 'end', 'stretch']).optional(), children: z.array(layoutChildSchema).max(200).optional(), fillOpacity: z.number().min(0).max(1).optional(),
       cropX: numberValue.optional(), cropY: numberValue.optional(), cropWidth: numberValue.optional(), cropHeight: numberValue.optional(), panX: numberValue.optional(), panY: numberValue.optional(), mask: imageMaskSchema.optional(), adjustments: imageAdjustmentsSchema.optional(),
     }),
     examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120, gradient: { type: 'linear', angle: 25, stops: [{ offset: 0, color: '#6366F1' }, { offset: 1, color: '#EC4899' }] } }, gui: directGui('src/stores/editorStore.ts'),
@@ -420,6 +459,55 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   defineCommand({
     type: 'layer.reorder', description: 'Move an element to an arbitrary layer index.',
     payloadSchema: z.looseObject({ id, index: numberValue }), examplePayload: { id: 'shape', index: 0 }, gui: compositionGui('Forward/backward controls compose arbitrary reordering; no separate index field is exposed', 'reorderSelected'),
+  }),
+  defineCommand({
+    type: 'layout.apply', description: 'Create a persistent auto-layout frame around ordered child elements and immediately solve their positions.',
+    payloadSchema: z.looseObject({
+      id: optionalId,
+      pageId: stringValue.optional(),
+      childIds: z.array(id).min(1).max(200).optional(),
+      ids: z.array(id).min(1).max(200).optional(),
+      children: z.array(layoutChildInputSchema).min(1).max(200).optional(),
+      x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(),
+      fill: stringValue.optional(), fillOpacity: z.number().min(0).max(1).optional(), stroke: stringValue.optional(), strokeWidth: numberValue.optional(), strokeOpacity: numberValue.optional(),
+      ...layoutConfigFields,
+    }),
+    examplePayload: { childIds: ['headline', 'cta'], direction: 'vertical', padding: 24, gap: 16 },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Multi-selection Auto layout button executes this canonical command', 'layout.apply'),
+    testEvidence: ['tests/unit/autoLayout.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'layout.setChildren', description: 'Replace the ordered child list and per-child constraints of an auto-layout frame atomically.',
+    payloadSchema: z.looseObject({
+      id,
+      childIds: z.array(id).max(200).optional(),
+      ids: z.array(id).max(200).optional(),
+      children: z.array(layoutChildInputSchema).max(200).optional(),
+    }),
+    examplePayload: { id: 'layout_1', children: [{ id: 'headline', mainAxis: 'fixed', crossAxis: 'stretch' }] },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Auto-layout child constraint controls update the canonical child list', 'layout.setChildren'),
+    testEvidence: ['tests/unit/autoLayout.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'layout.addChild', description: 'Add an element to an auto-layout frame or move an existing child to a new order index.',
+    payloadSchema: z.looseObject({ id, ...layoutChildMutationFields, index: z.number().int().min(0).max(200).optional() }),
+    examplePayload: { id: 'layout_1', childId: 'cta', index: 1, crossAxis: 'center' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Selecting an existing layout plus additional elements appends them through this canonical command', 'layout.addChild'),
+    testEvidence: ['tests/unit/autoLayout.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'layout.removeChild', description: 'Remove one element from an auto-layout frame without deleting the element.',
+    payloadSchema: z.looseObject({ id, childId: optionalId, elementId: optionalId }),
+    examplePayload: { id: 'layout_1', childId: 'cta' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Auto-layout child rows expose remove controls for this canonical command', 'layout.removeChild'),
+    testEvidence: ['tests/unit/autoLayout.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'layout.updateChild', description: 'Update fixed/fill main-axis sizing and start/center/end/stretch cross-axis anchoring for one auto-layout child.',
+    payloadSchema: z.looseObject({ id, ...layoutChildMutationFields }),
+    examplePayload: { id: 'layout_1', childId: 'headline', mainAxis: 'fixed', crossAxis: 'stretch' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Auto-layout child rows expose size and anchor selects for this canonical command', 'layout.updateChild'),
+    testEvidence: ['tests/unit/autoLayout.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'layout.center', description: 'Center an element on the canvas horizontally, vertically, or both.',

@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { PropertiesPanel } from './components/PropertiesPanel';
 import { Viewport } from './components/Viewport';
 import { useEditorStore } from './stores/editorStore';
+
+const PropertiesPanel = lazy(() => import('./components/PropertiesPanel').then((module) => ({ default: module.PropertiesPanel })));
 
 export default function App() {
   const initialize = useEditorStore((state) => state.initialize);
@@ -21,7 +22,7 @@ export default function App() {
       <div className="workspace-row">
         <Sidebar />
         {hydrated ? <Viewport /> : <div className="loading-state">Đang khôi phục thiết kế local…</div>}
-        <PropertiesPanel />
+        <Suspense fallback={<aside className="properties-panel"><div className="loading-state">Đang tải properties…</div></aside>}><PropertiesPanel /></Suspense>
       </div>
     </div>
   );

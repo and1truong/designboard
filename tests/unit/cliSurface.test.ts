@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(65);
+    expect(registry).toHaveLength(70);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -56,6 +56,13 @@ describe('design CLI audit surface', () => {
         { type: 'style.copy', payload: { sourceId: 'a', targetId: 'b' } },
         { type: 'transform.flip', payload: { id: 'b', axis: 'both' } },
         { type: 'layout.distribute', payload: { ids: ['a', 'b', 'c'], axis: 'horizontal' } },
+        { type: 'element.create', payload: { id: 'cli_auto_title', type: 'text', content: 'CLI auto layout', x: 100, y: 360, width: 220, height: 44, fontSize: 24 } },
+        { type: 'element.create', payload: { id: 'cli_auto_cta', type: 'rectangle', x: 100, y: 430, width: 130, height: 52, fill: '#4F46E5' } },
+        { type: 'layout.apply', payload: { id: 'cli_auto_layout', childIds: ['cli_auto_title', 'cli_auto_cta'], direction: 'vertical', padding: 16, gap: 10 } },
+        { type: 'layout.updateChild', payload: { id: 'cli_auto_layout', childId: 'cli_auto_cta', mainAxis: 'fill', crossAxis: 'stretch' } },
+        { type: 'layout.removeChild', payload: { id: 'cli_auto_layout', childId: 'cli_auto_cta' } },
+        { type: 'layout.addChild', payload: { id: 'cli_auto_layout', childId: 'cli_auto_cta', index: 1, crossAxis: 'center' } },
+        { type: 'layout.setChildren', payload: { id: 'cli_auto_layout', children: [{ id: 'cli_auto_title', crossAxis: 'stretch' }, { id: 'cli_auto_cta', mainAxis: 'fixed', crossAxis: 'center' }] } },
         { type: 'svg.export', payload: {} },
         { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(20 10)"><rect id="cli_svg_box" x="10" y="10" width="40" height="30" fill="#00AAFF"/></g></svg>' } },
         { type: 'page.add', payload: { id: 'page_tall', name: 'Tall page', width: 450, height: 700, background: '#111827' } },
@@ -74,7 +81,7 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual(Array.from({ length: 27 }, (_, index) => index));
     const output = JSON.parse(await readFile(input, 'utf8'));
     const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
     expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
@@ -94,6 +101,11 @@ describe('design CLI audit surface', () => {
     expect(b.shadow).toMatchObject({ opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 });
     const headline = output.elements.find((element: { id: string }) => element.id === 'headline');
     expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { color: '#FF00FF', fontWeight: 700 } }]);
+    const cliAutoLayout = output.elements.find((element: { id: string }) => element.id === 'cli_auto_layout');
+    expect(cliAutoLayout).toMatchObject({ type: 'layout', direction: 'vertical', gap: 10 });
+    expect(cliAutoLayout.children.map((child: { id: string }) => child.id)).toEqual(['cli_auto_title', 'cli_auto_cta']);
+    const cliAutoTitle = output.elements.find((element: { id: string }) => element.id === 'cli_auto_title');
+    expect(cliAutoTitle.width).toBe(cliAutoLayout.width - 32);
     expect(output.pages.find((page: { id: string }) => page.id === 'page_tall')).toMatchObject({ width: 500, height: 700, background: '#111827' });
     expect(output.pages[0].id).toBe('page_tall');
     expect(output.revision).toBe(1);

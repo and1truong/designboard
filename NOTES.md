@@ -40,6 +40,11 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
+- #49 — Define grouped elements inside auto-layout frames: https://github.com/and1truong/designboard/issues/49
+- #48 — Recursive duplication semantics for auto-layout frames: https://github.com/and1truong/designboard/issues/48
+- #47 — Round-trip auto-layout metadata through SVG: https://github.com/and1truong/designboard/issues/47
+- #46 — Direct canvas interaction for auto-layout frames and child reordering: https://github.com/and1truong/designboard/issues/46
+- #45 — Support nested auto-layout containers: https://github.com/and1truong/designboard/issues/45
 - #44 — Direct canvas vector node and Bézier handle editing UX: https://github.com/and1truong/designboard/issues/44
 - #39 — Clarify validation summary when only warnings are present: https://github.com/and1truong/designboard/issues/39
 - #41 — Cloud design rows ellipsize long workspace metadata: https://github.com/and1truong/designboard/issues/41
@@ -61,13 +66,23 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
 
+## Auto-layout implementation notes từ C6
+
+- Auto layout là element `layout` persistent trong flat list, không lồng nhau; `children` là ordered references theo ID và child vẫn editable độc lập. Một child chỉ thuộc một layout và phải cùng page; schema validate duplicate/self/missing/nested/cross-page/duplicate-owner.
+- Solver chạy trong `EditorCore.execute/transaction/replaceDocument` trước validation/history emission. Đừng tách solver thành mutation thứ hai nếu không undo sẽ bẻ reflow khỏi edit gốc.
+- `fill` chia phần main-axis còn lại với minimum 1px; oversized fixed child vẫn giữ kích thước và được `AUTO_LAYOUT_OVERFLOW` cảnh báo. `crossAxis` absent thì inherit `layout.align`.
+- Default fill/stroke opacity của auto-layout frame là 0 để bọc selection không làm đổi visual artifact. Nếu muốn frame visible phải chỉnh explicit fill/stroke opacity.
+- Copy/paste, page duplication/format duplication và bulk generation phải remap layout child IDs. `element.duplicate` một layout hiện vẫn tạo frame rỗng; recursive semantics ở #48. Grouped members hiện được xem là flat children độc lập và có thể conflict với solver khi drag group; atomic group semantics/validation ở #49.
+- SVG export hiện skip persistent layout container và warning, children vẫn export editable; metadata roundtrip ở #47.
+- `PropertiesPanel` hiện lazy-load cùng Advanced/vector/dialog panels để giữ initial gzip dưới 300k sau C6. Nếu inline lại phải chạy `npm run check:bundle`.
+
 ## Vector/Bézier implementation notes từ C5
 
 - Vector node positions là normalized `0..1` trong semantic element frame; handle offsets cũng normalized theo width/height. Đừng serialize pixel coordinates vào document nếu không resize sẽ phá geometry semantics.
 - Fabric `Path` tự normalize quanh Bézier bounding box (`pathOffset`). Muốn frame semantic giữ đúng ngay cả khi handle/curve vượt khỏi node bbox, render path trong fixed-size Group và đặt path center bằng `pathOffset - frame/2`; không dùng trực tiếp `left=x/top=y` của Path.
 - `strokeUniform: true` là bắt buộc khi vector/path bị scale theo frame; nếu không stroke width bị nhân theo scaleX và che fill hoàn toàn.
 - SVG subset hiện chỉ hỗ trợ vector path M/L/C/Z cubic; nhiều subpath, H/V/Q/S/T/A và transform phức tạp phải warning/skip, không silently đổi hình học.
-- Advanced cloud/share/collaboration panels đang lazy-load để giữ initial gzip dưới 300k sau khi thêm vector core/parser. Không inline lại các panel này nếu chưa kiểm tra `scripts/checkBundleBudget.ts`.
+- PropertiesPanel và các dialog/panel phụ đang lazy-load để giữ initial gzip dưới 300k sau khi thêm vector/auto-layout core. Không inline lại các panel này nếu chưa kiểm tra `scripts/checkBundleBudget.ts`.
 
 ## Renderer/performance notes từ B2 interaction hardening
 

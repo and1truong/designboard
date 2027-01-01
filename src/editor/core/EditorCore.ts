@@ -13,6 +13,8 @@ import {
   type DesignDocument,
   type DesignElement,
   type ElementPatch,
+  type LayoutElement,
+  type LayoutPadding,
 } from '../models/document';
 import { applyDataRowToDocument, generateBulkDocument, parseDataRows } from '../dataBinding';
 import { generateEditableDesign, type DesignGenerationProvider } from '../generation';
@@ -22,6 +24,7 @@ import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRa
 import { normalizeShapeGradient } from '../models/paint';
 import { deleteVectorPoint, insertVectorPoint, moveVectorPoint, setVectorPointHandles } from '../models/vector';
 import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
+import { applyAutoLayoutPatches, autoLayoutFrameForChildren, normalizeLayoutChildren, moveLayoutBehindChildren, removeLayoutChildReferences, remapLayoutChildIds, validateLayoutChildSelection, type LayoutChildInput } from '../models/autoLayout';
 import { createPresetDocument, createPresetPagePayload, findFormatPreset, getFormatPreset, instantiateTemplateElements, listFormatPresets, safeAreaForPage, scaleElementsToFrame } from '../presets';
 
 export type CommandPayload = Record<string, unknown>;
@@ -70,7 +73,7 @@ export interface InspectionElement {
 }
 
 export interface ValidationIssue {
-  code: 'OUT_OF_BOUNDS' | 'TEXT_OVERFLOW' | 'MISSING_ASSET' | 'LOW_CONTRAST' | 'OVERLAPPING_ELEMENTS' | 'MIXED_CAROUSEL_RATIO' | 'OUTSIDE_SAFE_AREA';
+  code: 'OUT_OF_BOUNDS' | 'TEXT_OVERFLOW' | 'MISSING_ASSET' | 'LOW_CONTRAST' | 'OVERLAPPING_ELEMENTS' | 'MIXED_CAROUSEL_RATIO' | 'OUTSIDE_SAFE_AREA' | 'AUTO_LAYOUT_OVERFLOW';
   elementId?: string;
   otherElementId?: string;
   severity: 'error' | 'warning';
@@ -128,16 +131,48 @@ const ELEMENT_PATCH_KEYS = new Set([
   'name', 'role', 'description', 'tags',
   'content', 'fontFamily', 'fontSize', 'fontWeight', 'color', 'align', 'lineHeight', 'fontStyle', 'underline', 'letterSpacing', 'styleRanges',
   'assetId', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'panX', 'panY', 'mask', 'adjustments',
-  'fill', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius', 'points', 'closed',
+  'fill', 'fillOpacity', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius', 'points', 'closed',
+  'direction', 'padding', 'gap', 'justify', 'align', 'children',
 ]);
 
 function cloneElement(element: DesignElement): DesignElement {
   return structuredClone(element);
 }
 
+type PaintElement = Extract<DesignElement, { type: 'rectangle' | 'ellipse' | 'line' | 'vector' }>;
+
+function isPaintElement(element: DesignElement): element is PaintElement {
+  return element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector';
+}
+
 function templateVariables(payload: CommandPayload): TemplateVariables {
   const rawVariables = (payload.variables ?? {}) as Record<string, unknown>;
   return Object.fromEntries(Object.entries(rawVariables).map(([key, value]) => [key, String(value)]));
+}
+
+const DEFAULT_LAYOUT_PADDING: LayoutPadding = { top: 16, right: 16, bottom: 16, left: 16 };
+
+function layoutPaddingFromPayload(value: unknown, fallback: LayoutPadding = DEFAULT_LAYOUT_PADDING): LayoutPadding {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const padding = Math.max(0, Math.min(500, value));
+    return { top: padding, right: padding, bottom: padding, left: padding };
+  }
+  const input = (value ?? {}) as Partial<LayoutPadding>;
+  const read = (key: keyof LayoutPadding) => {
+    const next = Number(input[key] ?? fallback[key]);
+    return Number.isFinite(next) ? Math.max(0, Math.min(500, next)) : fallback[key];
+  };
+  return { top: read('top'), right: read('right'), bottom: read('bottom'), left: read('left') };
+}
+
+function layoutChildInputs(payload: CommandPayload): LayoutChildInput[] {
+  const raw = payload.children ?? payload.childIds ?? payload.ids;
+  if (!Array.isArray(raw)) throw new Error('Auto layout command requires children or childIds');
+  return raw as LayoutChildInput[];
+}
+
+function assertUniqueLayoutEntries(entries: readonly { id: string }[]): void {
+  if (new Set(entries.map((entry) => entry.id)).size !== entries.length) throw new Error('Auto layout children must be unique');
 }
 
 function formatTarget(payload: CommandPayload): { width: number; height: number; preset?: ReturnType<typeof getFormatPreset> } {
@@ -186,6 +221,7 @@ export class EditorCore {
 
   constructor(document?: DesignDocument, options: EditorCoreOptions = {}) {
     this.document = validateDocument(document ?? createEmptyDocument());
+    applyAutoLayoutPatches(this.document);
     this.designProvider = options.designProvider;
     this.generationMaxRounds = options.generationMaxRounds;
   }
@@ -206,6 +242,7 @@ export class EditorCore {
   replaceDocument(document: DesignDocument, label = 'document.open'): void {
     this.pushHistory(label);
     this.document = validateDocument(document);
+    applyAutoLayoutPatches(this.document);
     this.redoStack = [];
     this.emit();
   }
@@ -233,6 +270,7 @@ export class EditorCore {
     try {
       this.pushHistory(command.type, before);
       const data = this.applyCommand(command) as T;
+      applyAutoLayoutPatches(this.document);
       this.document = validateDocument(this.document);
       assertDocumentComplexity(this.document);
       this.bumpRevision();
@@ -288,6 +326,7 @@ export class EditorCore {
 
     if (!failure) {
       try {
+        applyAutoLayoutPatches(this.document);
         validateDocument(this.document);
         assertDocumentComplexity(this.document);
       } catch (error) {
@@ -297,6 +336,7 @@ export class EditorCore {
 
     if (!failure && !validationError) {
       if (hasMutation) {
+        applyAutoLayoutPatches(this.document);
         this.document = validateDocument(this.document);
         assertDocumentComplexity(this.document);
         this.bumpRevision();
@@ -401,7 +441,7 @@ export class EditorCore {
     };
   }
 
-  validate(checks: string[] = ['out-of-bounds', 'text-overflow', 'missing-assets', 'low-contrast', 'overlapping-elements', 'mixed-carousel-ratio', 'safe-area']) {
+  validate(checks: string[] = ['out-of-bounds', 'text-overflow', 'missing-assets', 'low-contrast', 'overlapping-elements', 'mixed-carousel-ratio', 'safe-area', 'auto-layout-overflow']) {
     const issues: ValidationIssue[] = [];
     const check = (name: string) => checks.includes(name);
 
@@ -436,6 +476,36 @@ export class EditorCore {
             overflowPx: Math.ceil(requiredHeight - element.height),
             message: `${element.name ?? element.id} may overflow vertically by ${Math.ceil(requiredHeight - element.height)}px`,
           });
+        }
+      }
+    }
+
+    if (check('auto-layout-overflow')) {
+      const byId = new Map(this.document.elements.map((element) => [element.id, element]));
+      for (const layout of this.document.elements) {
+        if (layout.type !== 'layout' || !layout.visible) continue;
+        const innerLeft = layout.x + layout.padding.left;
+        const innerTop = layout.y + layout.padding.top;
+        const innerRight = layout.x + layout.width - layout.padding.right;
+        const innerBottom = layout.y + layout.height - layout.padding.bottom;
+        for (const childEntry of layout.children) {
+          const child = byId.get(childEntry.id);
+          if (!child || !child.visible) continue;
+          const overflowRight = Math.max(0, child.x + child.width - innerRight);
+          const overflowBottom = Math.max(0, child.y + child.height - innerBottom);
+          const overflowLeft = Math.max(0, innerLeft - child.x);
+          const overflowTop = Math.max(0, innerTop - child.y);
+          const overflowPx = Math.ceil(Math.max(overflowRight, overflowBottom, overflowLeft, overflowTop));
+          if (overflowPx > 1) {
+            issues.push({
+              code: 'AUTO_LAYOUT_OVERFLOW',
+              elementId: child.id,
+              otherElementId: layout.id,
+              severity: 'warning',
+              overflowPx,
+              message: `${child.name ?? child.id} overflows auto layout ${layout.name ?? layout.id} by about ${overflowPx}px`,
+            });
+          }
         }
       }
     }
@@ -532,6 +602,7 @@ export class EditorCore {
           const second = visible[otherIndex];
           if (!samePage(first, second)) continue;
           if (first.type !== 'text' && second.type !== 'text') continue;
+          if ((first.type === 'layout' && first.children.some((child) => child.id === second.id)) || (second.type === 'layout' && second.children.some((child) => child.id === first.id))) continue;
           if (boundsOverlap(first, second)) {
             issues.push({
               code: 'OVERLAPPING_ELEMENTS',
@@ -572,11 +643,13 @@ export class EditorCore {
     const sourceFrame = getPageFrame(this.document, sourceId);
     const targetFrame = { id, width: target.width, height: target.height, background: page.background ?? sourceFrame.background };
     const groupMap = new Map<string, string>();
+    const idMap = new Map<string, string>();
     const takenElementIds = new Set(this.document.elements.map((element) => element.id));
     const takenGroupIds = new Set(this.document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
     const copied = getPageElements(this.document, sourceId).map((element) => {
       const copy = cloneElement(element);
       copy.id = createUniqueId(element.type, takenElementIds);
+      idMap.set(element.id, copy.id);
       takenElementIds.add(copy.id);
       copy.pageId = id;
       if (copy.groupId) {
@@ -589,6 +662,7 @@ export class EditorCore {
       }
       return copy;
     });
+    remapLayoutChildIds(copied, idMap);
     const copies = scaleElementsToFrame(copied, sourceFrame, targetFrame);
     this.document.pages.push(page);
     this.document.elements.push(...copies);
@@ -811,11 +885,13 @@ export class EditorCore {
           name: String(payload.name ?? `${source.name} copy`),
         };
         const groupMap = new Map<string, string>();
+        const idMap = new Map<string, string>();
         const takenElementIds = new Set(this.document.elements.map((element) => element.id));
         const takenGroupIds = new Set(this.document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
         const copies = getPageElements(this.document, sourceId).map((element) => {
           const copy = cloneElement(element);
           copy.id = createUniqueId(element.type, takenElementIds);
+          idMap.set(element.id, copy.id);
           takenElementIds.add(copy.id);
           copy.pageId = id;
           if (copy.groupId) {
@@ -828,6 +904,7 @@ export class EditorCore {
           }
           return copy;
         });
+        remapLayoutChildIds(copies, idMap);
         this.document.pages.push(page);
         this.document.elements.push(...copies);
         this.document.activePageId = id;
@@ -947,7 +1024,7 @@ export class EditorCore {
               adjustments: source.adjustments ? structuredClone(source.adjustments) : undefined,
             });
           }
-          if (source.type !== 'text' && source.type !== 'image' && target.type !== 'text' && target.type !== 'image') {
+          if (isPaintElement(source) && isPaintElement(target)) {
             Object.assign(patch, {
               fill: source.fill,
               stroke: source.stroke,
@@ -955,7 +1032,7 @@ export class EditorCore {
               gradient: source.gradient ? structuredClone(source.gradient) : undefined,
               strokeOpacity: source.strokeOpacity,
             });
-            if (source.type !== 'vector' && target.type !== 'vector') patch.radius = source.radius;
+            if ((source.type === 'rectangle' || source.type === 'ellipse' || source.type === 'line') && (target.type === 'rectangle' || target.type === 'ellipse' || target.type === 'line')) patch.radius = source.radius;
           }
           return this.updateElement(id, patch);
         });
@@ -994,6 +1071,7 @@ export class EditorCore {
         const before = this.document.elements.length;
         this.document.elements = this.document.elements.filter((element) => element.id !== id);
         if (this.document.elements.length === before) throw new Error(`Element not found: ${id}`);
+        removeLayoutChildReferences(this.document, id);
         return { id };
       }
       case 'element.duplicate': {
@@ -1004,6 +1082,7 @@ export class EditorCore {
         copy.x += Number(payload.offsetX ?? 24);
         copy.y += Number(payload.offsetY ?? 24);
         copy.name = source.name ? `${source.name} copy` : undefined;
+        if (copy.type === 'layout') copy.children = [];
         this.document.elements.push(copy);
         return cloneElement(copy);
       }
@@ -1062,6 +1141,101 @@ export class EditorCore {
         const [element] = this.document.elements.splice(index, 1);
         this.document.elements.splice(target, 0, element);
         return { id, index: target };
+      }
+      case 'layout.apply': {
+        const entries = normalizeLayoutChildren(layoutChildInputs(payload));
+        assertUniqueLayoutEntries(entries);
+        if (!entries.length) throw new Error('layout.apply requires at least one child element');
+        const first = this.requireElement(entries[0].id);
+        const pageId = payload.pageId === undefined ? first.pageId ?? getActivePageId(this.document) : String(payload.pageId);
+        const children = validateLayoutChildSelection(this.document, entries.map((entry) => entry.id), pageId);
+        const direction = payload.direction === 'horizontal' ? 'horizontal' : 'vertical';
+        const padding = layoutPaddingFromPayload(payload.padding);
+        const gap = Math.max(0, Number(payload.gap ?? 12));
+        const frame = autoLayoutFrameForChildren(children, direction, padding, gap);
+        const layout = this.createElement({
+          ...payload,
+          type: 'layout',
+          pageId,
+          x: payload.x ?? frame.x,
+          y: payload.y ?? frame.y,
+          width: payload.width ?? frame.width,
+          height: payload.height ?? frame.height,
+          direction,
+          padding,
+          gap,
+          children: entries,
+        });
+        if (layout.type !== 'layout') throw new Error('layout.apply could not create a layout element');
+        const childIndexes = entries.map((entry) => this.document.elements.findIndex((element) => element.id === entry.id)).filter((index) => index >= 0);
+        const insertIndex = childIndexes.length ? Math.min(...childIndexes) : this.document.elements.length;
+        this.document.elements.splice(insertIndex, 0, layout);
+        moveLayoutBehindChildren(this.document, layout);
+        applyAutoLayoutPatches(this.document);
+        return {
+          layout: cloneElement(layout),
+          elements: entries.map((entry) => cloneElement(this.requireElement(entry.id))),
+        };
+      }
+      case 'layout.setChildren': {
+        const layout = this.requireLayout(String(payload.id));
+        const entries = normalizeLayoutChildren(layoutChildInputs(payload));
+        assertUniqueLayoutEntries(entries);
+        if (entries.length) validateLayoutChildSelection(this.document, entries.map((entry) => entry.id), layout.pageId, layout.id);
+        const updated = this.updateElement(layout.id, { children: entries });
+        moveLayoutBehindChildren(this.document, layout);
+        applyAutoLayoutPatches(this.document);
+        return {
+          layout: updated,
+          elements: entries.map((entry) => cloneElement(this.requireElement(entry.id))),
+        };
+      }
+      case 'layout.addChild': {
+        const layout = this.requireLayout(String(payload.id));
+        const childId = String(payload.childId ?? payload.elementId ?? '');
+        if (!childId) throw new Error('layout.addChild requires childId');
+        const child = this.requireElement(childId);
+        if (child.pageId !== layout.pageId) throw new Error(`Auto layout child ${childId} must be on the same page as its container`);
+        const crossAxis = ['start', 'center', 'end', 'stretch'].includes(String(payload.crossAxis)) ? String(payload.crossAxis) as 'start' | 'center' | 'end' | 'stretch' : undefined;
+        const nextEntry = normalizeLayoutChildren([{
+          id: childId,
+          mainAxis: payload.mainAxis === 'fill' ? 'fill' : 'fixed',
+          ...(crossAxis ? { crossAxis } : {}),
+        }])[0];
+        const entries = layout.children.filter((entry) => entry.id !== childId);
+        if (entries.length === layout.children.length) {
+          validateLayoutChildSelection(this.document, [childId], layout.pageId, layout.id);
+        }
+        const index = payload.index === undefined ? entries.length : Math.max(0, Math.min(entries.length, Math.trunc(Number(payload.index))));
+        entries.splice(index, 0, nextEntry);
+        const updated = this.updateElement(layout.id, { children: entries });
+        moveLayoutBehindChildren(this.document, layout);
+        applyAutoLayoutPatches(this.document);
+        return { layout: updated, element: cloneElement(this.requireElement(childId)), index };
+      }
+      case 'layout.removeChild': {
+        const layout = this.requireLayout(String(payload.id));
+        const childId = String(payload.childId ?? payload.elementId ?? '');
+        if (!layout.children.some((entry) => entry.id === childId)) throw new Error(`Auto layout child not found: ${childId}`);
+        const updated = this.updateElement(layout.id, { children: layout.children.filter((entry) => entry.id !== childId) });
+        applyAutoLayoutPatches(this.document);
+        return { layout: updated, childId };
+      }
+      case 'layout.updateChild': {
+        const layout = this.requireLayout(String(payload.id));
+        const childId = String(payload.childId ?? payload.elementId ?? '');
+        const index = layout.children.findIndex((entry) => entry.id === childId);
+        if (index < 0) throw new Error(`Auto layout child not found: ${childId}`);
+        const entries = layout.children.map((entry, entryIndex) => entryIndex === index
+          ? {
+              ...entry,
+              ...(payload.mainAxis === undefined ? {} : { mainAxis: payload.mainAxis === 'fill' ? 'fill' as const : 'fixed' as const }),
+              ...(payload.crossAxis === undefined ? {} : { crossAxis: String(payload.crossAxis) as 'start' | 'center' | 'end' | 'stretch' }),
+            }
+          : entry);
+        const updated = this.updateElement(layout.id, { children: entries });
+        applyAutoLayoutPatches(this.document);
+        return { layout: updated, child: entries[index], element: cloneElement(this.requireElement(childId)) };
       }
       case 'layout.center': {
         const id = String(payload.id);
@@ -1137,7 +1311,7 @@ export class EditorCore {
       case 'validate.document':
         return this.validate((payload.checks as string[] | undefined) ?? undefined);
       case 'validate.layout':
-        return this.validate(['out-of-bounds', 'overlapping-elements']);
+        return this.validate(['out-of-bounds', 'overlapping-elements', 'auto-layout-overflow']);
       case 'validate.overflow':
         return this.validate(['text-overflow']);
       case 'history.undo':
@@ -1228,6 +1402,23 @@ export class EditorCore {
         gradient: payload.gradient === undefined ? undefined : structuredClone(payload.gradient) as Extract<DesignElement, { type: 'vector' }>['gradient'],
       };
     }
+    if (type === 'layout') {
+      return {
+        ...base,
+        type: 'layout',
+        direction: payload.direction === 'horizontal' ? 'horizontal' : 'vertical',
+        padding: layoutPaddingFromPayload(payload.padding),
+        gap: Math.max(0, Number(payload.gap ?? 12)),
+        justify: ['start', 'center', 'end', 'space-between'].includes(String(payload.justify)) ? String(payload.justify) as 'start' | 'center' | 'end' | 'space-between' : 'start',
+        align: ['start', 'center', 'end', 'stretch'].includes(String(payload.align)) ? String(payload.align) as 'start' | 'center' | 'end' | 'stretch' : 'start',
+        children: Array.isArray(payload.children) ? normalizeLayoutChildren(payload.children as LayoutChildInput[]) : [],
+        fill: String(payload.fill ?? '#FFFFFF'),
+        fillOpacity: Number(payload.fillOpacity ?? 0),
+        stroke: String(payload.stroke ?? '#64748B'),
+        strokeWidth: Number(payload.strokeWidth ?? 1),
+        strokeOpacity: Number(payload.strokeOpacity ?? 0),
+      };
+    }
     if (type === 'rectangle' || type === 'ellipse' || type === 'line') {
       return {
         ...base,
@@ -1251,6 +1442,9 @@ export class EditorCore {
     if (index < 0) throw new Error(`Element not found: ${id}`);
     const previous = this.document.elements[index];
     const next = patchElement(previous, patch);
+    if (previous.type === 'layout' && next.type === 'layout' && patch.padding !== undefined) {
+      next.padding = layoutPaddingFromPayload(patch.padding, previous.padding);
+    }
     if (previous.type === 'text' && next.type === 'text') {
       if (typeof patch.content === 'string' && patch.styleRanges === undefined) {
         next.styleRanges = adjustTextStyleRangesForEdit(previous.content, next.content, previous.styleRanges);
@@ -1264,6 +1458,12 @@ export class EditorCore {
     }
     this.document.elements[index] = canonicalNext;
     return cloneElement(canonicalNext);
+  }
+
+  private requireLayout(id: string): LayoutElement {
+    const element = this.requireElement(id);
+    if (element.type !== 'layout') throw new Error(`Auto layout command requires a layout element: ${id}`);
+    return element;
   }
 
   private requireElement(id: string): DesignElement {
