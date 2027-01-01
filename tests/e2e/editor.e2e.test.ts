@@ -1037,6 +1037,9 @@ describe('Wriven Studio browser regression', () => {
     await page.waitForSelector('.critique-finding');
     expect(await page.locator('.critique-finding').first().textContent()).toContain('critique_headline');
     await page.locator('.critique-finding').first().click();
+    await page.waitForSelector('.critique-finding');
+    expect(await page.locator('.critique-finding').count()).toBeGreaterThan(0);
+    expect(await page.locator('.generation-status').first().textContent()).toContain('Critique found issues');
 
     await page.getByRole('button', { name: 'Repair visually' }).click();
     await page.waitForSelector('text=Visual critique passed', { timeout: 20000 });

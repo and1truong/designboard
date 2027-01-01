@@ -1067,8 +1067,8 @@ export function PropertiesPanel() {
 
   return (
     <aside className="properties-panel">
+      <CritiqueSection />
       <div className="properties-content">
-        <CritiqueSection />
         <div className="properties-title">
           <h2>Properties</h2>
           <span>{selectedIds.length > 1 ? `${selectedIds.length} selected` : selected.type}</span>
