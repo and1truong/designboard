@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**#47 · DONE — round-trip auto-layout metadata qua SVG.** Implementation và release alpha.39; production App v64/v67 port `4239` recording pass. SVG export emit layout frame dạng `<rect>` kèm data-wriven metadata (direction/padding/gap/justify/align/fillOpacity/children+constraints) thay vì skip; import reconstruct editable layout container với children references remap sang svg_* ids, constraints preserved, solver reflow đúng khi reorder, undo/redo exact, save/reload identical JSON. Legacy SVG không metadata vẫn import như rect thường (unit coverage). Full suite **228/228 tests pass**, console 0/0/0. Lưu ý quy trình: type completeness của layout schema (justify/align/fillOpacity) được bắt nhờ build failure vòng đầu — deploy chỉ xảy ra sau khi build sạch.
+
 **#49 · DONE — grouped elements không thể là auto-layout children (validation/rejection).** Implementation và release alpha.38; production App v63/v66 port `4238` recording pass. `layout.apply`/`layout.addChild` reject atomic grouped children với error "ungroup"; `element.group` reject atomic layout children; GUI Auto layout button hiện error đỏ visible thay vì fail silently; legacy documents migrate bằng cách ungroup members trong layout (unit-tested). Positive control: ungroup xong apply thành công. Full suite **228/228 tests pass**, console 0/0/0. Atomic group-as-child semantics (Figma-style group là một child) là hướng mở rộng lớn hơn chưa implement — rejection là thiết kế hiện tại theo ticket.
 
 **#48 · DONE — recursive duplication semantics for auto-layout frames.** Implementation và release alpha.37; production App v62/v65 port `4237` recording pass. `element.duplicate` của layout frame recursive clone children với remapped ids + constraints preserved + offset consistent (frame và children cùng +24), một undo xóa cả batch; GUI copy/paste/duplicate chỉ cần select frame — children tự động đi kèm (paste offset +28 exact), một undo/redo exact. Save/reload persist 12 elements/3 layouts identical JSON. Full suite **225/225 tests pass**. Giới hạn: nested layout trong layout chưa hỗ trợ (#45) nên recursion hiện flat một cấp theo schema hiện tại.
@@ -49,7 +51,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: release alpha.38 grouped-layout validation, production App v63/v66 port `4238`; v62 port `4237` stopped sau traffic switch
+- Commit production đang chạy: release alpha.39 SVG auto-layout round-trip, production App v64/v67 port `4239`; v63 port `4238` stopped sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
