@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.22.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.25.
 
 The product is built around a shared editor engine for two clients:
 
@@ -92,6 +92,7 @@ wrivenStudio.execute({
   payload: { ids: ['headline', 'cta'] },
 })
 wrivenStudio.validate()
+wrivenStudio.execute({ type: 'design.critique', payload: {} }) // read-only element-linked findings + repair command suggestions
 wrivenStudio.execute({ type: 'svg.export', payload: {} })
 wrivenStudio.performance() // renderer sync/reuse timings and counters
 await wrivenStudio.preview(768)
@@ -133,7 +134,9 @@ For raster visual verification, the CLI exposes an external headless-Chromium or
 npm run design -- generate --visual --prompt "Create a luxury coffee poster" --output poster.design.json
 ```
 
-`--visual` first applies the fast structural evaluator, then renders visible text layers in isolation through the same Fabric export pipeline. It measures real glyph ink bounds with rotation-aware geometry on an expanded analysis canvas, catches horizontal/vertical/off-artboard overflow that font-size estimates miss, detects actual glyph overlap, scores raster contrast only when the local backing is uniform enough to avoid guesses, maps findings back to element IDs, and feeds them into the same bounded revise/repair/retest loop. The visual path is intentionally CLI/CI-only for now; GUI/MCP generation keep the synchronous structural gate.
+`--visual` first applies the fast structural evaluator, then renders visible text layers in isolation through the same Fabric export pipeline. It measures real glyph ink bounds with rotation-aware geometry on an expanded analysis canvas, catches horizontal/vertical/off-artboard overflow that font-size estimates miss, detects actual glyph overlap, scores raster contrast only when the local backing is uniform enough to avoid guesses, maps findings back to element IDs, and feeds them into the same bounded revise/repair/retest loop. The visual path is intentionally CLI/CI-only for generation; GUI/MCP generation keep the synchronous structural gate.
+
+Existing designs can also be audited and repaired through the C8 visual critique workflow. `design.critique` is a read-only core command returning element-linked structural findings plus canonical repair command suggestions. Browser GUI, CLI `critique` and MCP `critique_design` use an offline provider plus raster preview evaluation outside the core, whitelist only safe element movement/update/resize commands, retest for at most three rounds, write the final PNG preview artifact on CLI/MCP, and return the original document with `rolledBack: true` when convergence fails. Browser raster critique currently evaluates the active page and does not score contrast; Node CLI/MCP use the fuller raster evaluator. External multimodal critique providers are intentionally absent until a provider decision and credentials exist.
 
 ## Editor capabilities
 
@@ -171,6 +174,7 @@ npm run design -- render bulk.design.json --all-pages --output-dir exports/pages
 npm run design -- apply poster.design.json examples/commands/promo-banner.json --output poster.design.json
 npm run design -- inspect poster.design.json
 npm run design -- validate poster.design.json
+npm run design -- critique poster.design.json --output repaired.design.json --preview-output critique-preview.png
 npm run design -- commands
 npm run design -- render poster.design.json --output poster.png
 npm run design -- render poster.design.json --output page.png --page-id page_1
