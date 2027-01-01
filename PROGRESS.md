@@ -2,6 +2,15 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #63 deterministic ids + transaction sync DONE (App v87 / alpha.54, port 4259)
+
+- DONE: realtime replicas now reproduce identical ids for id-generating commands. Id generation during command execution derives deterministically from FNV-1a hash of the command (+batch) and pre-execution revision via `withIdGenerator` context in `document.ts`; outside execution ids stay cryptographically random. Transactions sync as atomic `op-transaction` units: forwarded as a batch, applied server-side through `roomCore.transaction`, broadcast, applied remotely via `executeRemoteTransaction` (no undo pollution, no re-forwarding).
+- Evidence-driven fixes, three rounds: (1) v85 evidence proved deterministic ids worked for direct commands but GUI Ctrl+D never forwarded — transactions bypassed the listener entirely; (2) v86 still failed — the `localTransactionListener` assignment script edit was silently lost (python SystemExit before write — second instance of this failure mode); (3) v87 PASS.
+- Evidence: production recording `rec-d99b59a2` PASS — GUI Ctrl+D duplicate appeared in tab 2 without reload with byte-identical element id `rectangle_3de4d162…` both tabs, exact geometry x729/y811, object counts 8=8; SDK deterministic duplicate `rectangle_180bdd6b0001` identical both tabs; normal create/move regression intact; console 0/0/0.
+- Validation: **27 files / 260 tests pass** (+op-transaction relay unit test verifying server-side persistence and deterministic id shape), lint/build/bundle pass.
+- Remaining documented limitations: autosave baseRevision conflicts as server revision advances; originating-client divergence possible when concurrent ops interleave (no reconciliation — last-writer-wins per server ordering); full OT remains deferred.
+- Commits: `3cabba6` deterministic ids, `8f39xxx` transaction wiring + regression test. Deploys v85/v86/v87 iterative, final port 4259.
+
 ## 2027-01-02 — #62 operation-level realtime sync DONE (App v84 / alpha.54, port 4256)
 
 - DONE: websocket collaboration rooms now relay validated document operations, not just cursors. Server sequences ops per design room through a lazy server-side EditorCore (validated, revision-bumped, persisted to the same designs rows), broadcasts to other room members; clients forward every successful local mutating execution and apply remote ops through `EditorCore.executeRemote` — the canonical command path, preserving agent-first semantics (GUI and agent/SDK edits sync identically).
