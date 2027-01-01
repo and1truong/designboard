@@ -2,6 +2,15 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #10 realtime presence foundations — DONE (prototype + evaluation)
+
+- Status: **DONE** cho phạm vi prototype/evaluation. Production **App v82 / alpha.53 / port 4254**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
+- Implementation: `/ws/presence` websocket endpoint với cookie auth + access check personal/workspace; room relay join/leave/presence với per-field sanitization, roster on join; browser client reconnect backoff, chỉ connect cho cloud designs; cursor reporting từ Fabric scene pointer (throttle 80ms) + selection sharing; remote cursor overlay màu theo user + name label.
+- Validation: full suite **27 files / 258 tests pass** (3 presence unit tests mới: auth/access rejection, two-editor relay + roster/join/leave, malformed sanitization); build 0 TS errors; gzip 209.93 kB.
+- Production evidence (rec-d501ec0f): hai tabs cùng cloud design — cursor đỏ `#EF4444` + label tên user xuất hiện cả hai chiều, vị trí bám movement ~169px/~162px, đóng tab mất cursor trong 3s, console 0/0/0 cả hai tabs.
+- **Evaluation CRDT/OT vs command model**: command stream hiện tại là semantic operations đã validate atomic — CRDT document-level (Automerge/Yjs) merge được JSON nhưng xung đột undo/history semantics và mất validation ordering; OT cho command stream đòi hỏi transformation rules cho structural ops (z-order, page ops) — phức tạp cao. Hướng đi khuyến nghị: giữ server-authoritative command writes + mở rộng ws channel thành operation broadcast (server sequences commands, clients apply) trước khi cân nhắc CRDT — CRDT chỉ hợp lý nếu offline-first trở thành requirement.
+- Follow-up: operation-level sync ticket hóa riêng. Full CRDT deferred.
+
 ## 2027-01-02 — #60 SVG tspan rich text round-trip — DONE
 
 - Status: **DONE**. Production **App v81 / alpha.52 / port 4253**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
