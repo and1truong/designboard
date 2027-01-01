@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { hexColorSchema } from './paint';
 
-const hexColor = z.string().regex(/^#(?:[0-9a-fA-F]{3}){1,2}(?:[0-9a-fA-F]{2})?$/, 'Expected a hex color');
+const hexColor = hexColorSchema;
 
 export const richTextStyleSchema = z.object({
   fontFamily: z.string().optional(),
