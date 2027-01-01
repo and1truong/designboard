@@ -153,11 +153,17 @@ interface EditorState {
 const core = new EditorCore(createStarterDocument());
 // #62: every successful local mutating execution — including GUI paths that call
 // core.execute directly — is forwarded to the realtime room for cloud designs.
-core.localOpListener = (command) => {
+const forwardIfCloud = () => {
   const state = useEditorStore.getState();
-  if (!state.cloudUser) return;
-  if (!state.cloudDesigns.some((design) => design.id === state.document.id)) return;
-  getActivePresenceClient()?.reportOp(command);
+  if (!state.cloudUser) return undefined;
+  if (!state.cloudDesigns.some((design) => design.id === state.document.id)) return undefined;
+  return getActivePresenceClient();
+};
+core.localOpListener = (command) => {
+  forwardIfCloud()?.reportOp(command);
+};
+core.localTransactionListener = (name, commands) => {
+  forwardIfCloud()?.reportTransaction(name, commands);
 };
 let renderer: FabricRenderer | undefined;
 let autosaveTimer: number | undefined;

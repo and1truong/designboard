@@ -130,6 +130,43 @@ describe('realtime presence websocket (#10)', () => {
     ops2.ws.close();
   });
 
+  it('relays realtime transactions atomically and reproduces deterministic ids (#63)', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'txn@example.com', password: 'password123', name: 'Txn' }) });
+    const document = createEmptyDocument(640, 480, 'Txn design');
+    await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, signup.cookie);
+    const tx1 = await connectPresence(signup.cookie, document.id);
+    const joinNotice = nextMessage(tx1.ws);
+    const tx2 = await connectPresence(signup.cookie, document.id);
+    await joinNotice;
+
+    // seed a rectangle through a normal op so the server room core has it
+    const seedAck = nextMessage(tx1.ws);
+    tx2.ws.send(JSON.stringify({ type: 'op', command: { type: 'element.create', payload: { id: 'src_rect', type: 'rectangle', x: 10, y: 20, width: 100, height: 80, fill: '#3366FF' } } }));
+    await seedAck;
+
+    const relayed = nextMessage(tx1.ws);
+    const commands = [{ type: 'element.duplicate', payload: { id: 'src_rect' } }];
+    tx2.ws.send(JSON.stringify({ type: 'op-transaction', name: 'duplicate', commands }));
+    const message = await relayed;
+    expect(message.type).toBe('op-transaction');
+    expect(message.commands).toEqual(commands);
+
+    // server persisted deterministic duplicate id
+    const full = await api(`/api/designs/${document.id}`, { method: 'GET' }, signup.cookie);
+    const rects = full.body.document.elements.filter((el: any) => el.type === 'rectangle');
+    expect(rects.length).toBe(2);
+    expect(rects.some((el: any) => el.id === 'src_rect')).toBe(true);
+    expect(rects.some((el: any) => /^rectangle_[0-9a-f]{12}$/.test(el.id))).toBe(true);
+
+    // malformed transaction rejected to sender
+    const errorWait = nextMessage(tx2.ws);
+    tx2.ws.send(JSON.stringify({ type: 'op-transaction', name: 'bad', commands: [{ type: 'element.update', payload: { id: 'missing', patch: { x: 1 } } }] }));
+    expect((await errorWait).type).toBe('op-error');
+
+    tx1.ws.close();
+    tx2.ws.close();
+  });
+
   it('sanitizes malformed presence payloads without crashing', async () => {
     const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'cat@example.com', password: 'password123', name: 'Cat' }) });
     const document = createEmptyDocument(640, 480, 'Sanitize');
