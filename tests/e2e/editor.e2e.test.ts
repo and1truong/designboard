@@ -2528,6 +2528,8 @@ describe('Wriven Studio browser regression', () => {
 
     const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
     const headlessPng = await renderDocumentImage(restored, 'png', 1);
+    const browserPng = Buffer.from(browserDataUrl.split(',')[1], 'base64');
+    expect(browserPng.equals(headlessPng)).toBe(true);
     const renderComparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
       const decode = async (dataUrl: string) => {
         const image = new Image();
