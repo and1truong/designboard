@@ -56,9 +56,11 @@ interface EditorState {
   canUndo: boolean;
   canRedo: boolean;
   richTextTargetId?: string;
+  imagePanModeId?: string;
   initialize: () => Promise<void>;
   registerRenderer: (renderer: FabricRenderer | undefined) => void;
   setRichTextTarget: (id?: string) => void;
+  setImagePanMode: (id?: string) => void;
   formatActiveTextSelection: (style: RichTextStyle) => boolean;
   execute: (command: EditorCommand) => CommandResult;
   transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => TransactionResult;
@@ -484,6 +486,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   sharedGuestName: typeof window !== 'undefined' ? sharedGuestName() : '',
   ...revisionFlags(),
   richTextTargetId: undefined,
+  imagePanModeId: undefined,
 
   initialize: async () => {
     if (initializationStarted) return;
@@ -531,6 +534,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setRichTextTarget: (id) => {
     if (id) set({ richTextTargetId: id });
   },
+  setImagePanMode: (id) => set({ imagePanModeId: id }),
   formatActiveTextSelection: (style) => {
     if (!renderer || isSharedViewer()) return false;
     const canvasEditingFocused = document.activeElement instanceof HTMLTextAreaElement;
@@ -572,10 +576,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     core.redo();
     set(revisionFlags());
   },
-  setActiveTool: (tool) => set({ activeTool: tool }),
+  setActiveTool: (tool) => set((state) => ({ activeTool: tool, imagePanModeId: tool === 'select' ? state.imagePanModeId : undefined })),
   setSelectedIds: (ids) => set((state) => ({
     selectedIds: ids,
     richTextTargetId: state.richTextTargetId && ids.includes(state.richTextTargetId) ? state.richTextTargetId : undefined,
+    imagePanModeId: state.imagePanModeId && ids.includes(state.imagePanModeId) ? state.imagePanModeId : undefined,
   })),
   selectElements: (ids) => {
     const expanded = expandIdsToGroups(get().document, ids);

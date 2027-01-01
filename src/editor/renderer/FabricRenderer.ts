@@ -9,6 +9,7 @@ interface FabricRendererCallbacks {
   onSelectionChange: (ids: string[]) => void;
   onObjectsCommit: (commits: Array<{ id: string; patch: Record<string, unknown> }>) => void;
   onSceneClick: (point: { x: number; y: number }, targetId?: string) => void;
+  onElementDoubleClick?: (targetId?: string) => void;
   onZoomChange: (zoom: number) => void;
   onTextEditingChange?: (id?: string) => void;
 }
@@ -814,6 +815,9 @@ export class FabricRenderer {
   }
 
   private attachEvents(): void {
+    this.canvas.on('mouse:dblclick', (event) => {
+      this.callbacks.onElementDoubleClick?.(elementIdOf(event.target));
+    });
     this.canvas.on('selection:created', (event) => {
       if (!this.isSyncing) this.handleSelection(event.selected ?? []);
     });

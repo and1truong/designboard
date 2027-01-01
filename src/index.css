@@ -1946,3 +1946,41 @@ code {
   outline: 2px solid #4f46e5;
   outline-offset: 2px;
 }
+
+.image-pan-overlay-root {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.image-pan-surface {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  outline: 2px dashed #6366f1;
+  outline-offset: 2px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  touch-action: none;
+}
+
+.image-pan-surface:active {
+  cursor: grabbing;
+}
+
+.image-pan-hint {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #312e81;
+  color: #e0e7ff;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+}

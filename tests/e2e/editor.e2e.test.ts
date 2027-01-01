@@ -1416,6 +1416,104 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('drags image content inside its frame directly on canvas', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(300, 200, 'C3 direct pan regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 100;
+      canvas.height = 80;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#ff0000';
+      context.fillRect(0, 0, 50, 80);
+      context.fillStyle = '#00ff00';
+      context.fillRect(50, 0, 50, 80);
+      const dataUrl = canvas.toDataURL('image/png');
+      const result = (window as any).wrivenStudio.transaction('image pan fixture', [
+        { type: 'asset.import', payload: { asset: { id: 'pan_asset', name: 'stripes.png', mimeType: 'image/png', dataUrl, width: 100, height: 80 } } },
+        { type: 'element.create', payload: { id: 'pan_image', type: 'image', assetId: 'pan_asset', x: 100, y: 60, width: 100, height: 80, name: 'Pan test image' } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(500);
+    await page.locator('.layer-row').filter({ hasText: 'Pan test image' }).locator('.layer-label').click();
+
+    const canvasBox = await page.locator('.upper-canvas').boundingBox();
+    if (!canvasBox) throw new Error('Missing canvas');
+    await page.mouse.dblclick(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+    await page.getByTestId('image-pan-surface').waitFor({ state: 'visible', timeout: 5000 });
+
+    const zoom = await page.evaluate(() => {
+      const zoomControl = document.querySelector('.zoom-value');
+      return Number(zoomControl?.getAttribute('data-zoom') ?? 1);
+    });
+    const dragSurface = async (dx: number, dy: number) => {
+      const target = page.getByTestId('image-pan-surface');
+      const box = await target.boundingBox();
+      if (!box) throw new Error('Missing pan surface');
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + dx, cy + dy, { steps: 8 });
+      await page.mouse.up();
+    };
+
+    await dragSurface(40, 20);
+    const expectedPanX = 40 / zoom;
+    const expectedPanY = 20 / zoom;
+    await page.waitForFunction(({ panX, panY }) => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'pan_image');
+      return Math.abs(image?.panX - panX) < 1.5 && Math.abs(image?.panY - panY) < 1.5;
+    }, { panX: expectedPanX, panY: expectedPanY });
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'pan_image');
+      return (image?.panX ?? 0) === 0 && (image?.panY ?? 0) === 0;
+    });
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.waitForFunction(({ panX }) => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'pan_image');
+      return Math.abs(image?.panX - panX) < 1.5;
+    }, { panX: expectedPanX });
+
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'pan_image', rotation: 90 } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(300);
+    await page.getByTestId('image-pan-surface').waitFor({ state: 'visible', timeout: 5000 });
+    const beforeRotate = await page.evaluate(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'pan_image');
+      return { panX: image.panX, panY: image.panY };
+    });
+    await dragSurface(30, 0);
+    await page.waitForFunction(({ panX, panY, zoom }) => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'pan_image');
+      return Math.abs(image?.panX - panX) < 1.5 && Math.abs((image?.panY - panY) + 30 / zoom) < 1.5;
+    }, { panX: beforeRotate.panX, panY: beforeRotate.panY, zoom });
+
+    await page.keyboard.press('Escape');
+    await page.getByTestId('toggle-image-pan-mode').click();
+    await page.getByTestId('image-pan-surface').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId('toggle-image-pan-mode').click();
+    await page.getByTestId('image-pan-surface').waitFor({ state: 'hidden', timeout: 5000 });
+
+    await page.getByTitle('Save locally').click();
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio?.getDocument?.().elements.find((item: any) => item.id === 'pan_image');
+      return image && Math.abs((image.panY ?? 0)) > 1;
+    }, undefined, { timeout: 10000 });
+    expect(true).toBe(true);
+  }, 45000);
+
   it('edits image mask, pan and adjustments through the GUI with agent and render parity', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(300, 200, 'C3 image edit regression');

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, CopyPlus, Layers, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { VectorEditingOverlay, type VectorNodeSelection } from './VectorEditingOverlay';
+import { ImagePanOverlay } from './ImagePanOverlay';
 import { PageStrip } from './PageStrip';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
@@ -26,6 +27,7 @@ export function Viewport() {
   const zoom = useEditorStore((state) => state.zoom);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const activeTool = useEditorStore((state) => state.activeTool);
+  const imagePanModeId = useEditorStore((state) => state.imagePanModeId);
   const validateDesign = useEditorStore((state) => state.validateDesign);
   const execute = useEditorStore((state) => state.execute);
   const renderPreview = useEditorStore((state) => state.renderPreview);
@@ -53,6 +55,14 @@ export function Viewport() {
         }
       },
       onZoomChange: (nextZoom) => useEditorStore.getState().setZoom(nextZoom),
+      onElementDoubleClick: (targetId) => {
+        const state = useEditorStore.getState();
+        if (state.activeTool !== 'select' || !targetId) return;
+        const element = state.document.elements.find((item) => item.id === targetId);
+        if (element?.type !== 'image' || !element.visible || element.locked) return;
+        if (!state.selectedIds.includes(targetId)) state.selectElements([targetId]);
+        state.setImagePanMode(state.imagePanModeId === targetId ? undefined : targetId);
+      },
       onTextEditingChange: (id) => useEditorStore.getState().setRichTextTarget(id),
     });
     rendererRef.current = renderer;
@@ -115,6 +125,10 @@ export function Viewport() {
         return;
       }
       if (event.key === 'Escape') {
+        if (state.imagePanModeId) {
+          state.setImagePanMode(undefined);
+          return;
+        }
         state.selectElements([]);
         return;
       }
@@ -223,6 +237,7 @@ export function Viewport() {
       <div ref={hostRef} className="canvas-host">
         <canvas ref={canvasRef} />
         {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} selectedNodeIndex={vectorNodeSelection?.id === selectedIds[0] ? vectorNodeSelection.index : undefined} onNodeSelectionChange={handleVectorNodeSelection} />}
+        {imagePanModeId && <ImagePanOverlay key={imagePanModeId} renderer={rendererInstance} imageId={imagePanModeId} />}
       </div>
 
       <PageStrip />

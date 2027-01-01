@@ -440,6 +440,14 @@ function ImageProperties({ element, update }: { element: ImageElement; update: (
       </div>
       <div className="quick-row">
         <button className="mini-button" onClick={() => update({ panX: 0, panY: 0 })}>Reset pan</button>
+        <button
+          className="mini-button"
+          data-testid="toggle-image-pan-mode"
+          onClick={() => useEditorStore.getState().setImagePanMode(useEditorStore.getState().imagePanModeId === element.id ? undefined : element.id)}
+        >
+          {useEditorStore((state) => state.imagePanModeId === element.id) ? 'Finish image drag' : 'Drag image in frame'}
+        </button>
+        <p className="helper-text">Double-click the image on canvas to drag its content inside the frame; Esc exits.</p>
         <button className="mini-button" onClick={() => update({ adjustments: undefined })}>Reset adjustments</button>
       </div>
     </>
