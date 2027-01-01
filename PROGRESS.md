@@ -2,6 +2,14 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #59 SVG shadows + flip/rotation fidelity — DONE
+
+- Status: **DONE**. Production **App v80 / alpha.51 / port 4252**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
+- Implementation: feDropShadow native filter export + exact data-wriven-shadow metadata round-trip; native flip transforms scale(-1) center-compensated cho external viewers + exact data-wriven flip/rotation/frame metadata round-trip; decomposition warning noise suppressed khi metadata exact.
+- Validation: full suite **26 files / 254 tests pass**; build 0 TS errors; gzip 209.43 kB. Console production 0/0/0.
+- Production evidence (rec-5bbdb93d): GUI shadow → export feDropShadow+filter url → reimport exact blur 18/offsets 12,14; GUI flip-horizontal → scale(-1 1) → flipX true mirrored text visible; combined rotation+flip exact rotation 15; zero spurious warnings.
+- Scope còn lại (tspans, clipPath/mask, preserveAspectRatio) ở #60.
+
 ## 2027-01-02 — #58 SVG arcs + embedded image round-trip — DONE
 
 - Status: **DONE**. Production **App v79 / alpha.50 / port 4251**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
