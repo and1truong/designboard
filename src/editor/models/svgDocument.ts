@@ -124,7 +124,6 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     let textBody = escapeXml(element.content);
     if (element.styleRanges.length) {
       // Emit representable style ranges as tspans in document order.
-      const segments: { start: number; end: number; attrs: string }[] = [];
       const boundaries = new Set<number>([0, element.content.length]);
       for (const range of element.styleRanges) {
         boundaries.add(Math.max(0, Math.min(element.content.length, range.start)));
@@ -1054,7 +1053,6 @@ function importNodes(nodes: XmlNode[], context: {
       const styleRanges: TextElement['styleRanges'] = [];
       let cursor = 0;
       let spansFlattened = false;
-      const baseContent = extractText(children).replace(/\s+$/g, '');
       for (const child of children) {
         const childTag = tagName(child);
         if (childTag === '#text') {
