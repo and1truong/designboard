@@ -71,10 +71,9 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
   if (element.componentId) warnings.push(`${element.id}: SVG export subset does not support component-instance metadata; editable layer geometry/style exported without component linkage`);
   if (element.fillTokenId || element.strokeTokenId || element.colorTokenId || element.textStyleTokenId) warnings.push(`${element.id}: SVG export subset does not support design-token references; concrete exported values are used`);
   if (element.type === 'layout') {
-    const paint = paintAttributes(element, warnings);
-    const radius = element.radius > 0 ? ` rx="${numberText(element.radius)}" ry="${numberText(element.radius)}"` : '';
-    const layoutMetadata = ` data-wriven-layout="true" data-wriven-direction="${element.direction}" data-wriven-padding="${escapeXml(JSON.stringify(element.padding))}" data-wriven-gap="${numberText(element.gap)}" data-wriven-children="${escapeXml(JSON.stringify(element.children))}"`;
-    return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${radius}${paint}${layoutMetadata}${transformAttribute(element)}/>`;
+    const paint = paintAttributes(element as unknown as ShapeElement, warnings);
+    const layoutMetadata = ` data-wriven-layout="true" data-wriven-direction="${element.direction}" data-wriven-padding="${escapeXml(JSON.stringify(element.padding))}" data-wriven-gap="${numberText(element.gap)}" data-wriven-justify="${element.justify}" data-wriven-align="${element.align}" data-wriven-fill-opacity="${numberText(element.fillOpacity)}" data-wriven-children="${escapeXml(JSON.stringify(element.children))}"`;
+    return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${paint}${layoutMetadata}${transformAttribute(element)}/>`;
   }
   if (element.type === 'vector') {
     const fillAttribute = element.closed ? ` fill="${element.gradient ? element.fill : element.fill}"` : ' fill="none"';
@@ -315,7 +314,7 @@ function warnUnsupportedTransform(value: string | undefined, context: string, wa
 
 function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[], id: string): void {
   const supported: Record<string, Set<string>> = {
-    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-layout', 'data-wriven-direction', 'data-wriven-padding', 'data-wriven-gap', 'data-wriven-children']),
+    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-layout', 'data-wriven-direction', 'data-wriven-padding', 'data-wriven-gap', 'data-wriven-justify', 'data-wriven-align', 'data-wriven-fill-opacity', 'data-wriven-children']),
     circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
     ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
     line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility']),
@@ -563,12 +562,17 @@ function importNodes(nodes: XmlNode[], context: {
             && ['top', 'right', 'bottom', 'left'].every((key) => Number.isFinite(Number(padding[key])));
           const validChildren = Array.isArray(children) && children.every((entry) => entry && typeof entry.id === 'string' && (entry.mainAxis === 'fixed' || entry.mainAxis === 'fill'));
           if (!validPadding || !validChildren) throw new Error('invalid layout metadata');
+          const justifyRaw = attr(attrs, 'data-wriven-justify') ?? 'start';
+          const alignRaw = attr(attrs, 'data-wriven-align') ?? 'start';
           element = {
             ...element,
             type: 'layout',
             direction,
             padding: { top: Number(padding.top), right: Number(padding.right), bottom: Number(padding.bottom), left: Number(padding.left) },
             gap: Math.max(0, numberAttr(attrs, 'data-wriven-gap', 0)),
+            justify: ['start', 'center', 'end', 'space-between'].includes(justifyRaw) ? justifyRaw : 'start',
+            align: ['start', 'center', 'end', 'stretch'].includes(alignRaw) ? alignRaw : 'start',
+            fillOpacity: Math.max(0, Math.min(1, numberAttr(attrs, 'data-wriven-fill-opacity', 0))),
             children: children.map((entry) => ({
               id: entry.id,
               mainAxis: entry.mainAxis,
