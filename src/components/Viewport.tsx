@@ -199,7 +199,7 @@ export function Viewport() {
         <button className="status-button" onClick={runValidation} title="Validate document"><ShieldCheck size={14} /> Validate</button>
         <div className="status-spacer" />
         <button className="icon-button small" onClick={() => zoomBy(1 / 1.2)} title="Zoom out"><Minus size={15} /></button>
-        <button className="zoom-value" onClick={() => rendererRef.current?.setZoom(1)}>{Math.round(zoom * 100)}%</button>
+        <button className="zoom-value" data-zoom={zoom} onClick={() => rendererRef.current?.setZoom(1)}>{Math.round(zoom * 100)}%</button>
         <button className="icon-button small" onClick={() => zoomBy(1.2)} title="Zoom in"><Plus size={15} /></button>
         <button className="icon-button small" onClick={() => {
           const frame = getPageFrame(document);
