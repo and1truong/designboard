@@ -46,7 +46,7 @@ Phạm vi đợt này: optional per-page width/height/background overrides với
 - `page.duplicate` copy page overrides, remap element/group IDs độc lập; bulk generated pages inherit source page overrides.
 - Validation out-of-bounds/low-contrast, `layout.center`, single-element `layout.align`, `query.bounds` và default `element.create` đã chuyển sang effective frame của element/active page.
 - SVG exported metadata background giờ restore vào target page override thay vì mutate document default; unit/CLI/MCP generic coverage pass targeted.
-- `PageStrip` bottom strip render thumbnails theo effective aspect/background và semantic layer approximations, click select page, HTML5 drag/drop reorder vào canonical `page.reorder`; statusbar/fit dùng effective active frame.
+- `PageStrip` bottom strip render raster thumbnails thật qua shared Fabric export pipeline theo effective aspect/background, click select page, HTML5 drag/drop reorder vào canonical `page.reorder`; statusbar/fit dùng effective active frame.
 - Properties panel tách Document defaults khỏi Active page; GUI chỉnh Page width/height/background và inherit size/background qua `page.update`.
 - Fabric artboard/snapping/guides/dirty-render area, browser export/headless render, MCP preview, SVG export và WebM export đều dùng `getPageFrame` cho active/target page.
 - Browser regression targeted pass: mixed-size thumbnails đúng aspect/background/layers, click page đổi statusbar/fit zoom, Validate bắt `OUT_OF_BOUNDS` theo 400px page thay vì document 800px, GUI center trong page frame, edit 500×650/background, drag reorder + undo/redo, save/reload mixed document, browser export vs headless exact `0/325000` pixels khác.

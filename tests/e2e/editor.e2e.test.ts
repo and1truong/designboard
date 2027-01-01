@@ -2254,7 +2254,8 @@ describe('Wriven Studio browser regression', () => {
 
     await page.waitForSelector('.page-strip');
     expect(await page.locator('.page-card').count()).toBe(3);
-    expect(await page.locator('[data-page-id="page_tall"] .page-thumb-element').count()).toBe(2);
+    await page.waitForSelector('[data-page-id="page_tall"] .page-thumb-render');
+    expect(await page.locator('[data-page-id="page_tall"] .page-thumb-render').count()).toBe(1);
     const tallThumb = await page.locator('[data-page-id="page_tall"] .page-thumbnail').evaluate((element) => ({
       width: Number.parseFloat((element as HTMLElement).style.width),
       height: Number.parseFloat((element as HTMLElement).style.height),

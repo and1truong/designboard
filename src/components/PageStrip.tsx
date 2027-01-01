@@ -1,19 +1,34 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type DesignPage } from '../editor/models/document';
+import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignPage } from '../editor/models/document';
+import { exportService } from '../editor/services/ExportService';
 import { useEditorStore } from '../stores/editorStore';
 
 const THUMBNAIL_MAX_WIDTH = 86;
 const THUMBNAIL_MAX_HEIGHT = 126;
+const thumbnailCache = new Map<string, string>();
 
-function elementThumbStyle(element: DesignElement, scale: number): CSSProperties {
-  return {
-    left: element.x * scale,
-    top: element.y * scale,
-    width: Math.max(1, element.width * scale),
-    height: Math.max(1, element.height * scale),
-    opacity: element.opacity,
-  };
+function assetFingerprint(dataUrl: string): string {
+  return `${dataUrl.length}:${dataUrl.slice(0, 48)}:${dataUrl.slice(-48)}`;
+}
+
+function thumbnailKey(document: DesignDocument, page: DesignPage): string {
+  return JSON.stringify({
+    page,
+    background: document.background,
+    width: document.width,
+    height: document.height,
+    elements: getPageElements(document, page.id),
+    assets: document.assets.map((asset) => [asset.id, asset.width, asset.height, asset.mimeType, assetFingerprint(asset.dataUrl)]),
+  });
+}
+
+function rememberThumbnail(key: string, dataUrl: string): void {
+  if (thumbnailCache.size >= 80) {
+    const oldest = thumbnailCache.keys().next().value;
+    if (oldest) thumbnailCache.delete(oldest);
+  }
+  thumbnailCache.set(key, dataUrl);
 }
 
 function PageThumbnail({ document, page }: { document: DesignDocument; page: DesignPage }) {
@@ -21,7 +36,30 @@ function PageThumbnail({ document, page }: { document: DesignDocument; page: Des
   const scale = Math.min(THUMBNAIL_MAX_WIDTH / frame.width, THUMBNAIL_MAX_HEIGHT / frame.height);
   const width = Math.max(24, frame.width * scale);
   const height = Math.max(24, frame.height * scale);
-  const elements = getPageElements(document, page.id).filter((element) => element.visible);
+  const key = thumbnailKey(document, page);
+  const [dataUrl, setDataUrl] = useState(() => thumbnailCache.get(key));
+
+  useEffect(() => {
+    const cached = thumbnailCache.get(key);
+    if (cached) {
+      setDataUrl(cached);
+      return;
+    }
+    let cancelled = false;
+    setDataUrl(undefined);
+    void exportService.render(document, 'png', scale, page.id)
+      .then((rendered) => {
+        if (cancelled) return;
+        rememberThumbnail(key, rendered);
+        setDataUrl(rendered);
+      })
+      .catch(() => {
+        if (!cancelled) setDataUrl(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [document, key, page.id, scale]);
 
   return (
     <div
@@ -29,53 +67,7 @@ function PageThumbnail({ document, page }: { document: DesignDocument; page: Des
       style={{ width, height, background: frame.background }}
       aria-hidden="true"
     >
-      {elements.map((element, zIndex) => {
-        const style = { ...elementThumbStyle(element, scale), zIndex };
-        if (element.type === 'text') {
-          return (
-            <div
-              key={element.id}
-              className="page-thumb-element page-thumb-text"
-              style={{
-                ...style,
-                color: element.color,
-                fontSize: Math.max(3, element.fontSize * scale),
-                fontWeight: element.fontWeight,
-                fontStyle: element.fontStyle,
-                textDecoration: element.underline ? 'underline' : undefined,
-                textAlign: element.align,
-                lineHeight: element.lineHeight,
-              }}
-            >{element.content.split('\n')[0]}</div>
-          );
-        }
-        if (element.type === 'image') {
-          const asset = document.assets.find((item) => item.id === element.assetId);
-          if (!asset) return null;
-          return (
-            <img
-              key={element.id}
-              className="page-thumb-element page-thumb-image"
-              style={{ ...style, borderRadius: element.mask?.type === 'ellipse' ? '50%' : (element.mask?.radius ?? 0) * scale }}
-              src={asset.dataUrl}
-              alt=""
-              draggable={false}
-            />
-          );
-        }
-        return (
-          <div
-            key={element.id}
-            className="page-thumb-element page-thumb-shape"
-            style={{
-              ...style,
-              background: element.fill,
-              borderRadius: element.type === 'ellipse' ? '50%' : element.radius * scale,
-              border: element.strokeWidth > 0 ? `${Math.max(0.5, element.strokeWidth * scale)}px solid ${element.stroke}` : undefined,
-            }}
-          />
-        );
-      })}
+      {dataUrl && <img className="page-thumb-render" src={dataUrl} alt="" draggable={false} />}
     </div>
   );
 }
