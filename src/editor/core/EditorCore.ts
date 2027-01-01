@@ -114,10 +114,21 @@ function errorDetails(error: unknown): { message: string; code: string } {
   else if (message.startsWith('Asset not found:')) code = 'ASSET_NOT_FOUND';
   else if (message.startsWith('Duplicate page id:')) code = 'DUPLICATE_PAGE_ID';
   else if (error instanceof DocumentComplexityError) code = error.issues[0]?.code ?? 'DOCUMENT_COMPLEXITY_LIMIT';
-  else if (message.startsWith('Invalid command payload for')) code = 'INVALID_COMMAND_PAYLOAD';
+  else if (message.startsWith('Invalid command payload')) code = 'INVALID_COMMAND_PAYLOAD';
+
   else if (message.includes('validation') || message.includes('Invalid')) code = 'INVALID_DOCUMENT';
   return { message, code };
 }
+
+
+const ELEMENT_PATCH_KEYS = new Set([
+  'groupId', 'pageId', 'shadow', 'animation',
+  'x', 'y', 'width', 'height', 'rotation', 'flipX', 'flipY', 'opacity', 'locked', 'visible',
+  'name', 'role', 'description', 'tags',
+  'content', 'fontFamily', 'fontSize', 'fontWeight', 'color', 'align', 'lineHeight', 'fontStyle', 'underline', 'letterSpacing', 'styleRanges',
+  'assetId', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'panX', 'panY', 'mask', 'adjustments',
+  'fill', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius',
+]);
 
 function cloneElement(element: DesignElement): DesignElement {
   return structuredClone(element);
@@ -1182,6 +1193,9 @@ export class EditorCore {
   }
 
   private updateElement(id: string, patch: ElementPatch): DesignElement {
+    if (!Object.keys(patch).some((key) => ELEMENT_PATCH_KEYS.has(key))) {
+      throw new Error('Invalid command payload: patch does not contain any semantic element fields');
+    }
     const index = this.document.elements.findIndex((element) => element.id === id);
     if (index < 0) throw new Error(`Element not found: ${id}`);
     const previous = this.document.elements[index];

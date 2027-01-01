@@ -39,6 +39,17 @@ const elementPatchPayload = z.looseObject({
   adjustments: imageAdjustmentsSchema.optional(),
   shadow: shadowSchema.optional(),
 });
+const transformMovePayload = z.union([
+  z.looseObject({ id, x: numberValue }),
+  z.looseObject({ id, y: numberValue }),
+]);
+const transformResizePayload = z.union([
+  z.looseObject({ id, width: numberValue }),
+  z.looseObject({ id, height: numberValue }),
+]);
+const transformRotatePayload = z.looseObject({ id, rotation: numberValue });
+const alignEdgeValue = z.enum(['left', 'right', 'centerX', 'horizontal', 'top', 'bottom', 'centerY', 'vertical']);
+
 const queryPayload = z.looseObject({
   id: optionalId,
   type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
@@ -249,6 +260,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   defineCommand({
     type: 'page.reorder', description: 'Move a page to an arbitrary index using its stable page ID.',
     payloadSchema: z.looseObject({ id, index: z.number().int().min(0) }), examplePayload: { id: 'page_1', index: 1 }, gui: directGui('src/components/PageStrip.tsx', 'Page thumbnail cards are drag-reordered into this canonical command', 'page.reorder'),
+
   }),
   defineCommand({
     type: 'page.duplicate', description: 'Duplicate a page and its elements with remapped ids.',
@@ -299,15 +311,15 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   }),
   defineCommand({
     type: 'transform.move', description: 'Move an element by setting its x/y position.',
-    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', x: 100, y: 100 }, gui: compositionGui('GUI moves elements through pointer transforms and numeric fields committed as element.update', 'label="X"'),
+    payloadSchema: transformMovePayload, examplePayload: { id: 'shape', x: 100, y: 100 }, gui: compositionGui('GUI moves elements through pointer transforms and numeric fields committed as element.update', 'label="X"'),
   }),
   defineCommand({
     type: 'transform.resize', description: 'Resize an element by setting width/height.',
-    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', width: 200, height: 100 }, gui: compositionGui('GUI resizes elements through handles and numeric fields committed as element.update', 'label="W"'),
+    payloadSchema: transformResizePayload, examplePayload: { id: 'shape', width: 200, height: 100 }, gui: compositionGui('GUI resizes elements through handles and numeric fields committed as element.update', 'label="W"'),
   }),
   defineCommand({
     type: 'transform.rotate', description: 'Rotate an element by setting its rotation angle.',
-    payloadSchema: elementPatchPayload, examplePayload: { id: 'shape', rotation: 15 }, gui: compositionGui('GUI rotates through canvas controls/numeric fields committed as element.update', 'label="Rotate"'),
+    payloadSchema: transformRotatePayload, examplePayload: { id: 'shape', rotation: 15 }, gui: compositionGui('GUI rotates through canvas controls/numeric fields committed as element.update', 'label="Rotate"'),
   }),
   defineCommand({
     type: 'style.apply', description: 'Apply the same style patch to multiple elements.',
@@ -375,7 +387,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   }),
   defineCommand({
     type: 'layout.align', description: 'Align one or more elements to a shared edge/center or to the canvas when one element is supplied.',
-    payloadSchema: z.looseObject({ id: optionalId, ids: ids.optional(), edge: z.enum(['left', 'right', 'centerX', 'horizontal', 'top', 'bottom', 'centerY', 'vertical']).optional(), axis: stringValue.optional() }), examplePayload: { ids: ['a', 'b'], edge: 'left' }, gui: directGui('src/components/PropertiesPanel.tsx'),
+    payloadSchema: z.looseObject({ id: optionalId, ids: ids.optional(), edge: alignEdgeValue.optional(), axis: alignEdgeValue.optional() }), examplePayload: { ids: ['a', 'b'], edge: 'left' }, gui: directGui('src/components/PropertiesPanel.tsx'),
   }),
   defineCommand({
     type: 'layout.distribute', description: 'Distribute three or more elements evenly along horizontal or vertical space.',
