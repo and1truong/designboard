@@ -34,11 +34,14 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 
 ## Tickets đang mở
 
-Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast. Danh sách dưới đây chỉ giữ ticket mở.
+Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs. Danh sách dưới đây chỉ giữ ticket mở.
 
 
 - #39 — Clarify validation summary when only warnings are present: https://github.com/and1truong/designboard/issues/39
 - #32 — Expand SVG import/export fidelity beyond initial subset: https://github.com/and1truong/designboard/issues/32
+- #31 — Invalid or empty mutation commands can report success/create undo history: https://github.com/and1truong/designboard/issues/31
+- #29 — Reduce initial bundle size and restore effective feature code-splitting: https://github.com/and1truong/designboard/issues/29
+- #28 — Define/enforce document complexity limits across cloud/shared writes: https://github.com/and1truong/designboard/issues/28
 - #23 — Direct drag/edit image position inside mask frame UX: https://github.com/and1truong/designboard/issues/23
 - #22 — Visual gradient editor UX beyond numeric controls: https://github.com/and1truong/designboard/issues/22
 - #19 — Rich text scaling/input bounds and normalization optimization: https://github.com/and1truong/designboard/issues/19
