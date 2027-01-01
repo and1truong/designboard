@@ -140,7 +140,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   }),
   defineCommand({
     type: 'template.apply', description: 'Replace the document with a built-in template rendered with variable values.',
-    payloadSchema: z.looseObject({ template: stringValue.optional(), width: numberValue.optional(), height: numberValue.optional(), variables: z.record(z.string(), z.unknown()).optional() }),
+    payloadSchema: z.looseObject({ template: z.enum(['blank', 'promo', 'quote', 'product']).optional(), width: numberValue.optional(), height: numberValue.optional(), variables: z.record(z.string(), z.unknown()).optional() }),
     examplePayload: { template: 'promo', variables: { headline: 'New collection' } }, gui: directGui('src/stores/editorStore.ts'),
   }),
   defineCommand({

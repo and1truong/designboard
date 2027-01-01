@@ -260,6 +260,20 @@ describe('EditorCore', () => {
     expect(core.getDocument().elements).toHaveLength(0);
   });
 
+
+  it('rejects unknown template ids before mutating the document or history', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080));
+    expect(core.execute({ type: 'element.create', payload: { id: 'keep', type: 'rectangle', x: 10, y: 10, width: 100, height: 80 } }).ok).toBe(true);
+    const before = core.getDocument();
+    const revision = core.revision;
+    const result = core.execute({ type: 'template.apply', payload: { template: 'promoo' } });
+    expect(result).toMatchObject({ ok: false, errorCode: 'INVALID_COMMAND_PAYLOAD' });
+    expect(result.error).toContain('template');
+    expect(core.getDocument()).toEqual(before);
+    expect(core.revision).toBe(revision);
+    expect(core.canUndo()).toBe(true);
+  });
+
   it('restoring or opening a document does not invent a revision bump', () => {
     const core = new EditorCore(createEmptyDocument(800, 600));
     core.execute({ type: 'document.rename', payload: { name: 'Original' } });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, validateDocument } from '../../src/editor/models/document';
+import { hexColorSchema } from '../../src/editor/models/paint';
 
 const linearGradient = {
   type: 'linear' as const,
@@ -13,6 +14,16 @@ const linearGradient = {
 };
 
 describe('shape paint semantics', () => {
+
+  it('accepts only valid 3/4/6/8-digit hex colors', () => {
+    for (const color of ['#123', '#1234', '#123456', '#12345678', '#abcdef', '#ABCDEF12']) {
+      expect(hexColorSchema.safeParse(color).success, color).toBe(true);
+    }
+    for (const color of ['#1', '#12', '#12345', '#1234567', '123456', '#GGG', '#123456789']) {
+      expect(hexColorSchema.safeParse(color).success, color).toBe(false);
+    }
+  });
+
   it('defaults legacy paint fields and normalizes gradient stops deterministically', () => {
     const core = new EditorCore(createEmptyDocument(500, 300, 'Paint schema'));
     const result = core.execute({

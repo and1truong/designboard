@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const hexColorSchema = z.string().regex(/^#(?:[0-9a-fA-F]{3}){1,2}(?:[0-9a-fA-F]{2})?$/, 'Expected a hex color');
+export const hexColorSchema = z.string().regex(/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)$/, 'Expected a hex color');
 
 export const gradientStopSchema = z.object({
   offset: z.number().min(0).max(1),
