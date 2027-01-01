@@ -224,6 +224,38 @@ describe('EditorCore', () => {
     expect(core.getDocument().elements).toHaveLength(0);
   });
 
+
+  it('rejects incomplete transform commands before mutation', () => {
+    const core = new EditorCore(createEmptyDocument(500, 300));
+    expect(core.execute({ type: 'element.create', payload: { id: 'shape', type: 'rectangle', x: 10, y: 10, width: 100, height: 80 } }).ok).toBe(true);
+    const revision = core.revision;
+    for (const command of [
+      { type: 'transform.move', payload: { id: 'shape' } },
+      { type: 'transform.resize', payload: { id: 'shape' } },
+      { type: 'transform.rotate', payload: { id: 'shape' } },
+    ]) {
+      const result = core.execute(command);
+      expect(result, command.type).toMatchObject({ ok: false, errorCode: 'INVALID_COMMAND_PAYLOAD' });
+    }
+    expect(core.revision).toBe(revision);
+    expect(core.getDocument().elements[0]).toMatchObject({ x: 10, y: 10, width: 100, height: 80, rotation: 0 });
+  });
+
+  it('rejects invalid alignment axes and semantically empty patches without revision or history', () => {
+    const core = new EditorCore(createEmptyDocument(500, 300));
+    expect(core.execute({ type: 'element.create', payload: { id: 'shape', type: 'rectangle', x: 10, y: 10, width: 100, height: 80 } }).ok).toBe(true);
+    const revision = core.revision;
+    const undoDepth = core.canUndo();
+
+    expect(core.execute({ type: 'layout.align', payload: { ids: ['shape'], axis: 'middle' } })).toMatchObject({ ok: false, errorCode: 'INVALID_COMMAND_PAYLOAD' });
+    expect(core.execute({ type: 'element.update', payload: { id: 'shape', notASemanticField: true } })).toMatchObject({ ok: false, errorCode: 'INVALID_COMMAND_PAYLOAD' });
+    expect(core.execute({ type: 'element.update', payload: { id: 'shape' } })).toMatchObject({ ok: false, errorCode: 'INVALID_COMMAND_PAYLOAD' });
+
+    expect(core.revision).toBe(revision);
+    expect(core.canUndo()).toBe(undoDepth);
+    expect(core.getDocument().elements[0]).toMatchObject({ x: 10, y: 10 });
+  });
+
   it('restoring or opening a document does not invent a revision bump', () => {
     const core = new EditorCore(createEmptyDocument(800, 600));
     core.execute({ type: 'document.rename', payload: { name: 'Original' } });

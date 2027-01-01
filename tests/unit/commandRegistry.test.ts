@@ -15,7 +15,11 @@ describe('machine-readable command registry', () => {
     for (const definition of COMMAND_REGISTRY) {
       expect(definition.description.length).toBeGreaterThan(12);
       expect(definition.payloadSchema).toBeTruthy();
-      expect(definition.payloadJsonSchema).toMatchObject({ type: 'object' });
+      if (Array.isArray(definition.payloadJsonSchema.anyOf)) {
+        expect((definition.payloadJsonSchema.anyOf as Record<string, unknown>[]).every((variant) => variant.type === 'object')).toBe(true);
+      } else {
+        expect(definition.payloadJsonSchema).toMatchObject({ type: 'object' });
+      }
       expect(definition.examplePayload ? definition.payloadSchema.safeParse(definition.examplePayload).success : true).toBe(true);
       for (const evidence of [...definition.testEvidence, definition.surfaces.gui.evidence, definition.surfaces.sdk.evidence, definition.surfaces.cli.evidence, definition.surfaces.mcp.evidence]) {
         expect(existsSync(evidence), evidence).toBe(true);
@@ -51,6 +55,18 @@ describe('machine-readable command registry', () => {
     expect(properties.mask.oneOf[0].required).toEqual(['type']);
     expect(properties.adjustments.required).toBeUndefined();
     expect(properties.adjustments.properties.brightness).toMatchObject({ minimum: -1, maximum: 1 });
+  });
+
+
+  it('exposes stricter transform operation requirements in generated JSON schemas', () => {
+    const move = COMMAND_REGISTRY.find((definition) => definition.type === 'transform.move');
+    expect(move?.payloadJsonSchema.anyOf).toEqual(expect.arrayContaining([
+      expect.objectContaining({ required: expect.arrayContaining(['id', 'x']) }),
+      expect.objectContaining({ required: expect.arrayContaining(['id', 'y']) }),
+    ]));
+    const align = COMMAND_REGISTRY.find((definition) => definition.type === 'layout.align');
+    const properties = align?.payloadJsonSchema.properties as Record<string, any>;
+    expect(properties.axis.enum).toEqual(properties.edge.enum);
   });
 
   it('keeps the generated capability matrix fresh', () => {
