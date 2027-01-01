@@ -2,6 +2,7 @@ import {
   cloneDocument,
   createEmptyDocument,
   createId,
+  createUniqueId,
   validateDocument,
   getActivePageId,
   getPageElements,
@@ -625,12 +626,19 @@ export class EditorCore {
           name: String(payload.name ?? `${source.name} copy`),
         };
         const groupMap = new Map<string, string>();
+        const takenElementIds = new Set(this.document.elements.map((element) => element.id));
+        const takenGroupIds = new Set(this.document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
         const copies = getPageElements(this.document, sourceId).map((element) => {
           const copy = cloneElement(element);
-          copy.id = createId(element.type);
+          copy.id = createUniqueId(element.type, takenElementIds);
+          takenElementIds.add(copy.id);
           copy.pageId = id;
           if (copy.groupId) {
-            if (!groupMap.has(copy.groupId)) groupMap.set(copy.groupId, createId('group'));
+            if (!groupMap.has(copy.groupId)) {
+              const groupId = createUniqueId('group', takenGroupIds);
+              takenGroupIds.add(groupId);
+              groupMap.set(copy.groupId, groupId);
+            }
             copy.groupId = groupMap.get(copy.groupId);
           }
           return copy;
@@ -775,7 +783,7 @@ export class EditorCore {
         const id = String(payload.id);
         const source = this.requireElement(id);
         const copy = cloneElement(source);
-        copy.id = String(payload.newId ?? createId(source.type));
+        copy.id = String(payload.newId ?? createUniqueId(source.type, new Set(this.document.elements.map((element) => element.id))));
         copy.x += Number(payload.offsetX ?? 24);
         copy.y += Number(payload.offsetY ?? 24);
         copy.name = source.name ? `${source.name} copy` : undefined;

@@ -1,4 +1,4 @@
-import { createId, getActivePageId, getPageElements, validateDocument, type DesignDocument, type DesignElement } from './models/document';
+import { createUniqueId, getActivePageId, getPageElements, validateDocument, type DesignDocument, type DesignElement } from './models/document';
 
 export type DataRow = Record<string, string>;
 
@@ -139,15 +139,22 @@ export function generateBulkDocument(document: DesignDocument, rows: DataRow[]):
   next.activePageId = next.pages[0].id;
   next.elements = [];
 
+  const takenElementIds = new Set<string>();
+  const takenGroupIds = new Set(document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
   rows.forEach((row, rowIndex) => {
     const pageId = next.pages[rowIndex].id;
     const groupMap = new Map<string, string>();
     const copies = sourceElements.map((source) => {
       const copy = bindElement(source, row);
-      copy.id = createId(source.type);
+      copy.id = createUniqueId(source.type, takenElementIds);
+      takenElementIds.add(copy.id);
       copy.pageId = pageId;
       if (copy.groupId) {
-        if (!groupMap.has(copy.groupId)) groupMap.set(copy.groupId, createId('group'));
+        if (!groupMap.has(copy.groupId)) {
+          const groupId = createUniqueId('group', takenGroupIds);
+          takenGroupIds.add(groupId);
+          groupMap.set(copy.groupId, groupId);
+        }
         copy.groupId = groupMap.get(copy.groupId);
       }
       return copy;
