@@ -61,6 +61,14 @@ const baseElementSchema = z.object({
   opacity: z.number().min(0).max(1).default(1),
   locked: z.boolean().default(false),
   visible: z.boolean().default(true),
+  componentId: z.string().min(1).optional(),
+  componentNodeId: z.string().min(1).optional(),
+  componentInstanceId: z.string().min(1).optional(),
+  componentOverrides: z.array(z.string().min(1)).max(100).optional(),
+  fillTokenId: z.string().min(1).optional(),
+  strokeTokenId: z.string().min(1).optional(),
+  colorTokenId: z.string().min(1).optional(),
+  textStyleTokenId: z.string().min(1).optional(),
   ...semanticFields,
 });
 
@@ -152,6 +160,45 @@ export const designElementSchema = z.discriminatedUnion('type', [
   layoutElementSchema,
 ]);
 
+export const textStyleTokenValueSchema = z.object({
+  fontFamily: z.string().default('Inter'),
+  fontSize: z.number().positive().default(48),
+  fontWeight: z.number().default(400),
+  color: hexColor.optional(),
+  lineHeight: z.number().positive().default(1.2),
+  fontStyle: z.enum(['normal', 'italic']).default('normal'),
+  underline: z.boolean().default(false),
+  letterSpacing: z.number().min(-20).max(100).default(0),
+});
+
+export const designTokenSchema = z.discriminatedUnion('type', [
+  z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    type: z.literal('color'),
+    value: hexColor,
+    description: z.string().optional(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    type: z.literal('textStyle'),
+    value: textStyleTokenValueSchema,
+    description: z.string().optional(),
+  }),
+]);
+
+export const componentDefinitionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  x: z.number().default(0),
+  y: z.number().default(0),
+  width: z.number().min(0).default(0),
+  height: z.number().min(0).default(0),
+  elements: z.array(designElementSchema).min(1).max(200),
+});
+
 export const assetSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
@@ -182,6 +229,8 @@ export const designDocumentSchema = z.object({
   pages: z.array(pageSchema).default([]),
   activePageId: z.string().min(1).optional(),
   assets: z.array(assetSchema).default([]),
+  tokens: z.array(designTokenSchema).max(200).default([]),
+  components: z.array(componentDefinitionSchema).max(100).default([]),
   elements: z.array(designElementSchema).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -197,6 +246,9 @@ export type LayoutPadding = z.infer<typeof layoutPaddingSchema>;
 export type DesignElement = z.infer<typeof designElementSchema>;
 export type ElementAnimation = z.infer<typeof animationSchema>;
 export type DesignAsset = z.infer<typeof assetSchema>;
+export type DesignToken = z.infer<typeof designTokenSchema>;
+export type TextStyleTokenValue = z.infer<typeof textStyleTokenValueSchema>;
+export type ComponentDefinition = z.infer<typeof componentDefinitionSchema>;
 export type DesignPage = z.infer<typeof pageSchema>;
 export type DesignDocument = z.infer<typeof designDocumentSchema>;
 
@@ -237,6 +289,8 @@ export function createEmptyDocument(width = 1080, height = 1080, name = 'Untitle
     pages: [{ id: 'page_1', name: 'Page 1' }],
     activePageId: 'page_1',
     assets: [],
+    tokens: [],
+    components: [],
     elements: [],
     createdAt: now,
     updatedAt: now,
@@ -486,6 +540,73 @@ export function validateDocument(input: unknown): DesignDocument {
       if (cropX + cropWidth > asset.width + 0.01 || cropY + cropHeight > asset.height + 0.01) {
         throw new Error(`Image element ${element.id} crop exceeds asset bounds`);
       }
+    }
+  }
+
+  const tokenIds = new Set<string>();
+  const tokensById = new Map(parsed.tokens.map((token) => [token.id, token]));
+  for (const token of parsed.tokens) {
+    if (tokenIds.has(token.id)) throw new Error(`Duplicate design token id: ${token.id}`);
+    tokenIds.add(token.id);
+  }
+  const componentIds = new Set<string>();
+  const supportsPaintTokens = (element: DesignElement) => element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector' || element.type === 'layout';
+  const validateTokenReferences = (element: DesignElement) => {
+    const tokenReference = (tokenId: string | undefined, expectedType: 'color' | 'textStyle', label: string, applicable: boolean) => {
+      if (!tokenId) return;
+      if (!applicable) throw new Error(`${element.id} cannot use ${label} token reference`);
+      const token = tokensById.get(tokenId);
+      if (!token) throw new Error(`${element.id} references missing ${label} token ${tokenId}`);
+      if (token.type !== expectedType) throw new Error(`${element.id} references ${token.type} token ${tokenId} as ${label}`);
+    };
+    tokenReference(element.fillTokenId, 'color', 'fill', supportsPaintTokens(element));
+    tokenReference(element.strokeTokenId, 'color', 'stroke', supportsPaintTokens(element));
+    tokenReference(element.colorTokenId, 'color', 'color', element.type === 'text');
+    tokenReference(element.textStyleTokenId, 'textStyle', 'text style', element.type === 'text');
+  };
+  for (const component of parsed.components) {
+    if (componentIds.has(component.id)) throw new Error(`Duplicate component id: ${component.id}`);
+    componentIds.add(component.id);
+    const nodeIds = new Set<string>();
+    const componentLayoutOwners = new Map<string, string>();
+    for (const node of component.elements) {
+      if (nodeIds.has(node.id)) throw new Error(`Duplicate component node id ${node.id} in ${component.id}`);
+      nodeIds.add(node.id);
+      if (node.componentId || node.componentNodeId || node.componentInstanceId || node.componentOverrides?.length) {
+        throw new Error(`Component definition ${component.id} node ${node.id} cannot itself be a component instance`);
+      }
+      if (node.type === 'text') node.styleRanges = normalizeTextStyleRanges(node.content, node.styleRanges);
+      if ((node.type === 'rectangle' || node.type === 'ellipse' || node.type === 'line' || node.type === 'vector') && node.gradient) {
+        node.gradient = normalizeShapeGradient(node.gradient);
+      }
+      validateTokenReferences(node);
+    }
+    for (const node of component.elements) {
+      if (node.type !== 'layout') continue;
+      const childIds = new Set<string>();
+      for (const child of node.children) {
+        if (child.id === node.id) throw new Error(`Component layout ${node.id} cannot contain itself`);
+        if (childIds.has(child.id)) throw new Error(`Duplicate component layout child ${child.id} in ${component.id}`);
+        childIds.add(child.id);
+        if (!nodeIds.has(child.id)) throw new Error(`Component layout ${node.id} references child ${child.id} outside component ${component.id}`);
+        const target = component.elements.find((candidate) => candidate.id === child.id);
+        if (target?.type === 'layout') throw new Error(`Nested component auto layout child ${child.id} is not supported`);
+        const owner = componentLayoutOwners.get(child.id);
+        if (owner) throw new Error(`Component layout child ${child.id} belongs to both ${owner} and ${node.id}`);
+        componentLayoutOwners.set(child.id, node.id);
+      }
+    }
+  }
+  const componentsById = new Map(parsed.components.map((component) => [component.id, component]));
+  for (const element of parsed.elements) {
+    validateTokenReferences(element);
+
+    const metadataCount = [element.componentId, element.componentNodeId, element.componentInstanceId].filter(Boolean).length;
+    if (metadataCount !== 0 && metadataCount !== 3) throw new Error(`${element.id} has incomplete component instance metadata`);
+    if (element.componentId) {
+      const component = componentsById.get(element.componentId);
+      if (!component) throw new Error(`${element.id} references missing component ${element.componentId}`);
+      if (!component.elements.some((node) => node.id === element.componentNodeId)) throw new Error(`${element.id} references missing component node ${element.componentNodeId} in ${element.componentId}`);
     }
   }
   return parsed;

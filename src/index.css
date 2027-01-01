@@ -1775,3 +1775,53 @@ code {
   background: var(--surface);
   padding: 4px 5px;
 }
+
+.design-system-panel h4,
+.component-list h4 {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.token-row,
+.component-instance-panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  margin-bottom: 8px;
+  background: rgba(248, 250, 252, 0.7);
+}
+
+.token-row-title,
+.component-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.token-row-title strong,
+.component-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.component-row {
+  border-top: 1px solid var(--line);
+  padding: 7px 0;
+}
+
+.component-row small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.component-row .mini-button {
+  flex: 0 0 auto;
+}

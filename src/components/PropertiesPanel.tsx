@@ -2,7 +2,8 @@ import { lazy, Suspense, useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, FlipHorizontal2, FlipVertical2, SendToBack } from 'lucide-react';
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
-import { getActivePageId, getPage, getPageFrame, type DesignElement, type ImageElement, type LayoutElement, type ShapeElement, type TextElement, type VectorElement } from '../editor/models/document';
+import { createId, getActivePageId, getPage, getPageFrame, type ComponentDefinition, type DesignDocument, type DesignElement, type DesignToken, type ImageElement, type LayoutElement, type ShapeElement, type TextElement, type VectorElement } from '../editor/models/document';
+import type { CommandResult, EditorCommand } from '../editor/core/EditorCore';
 import type { ShapeGradient } from '../editor/models/paint';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -773,6 +774,194 @@ function DocumentProperties() {
   );
 }
 
+type ExecuteCommand = (command: EditorCommand) => CommandResult;
+
+function tokenReferenceValue(element: DesignElement, target: 'fill' | 'stroke' | 'color' | 'textStyle'): string {
+  if (target === 'fill') return element.fillTokenId ?? '';
+  if (target === 'stroke') return element.strokeTokenId ?? '';
+  if (target === 'color') return element.colorTokenId ?? '';
+  return element.textStyleTokenId ?? '';
+}
+
+function tokensForTarget(tokens: DesignToken[], target: 'fill' | 'stroke' | 'color' | 'textStyle'): DesignToken[] {
+  return tokens.filter((token) => target === 'textStyle' ? token.type === 'textStyle' : token.type === 'color');
+}
+
+function TokenEditor({ document, execute }: { document: DesignDocument; execute: ExecuteCommand }) {
+  const createToken = (type: 'color' | 'textStyle') => {
+    const id = createId(type === 'color' ? 'color_token' : 'type_token');
+    execute({
+      type: 'token.upsert',
+      payload: type === 'color'
+        ? { id, type, name: 'New color token', value: '#6366F1' }
+        : { id, type, name: 'New type token', value: { fontFamily: 'Inter', fontSize: 32, fontWeight: 700, lineHeight: 1.2, color: '#111827' } },
+    });
+  };
+
+  return (
+    <>
+      <div className="quick-row">
+        <button className="mini-button" onClick={() => createToken('color')}>New color token</button>
+        <button className="mini-button" onClick={() => createToken('textStyle')}>New type token</button>
+      </div>
+      {!document.tokens.length && <p className="helper-text">Create reusable color/type tokens, then link them to the selected element.</p>}
+      {document.tokens.map((token) => (
+        <div className="token-row" key={token.id}>
+          <div className="token-row-title">
+            <strong title={token.id}>{token.name}</strong>
+            <button className="tiny-icon" aria-label={`Delete token ${token.id}`} onClick={() => execute({ type: 'token.delete', payload: { id: token.id } })}>×</button>
+          </div>
+          <TextField label={`Token name ${token.id}`} value={token.name} onCommit={(name) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, name } })} />
+          {token.type === 'color' ? (
+            <ColorField label={`Token color ${token.id}`} value={token.value} onCommit={(value) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, value } })} />
+          ) : (
+            <>
+              <div className="field-grid">
+                <label className="field compact">
+                  <span>Family</span>
+                  <select aria-label={`Token family ${token.id}`} value={token.value.fontFamily} onChange={(event) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, value: { fontFamily: event.target.value } } })}>
+                    <option value="Inter">Inter</option>
+                    <option value="Arial">Arial</option>
+                    <option value="Georgia">Georgia</option>
+                    <option value="Courier New">Courier New</option>
+                  </select>
+                </label>
+                <NumberField label={`Token size ${token.id}`} value={token.value.fontSize} min={4} onCommit={(fontSize) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, value: { fontSize } } })} />
+              </div>
+              <div className="field-grid">
+                <NumberField label={`Token weight ${token.id}`} value={token.value.fontWeight} min={100} step={100} onCommit={(fontWeight) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, value: { fontWeight } } })} />
+                <NumberField label={`Token line ${token.id}`} value={token.value.lineHeight} min={0.5} step={0.05} onCommit={(lineHeight) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, value: { lineHeight } } })} />
+              </div>
+              <ColorField label={`Token text color ${token.id}`} value={token.value.color ?? '#111827'} onCommit={(color) => execute({ type: 'token.upsert', payload: { id: token.id, type: token.type, value: { color } } })} />
+            </>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function TokenApplyControls({ element, tokens, execute }: { element: DesignElement; tokens: DesignToken[]; execute: ExecuteCommand }) {
+  const paint = element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector' || element.type === 'layout';
+  const targets: Array<{ target: 'fill' | 'stroke' | 'color' | 'textStyle'; label: string }> = [
+    ...(paint ? [{ target: 'fill' as const, label: 'Fill token' }, { target: 'stroke' as const, label: 'Stroke token' }] : []),
+    ...(element.type === 'text' ? [{ target: 'color' as const, label: 'Color token' }, { target: 'textStyle' as const, label: 'Text style token' }] : []),
+  ];
+  if (!targets.length) return <p className="helper-text">Images do not support token-linked paint yet.</p>;
+  return (
+    <>
+      {targets.map(({ target, label }) => {
+        const options = tokensForTarget(tokens, target);
+        const value = tokenReferenceValue(element, target);
+        return (
+          <label className="field" key={target}>
+            <span>{label}</span>
+            <select
+              aria-label={label}
+              value={value}
+              onChange={(event) => {
+                const tokenId = event.target.value;
+                if (tokenId) execute({ type: 'token.apply', payload: { id: element.id, tokenId, target } });
+                else execute({ type: 'token.clear', payload: { id: element.id, target } });
+              }}
+            >
+              <option value="">No token</option>
+              {options.map((token) => <option key={token.id} value={token.id}>{token.name}</option>)}
+            </select>
+          </label>
+        );
+      })}
+    </>
+  );
+}
+
+function ComponentControls({ document, selected, selectedIds, execute, selectElements }: { document: DesignDocument; selected: DesignElement; selectedIds: string[]; execute: ExecuteCommand; selectElements: (ids: string[]) => void }) {
+  const [chosenNodeId, setChosenNodeId] = useState('');
+  const selectedElements = selectedIds.map((id) => document.elements.find((element) => element.id === id)).filter((element): element is DesignElement => Boolean(element));
+  const canCreate = selectedElements.length > 0 && selectedElements.every((element) => !element.componentId);
+  const linkedComponent = selected.componentId ? document.components.find((component) => component.id === selected.componentId) : undefined;
+  const masterNodeId = linkedComponent?.elements.some((node) => node.id === chosenNodeId) ? chosenNodeId : (selected.componentNodeId ?? linkedComponent?.elements[0]?.id ?? '');
+  const masterNode = linkedComponent?.elements.find((node) => node.id === masterNodeId);
+  const updateMaster = (patch: Record<string, unknown>) => {
+    if (!linkedComponent || !masterNode) return;
+    execute({ type: 'component.updateNode', payload: { componentId: linkedComponent.id, nodeId: masterNode.id, patch } });
+  };
+  const instantiate = (component: ComponentDefinition) => {
+    const instanceCount = new Set(document.elements.filter((element) => element.componentId === component.id).map((element) => element.componentInstanceId)).size;
+    const offset = 32 + instanceCount * 24;
+    const result = execute({ type: 'component.instantiate', payload: { componentId: component.id, x: component.x + offset, y: component.y + offset } });
+    const elements = (result.data as { elements?: DesignElement[] } | undefined)?.elements;
+    if (result.ok && elements?.length) selectElements(elements.map((element) => element.id));
+  };
+
+  return (
+    <>
+      <div className="quick-row">
+        <button
+          className="mini-button primary"
+          disabled={!canCreate}
+          title="Create a reusable component from the current selection"
+          onClick={() => execute({ type: 'component.create', payload: { name: `Component ${document.components.length + 1}`, elementIds: selectedIds } })}
+        >Create component</button>
+      </div>
+      {linkedComponent && (
+        <div className="component-instance-panel">
+          <p className="helper-text">Instance of <strong>{linkedComponent.name}</strong>{selected.componentOverrides?.length ? ` · ${selected.componentOverrides.length} override fields` : ' · no overrides'}</p>
+          <label className="field">
+            <span>Master node</span>
+            <select aria-label="Master node" value={masterNodeId} onChange={(event) => setChosenNodeId(event.target.value)}>
+              {linkedComponent.elements.map((node) => <option key={node.id} value={node.id}>{node.name ?? node.id}</option>)}
+            </select>
+          </label>
+          {masterNode?.type === 'text' && (
+            <>
+              <TextField label="Master content" value={masterNode.content} onCommit={(content) => updateMaster({ content })} />
+              <div className="field-grid">
+                <NumberField label="Master font" value={masterNode.fontSize} min={4} onCommit={(fontSize) => updateMaster({ fontSize })} />
+                <NumberField label="Master weight" value={masterNode.fontWeight} min={100} step={100} onCommit={(fontWeight) => updateMaster({ fontWeight })} />
+              </div>
+              <ColorField label="Master text color" value={masterNode.color} onCommit={(color) => updateMaster({ color })} />
+            </>
+          )}
+          {masterNode && (masterNode.type === 'rectangle' || masterNode.type === 'ellipse' || masterNode.type === 'line' || masterNode.type === 'vector' || masterNode.type === 'layout') && (
+            <>
+              <ColorField label="Master fill" value={masterNode.fill} onCommit={(fill) => updateMaster({ fill })} />
+              <NumberField label="Master stroke" value={masterNode.strokeWidth} min={0} onCommit={(strokeWidth) => updateMaster({ strokeWidth })} />
+            </>
+          )}
+          <button className="mini-button danger" onClick={() => execute({ type: 'component.detach', payload: { elementId: selected.id } })}>Detach instance</button>
+        </div>
+      )}
+      {document.components.length > 0 && (
+        <div className="component-list">
+          <h4>Components</h4>
+          {document.components.map((component) => (
+            <div className="component-row" key={component.id}>
+              <span title={component.id}>{component.name}</span>
+              <small>{component.elements.length} nodes</small>
+              <button className="mini-button" onClick={() => instantiate(component)}>Instantiate</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function DesignSystemSection({ document, selected, selectedIds, execute, selectElements }: { document: DesignDocument; selected: DesignElement; selectedIds: string[]; execute: ExecuteCommand; selectElements: (ids: string[]) => void }) {
+  return (
+    <section className="design-system-panel">
+      <h3>Design system</h3>
+      <h4>Tokens</h4>
+      <TokenEditor document={document} execute={execute} />
+      <h4>Token links</h4>
+      <TokenApplyControls element={selected} tokens={document.tokens} execute={execute} />
+      <h4>Components</h4>
+      <ComponentControls document={document} selected={selected} selectedIds={selectedIds} execute={execute} selectElements={selectElements} />
+    </section>
+  );
+}
+
 export function PropertiesPanel() {
   const document = useEditorStore((state) => state.document);
   const selectedIds = useEditorStore((state) => state.selectedIds);
@@ -855,6 +1044,8 @@ export function PropertiesPanel() {
             );
           })()}
         </section>
+
+        <DesignSystemSection document={document} selected={selected} selectedIds={selectedIds} execute={execute} selectElements={selectElements} />
 
         <section>
           <h3>Position</h3>

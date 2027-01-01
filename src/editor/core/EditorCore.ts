@@ -25,6 +25,8 @@ import { normalizeShapeGradient } from '../models/paint';
 import { deleteVectorPoint, insertVectorPoint, moveVectorPoint, setVectorPointHandles } from '../models/vector';
 import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
 import { applyAutoLayoutPatches, autoLayoutFrameForChildren, normalizeLayoutChildren, moveLayoutBehindChildren, removeLayoutChildReferences, remapLayoutChildIds, validateLayoutChildSelection, type LayoutChildInput } from '../models/autoLayout';
+import { applyComponentPatches, createComponentDefinition, detachComponentInstance, instantiateComponent, linkComponentInstance, markComponentOverrides, remapComponentInstanceIds } from '../models/components';
+import { applyDesignTokenPatches, normalizeTokenForUpsert, tokenReferenceField, unlinkTokenReferencesForPatch, tokenTypeForTarget, type TokenApplyTarget } from '../models/designTokens';
 import { createPresetDocument, createPresetPagePayload, findFormatPreset, getFormatPreset, instantiateTemplateElements, listFormatPresets, safeAreaForPage, scaleElementsToFrame } from '../presets';
 
 export type CommandPayload = Record<string, unknown>;
@@ -133,6 +135,7 @@ const ELEMENT_PATCH_KEYS = new Set([
   'assetId', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'panX', 'panY', 'mask', 'adjustments',
   'fill', 'fillOpacity', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius', 'points', 'closed',
   'direction', 'padding', 'gap', 'justify', 'align', 'children',
+  'componentOverrides', 'fillTokenId', 'strokeTokenId', 'colorTokenId', 'textStyleTokenId',
 ]);
 
 function cloneElement(element: DesignElement): DesignElement {
@@ -173,6 +176,12 @@ function layoutChildInputs(payload: CommandPayload): LayoutChildInput[] {
 
 function assertUniqueLayoutEntries(entries: readonly { id: string }[]): void {
   if (new Set(entries.map((entry) => entry.id)).size !== entries.length) throw new Error('Auto layout children must be unique');
+}
+
+function applyDerivedDocumentPatches(document: DesignDocument): void {
+  applyDesignTokenPatches(document);
+  applyComponentPatches(document);
+  applyAutoLayoutPatches(document);
 }
 
 function formatTarget(payload: CommandPayload): { width: number; height: number; preset?: ReturnType<typeof getFormatPreset> } {
@@ -221,7 +230,7 @@ export class EditorCore {
 
   constructor(document?: DesignDocument, options: EditorCoreOptions = {}) {
     this.document = validateDocument(document ?? createEmptyDocument());
-    applyAutoLayoutPatches(this.document);
+    applyDerivedDocumentPatches(this.document);
     this.designProvider = options.designProvider;
     this.generationMaxRounds = options.generationMaxRounds;
   }
@@ -242,7 +251,7 @@ export class EditorCore {
   replaceDocument(document: DesignDocument, label = 'document.open'): void {
     this.pushHistory(label);
     this.document = validateDocument(document);
-    applyAutoLayoutPatches(this.document);
+    applyDerivedDocumentPatches(this.document);
     this.redoStack = [];
     this.emit();
   }
@@ -270,7 +279,7 @@ export class EditorCore {
     try {
       this.pushHistory(command.type, before);
       const data = this.applyCommand(command) as T;
-      applyAutoLayoutPatches(this.document);
+      applyDerivedDocumentPatches(this.document);
       this.document = validateDocument(this.document);
       assertDocumentComplexity(this.document);
       this.bumpRevision();
@@ -326,7 +335,7 @@ export class EditorCore {
 
     if (!failure) {
       try {
-        applyAutoLayoutPatches(this.document);
+        applyDerivedDocumentPatches(this.document);
         validateDocument(this.document);
         assertDocumentComplexity(this.document);
       } catch (error) {
@@ -336,7 +345,7 @@ export class EditorCore {
 
     if (!failure && !validationError) {
       if (hasMutation) {
-        applyAutoLayoutPatches(this.document);
+        applyDerivedDocumentPatches(this.document);
         this.document = validateDocument(this.document);
         assertDocumentComplexity(this.document);
         this.bumpRevision();
@@ -663,6 +672,7 @@ export class EditorCore {
       return copy;
     });
     remapLayoutChildIds(copied, idMap);
+    remapComponentInstanceIds(copied);
     const copies = scaleElementsToFrame(copied, sourceFrame, targetFrame);
     this.document.pages.push(page);
     this.document.elements.push(...copies);
@@ -905,6 +915,7 @@ export class EditorCore {
           return copy;
         });
         remapLayoutChildIds(copies, idMap);
+        remapComponentInstanceIds(copies);
         this.document.pages.push(page);
         this.document.elements.push(...copies);
         this.document.activePageId = id;
@@ -1083,6 +1094,7 @@ export class EditorCore {
         copy.y += Number(payload.offsetY ?? 24);
         copy.name = source.name ? `${source.name} copy` : undefined;
         if (copy.type === 'layout') copy.children = [];
+        if (copy.componentInstanceId) copy.componentInstanceId = createId('component_instance');
         this.document.elements.push(copy);
         return cloneElement(copy);
       }
@@ -1141,6 +1153,125 @@ export class EditorCore {
         const [element] = this.document.elements.splice(index, 1);
         this.document.elements.splice(target, 0, element);
         return { id, index: target };
+      }
+      case 'token.upsert': {
+        const tokenId = String(payload.id ?? '');
+        const type = payload.type === 'textStyle' ? 'textStyle' : 'color';
+        const existingIndex = this.document.tokens.findIndex((token) => token.id === tokenId);
+        const existing = existingIndex >= 0 ? this.document.tokens[existingIndex] : undefined;
+        if (existing && existing.type !== type) throw new Error(`Design token ${tokenId} already exists as ${existing.type}`);
+        const token = normalizeTokenForUpsert({
+          id: tokenId,
+          type,
+          ...(payload.name !== undefined ? { name: String(payload.name) } : {}),
+          ...(payload.value !== undefined ? { value: payload.value as never } : {}),
+          ...(payload.description !== undefined ? { description: String(payload.description) } : {}),
+        }, existing);
+        if (existingIndex >= 0) this.document.tokens[existingIndex] = token;
+        else this.document.tokens.push(token);
+        applyDesignTokenPatches(this.document);
+        return structuredClone(token);
+      }
+      case 'token.apply': {
+        const element = this.requireElement(String(payload.id));
+        const tokenId = String(payload.tokenId ?? '');
+        const target = String(payload.target) as TokenApplyTarget;
+        if (!['fill', 'stroke', 'color', 'textStyle'].includes(target)) throw new Error(`Unsupported token target: ${target}`);
+        const token = this.requireToken(tokenId);
+        const expectedType = tokenTypeForTarget(target);
+        if (token.type !== expectedType) throw new Error(`Design token ${tokenId} is ${token.type}, not ${expectedType}`);
+        const paintTarget = target === 'fill' || target === 'stroke';
+        const supportsPaint = element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector' || element.type === 'layout';
+        if (paintTarget && !supportsPaint) throw new Error(`Element ${element.id} cannot use a paint token`);
+        if ((target === 'color' || target === 'textStyle') && element.type !== 'text') throw new Error(`Element ${element.id} cannot use a text token`);
+        const updated = this.updateElement(element.id, { [tokenReferenceField(target)]: token.id } as ElementPatch);
+        applyDesignTokenPatches(this.document);
+        return { element: cloneElement(this.requireElement(element.id)), token: structuredClone(token), target, previous: updated };
+      }
+      case 'token.clear': {
+        const element = this.requireElement(String(payload.id));
+        const target = String(payload.target) as TokenApplyTarget;
+        if (!['fill', 'stroke', 'color', 'textStyle'].includes(target)) throw new Error(`Unsupported token target: ${target}`);
+        const updated = this.updateElement(element.id, { [tokenReferenceField(target)]: undefined } as ElementPatch);
+        return { element: updated, target };
+      }
+      case 'token.delete': {
+        const tokenId = String(payload.id);
+        const index = this.document.tokens.findIndex((token) => token.id === tokenId);
+        if (index < 0) throw new Error(`Design token not found: ${tokenId}`);
+        const [token] = this.document.tokens.splice(index, 1);
+        let detached = 0;
+        const detach = (element: DesignElement) => {
+          for (const field of ['fillTokenId', 'strokeTokenId', 'colorTokenId', 'textStyleTokenId'] as const) {
+            if (element[field] === tokenId) {
+              delete element[field];
+              detached += 1;
+            }
+          }
+        };
+        for (const component of this.document.components) for (const node of component.elements) detach(node);
+        for (const element of this.document.elements) detach(element);
+        return { token: structuredClone(token), detached };
+      }
+      case 'component.create': {
+        const rawIds = payload.elementIds ?? payload.ids;
+        if (!Array.isArray(rawIds) || !rawIds.length) throw new Error('component.create requires elementIds');
+        const componentId = String(payload.id ?? createId('component'));
+        if (this.document.components.some((component) => component.id === componentId)) throw new Error(`Duplicate component id: ${componentId}`);
+        const created = createComponentDefinition(this.document, rawIds.map(String), componentId, String(payload.name ?? 'Component'));
+        this.document.components.push(created.definition);
+        linkComponentInstance(created.elements, created.definition.id, created.instanceId);
+        return {
+          component: structuredClone(created.definition),
+          instanceId: created.instanceId,
+          elementIds: created.elements.map((element) => element.id),
+        };
+      }
+      case 'component.instantiate': {
+        const component = this.requireComponent(String(payload.componentId ?? payload.id ?? ''));
+        const copies = instantiateComponent(this.document, component, {
+          ...(payload.pageId !== undefined ? { pageId: String(payload.pageId) } : {}),
+          ...(payload.x !== undefined ? { x: Number(payload.x) } : {}),
+          ...(payload.y !== undefined ? { y: Number(payload.y) } : {}),
+        });
+        this.document.elements.push(...copies);
+        return {
+          component: structuredClone(component),
+          instanceId: copies[0]?.componentInstanceId,
+          elements: copies.map(cloneElement),
+        };
+      }
+      case 'component.updateNode': {
+        const component = this.requireComponent(String(payload.componentId ?? ''));
+        const nodeId = String(payload.nodeId ?? '');
+        const nodeIndex = component.elements.findIndex((node) => node.id === nodeId);
+        if (nodeIndex < 0) throw new Error(`Component node not found: ${nodeId}`);
+        const patchInput = (payload.patch ?? payload) as ElementPatch;
+        const previous = component.elements[nodeIndex];
+        const next = patchElement(previous, patchInput);
+        if (previous.type === 'text' && next.type === 'text' && typeof patchInput.content === 'string' && patchInput.styleRanges === undefined) {
+          next.styleRanges = adjustTextStyleRangesForEdit(previous.content, next.content, previous.styleRanges);
+        }
+        unlinkTokenReferencesForPatch(next, patchInput as Record<string, unknown>, this.document.tokens);
+        component.elements[nodeIndex] = next;
+        applyDesignTokenPatches(this.document);
+        applyComponentPatches(this.document);
+        return {
+          component: structuredClone(component),
+          node: cloneElement(next),
+          elements: this.document.elements.filter((element) => element.componentId === component.id && element.componentNodeId === nodeId).map(cloneElement),
+        };
+      }
+      case 'component.detach': {
+        let instanceId = payload.instanceId === undefined ? '' : String(payload.instanceId);
+        if (!instanceId) {
+          const elementId = String(payload.elementId ?? payload.id ?? '');
+          if (!elementId) throw new Error('component.detach requires instanceId or elementId');
+          instanceId = this.requireElement(elementId).componentInstanceId ?? '';
+        }
+        if (!instanceId) throw new Error('component.detach target is not linked to a component instance');
+        const elementIds = detachComponentInstance(this.document, instanceId);
+        return { instanceId, elementIds };
       }
       case 'layout.apply': {
         const entries = normalizeLayoutChildren(layoutChildInputs(payload));
@@ -1442,6 +1573,8 @@ export class EditorCore {
     if (index < 0) throw new Error(`Element not found: ${id}`);
     const previous = this.document.elements[index];
     const next = patchElement(previous, patch);
+    markComponentOverrides(next, patch);
+    unlinkTokenReferencesForPatch(next, patch as Record<string, unknown>, this.document.tokens);
     if (previous.type === 'layout' && next.type === 'layout' && patch.padding !== undefined) {
       next.padding = layoutPaddingFromPayload(patch.padding, previous.padding);
     }
@@ -1458,6 +1591,18 @@ export class EditorCore {
     }
     this.document.elements[index] = canonicalNext;
     return cloneElement(canonicalNext);
+  }
+
+  private requireToken(id: string) {
+    const token = this.document.tokens.find((item) => item.id === id);
+    if (!token) throw new Error(`Design token not found: ${id}`);
+    return token;
+  }
+
+  private requireComponent(id: string) {
+    const component = this.document.components.find((item) => item.id === id);
+    if (!component) throw new Error(`Component not found: ${id}`);
+    return component;
   }
 
   private requireLayout(id: string): LayoutElement {

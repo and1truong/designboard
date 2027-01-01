@@ -46,6 +46,19 @@ const layoutChildMutationFields = {
   crossAxis: z.enum(['start', 'center', 'end', 'stretch']).optional(),
 };
 
+const textStyleTokenValueInputSchema = z.looseObject({
+  fontFamily: stringValue.optional(),
+  fontSize: z.number().positive().optional(),
+  fontWeight: numberValue.optional(),
+  color: stringValue.optional(),
+  lineHeight: z.number().positive().optional(),
+  fontStyle: z.enum(['normal', 'italic']).optional(),
+  underline: booleanValue.optional(),
+  letterSpacing: z.number().min(-20).max(100).optional(),
+});
+const tokenTargetSchema = z.enum(['fill', 'stroke', 'color', 'textStyle']);
+const componentNodePatchSchema = z.record(z.string(), z.unknown());
+
 
 const emptyPayload = z.looseObject({});
 const idPayload = z.looseObject({ id });
@@ -508,6 +521,68 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     examplePayload: { id: 'layout_1', childId: 'headline', mainAxis: 'fixed', crossAxis: 'stretch' },
     gui: directGui('src/components/PropertiesPanel.tsx', 'Auto-layout child rows expose size and anchor selects for this canonical command', 'layout.updateChild'),
     testEvidence: ['tests/unit/autoLayout.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'token.upsert', description: 'Create or update a reusable color or typography design token and propagate it to linked elements.',
+    payloadSchema: z.looseObject({
+      id,
+      type: z.enum(['color', 'textStyle']),
+      name: stringValue.optional(),
+      value: z.union([stringValue, textStyleTokenValueInputSchema]).optional(),
+      description: stringValue.optional(),
+    }),
+    examplePayload: { id: 'color.primary', type: 'color', name: 'Primary', value: '#6366F1' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Design token editor creates and edits color/text-style tokens', 'token.upsert'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'token.apply', description: 'Link one element fill, stroke, text color or typography style to a design token.',
+    payloadSchema: z.looseObject({ id, tokenId: id, target: tokenTargetSchema }),
+    examplePayload: { id: 'headline', tokenId: 'type.heading', target: 'textStyle' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Token apply controls link selected elements to color/text-style tokens', 'token.apply'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'token.clear', description: 'Detach one element property from a design token while keeping the current concrete value.',
+    payloadSchema: z.looseObject({ id, target: tokenTargetSchema }),
+    examplePayload: { id: 'headline', target: 'textStyle' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Token clear controls detach selected element token references', 'token.clear'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'token.delete', description: 'Delete a design token and detach all references while keeping current concrete values.',
+    payloadSchema: idPayload,
+    examplePayload: { id: 'color.primary' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Token list delete action uses this canonical command', 'token.delete'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'component.create', description: 'Create a reusable component definition from selected elements and link the source selection as its first instance.',
+    payloadSchema: z.looseObject({ id: optionalId, name: stringValue.optional(), elementIds: ids.optional(), ids: ids.optional() }),
+    examplePayload: { name: 'Promo card', elementIds: ['card_bg', 'headline', 'cta'] },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Selection Create component button executes this canonical command', 'component.create'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'component.instantiate', description: 'Materialize a linked editable instance of a component definition on a page.',
+    payloadSchema: z.looseObject({ componentId: id, pageId: stringValue.optional(), x: numberValue.optional(), y: numberValue.optional() }),
+    examplePayload: { componentId: 'component_card', x: 420, y: 160 },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Component list Instantiate button executes this canonical command', 'component.instantiate'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'component.updateNode', description: 'Update one master component node and propagate supported fields to linked instances unless overridden.',
+    payloadSchema: z.looseObject({ componentId: id, nodeId: id, patch: componentNodePatchSchema }),
+    examplePayload: { componentId: 'component_card', nodeId: 'headline', patch: { color: '#7C3AED', fontWeight: 800 } },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Master style controls edit component definition nodes through this canonical command', 'component.updateNode'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'component.detach', description: 'Detach a whole component instance from its master while keeping the current editable element values.',
+    payloadSchema: z.looseObject({ id: optionalId, elementId: optionalId, instanceId: optionalId }),
+    examplePayload: { elementId: 'headline_instance' },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Component instance Detach button executes this canonical command', 'component.detach'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'layout.center', description: 'Center an element on the canvas horizontally, vertically, or both.',

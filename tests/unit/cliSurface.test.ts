@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(70);
+    expect(registry).toHaveLength(78);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -58,6 +58,18 @@ describe('design CLI audit surface', () => {
         { type: 'layout.distribute', payload: { ids: ['a', 'b', 'c'], axis: 'horizontal' } },
         { type: 'element.create', payload: { id: 'cli_auto_title', type: 'text', content: 'CLI auto layout', x: 100, y: 360, width: 220, height: 44, fontSize: 24 } },
         { type: 'element.create', payload: { id: 'cli_auto_cta', type: 'rectangle', x: 100, y: 430, width: 130, height: 52, fill: '#4F46E5' } },
+        { type: 'element.create', payload: { id: 'cli_component_bg', type: 'rectangle', x: 520, y: 360, width: 150, height: 90, fill: '#FFFFFF', radius: 12 } },
+        { type: 'element.create', payload: { id: 'cli_component_label', type: 'text', x: 540, y: 388, width: 300, height: 36, content: 'CLI component', fontSize: 22 } },
+        { type: 'token.upsert', payload: { id: 'color.cli', type: 'color', name: 'CLI color', value: '#2563EB' } },
+        { type: 'token.upsert', payload: { id: 'type.cli', type: 'textStyle', name: 'CLI type', value: { fontSize: 26, fontWeight: 800, lineHeight: 1.1 } } },
+        { type: 'token.apply', payload: { id: 'cli_component_bg', tokenId: 'color.cli', target: 'fill' } },
+        { type: 'token.apply', payload: { id: 'cli_component_label', tokenId: 'type.cli', target: 'textStyle' } },
+        { type: 'component.create', payload: { id: 'component_cli', name: 'CLI component', elementIds: ['cli_component_bg', 'cli_component_label'] } },
+        { type: 'component.instantiate', payload: { componentId: 'component_cli', x: 620, y: 440 } },
+        { type: 'component.updateNode', payload: { componentId: 'component_cli', nodeId: 'cli_component_label', patch: { content: 'CLI master label', fontSize: 30, color: '#7C3AED' } } },
+        { type: 'token.clear', payload: { id: 'cli_component_label', target: 'textStyle' } },
+        { type: 'component.detach', payload: { elementId: 'cli_component_bg' } },
+        { type: 'token.delete', payload: { id: 'color.cli' } },
         { type: 'layout.apply', payload: { id: 'cli_auto_layout', childIds: ['cli_auto_title', 'cli_auto_cta'], direction: 'vertical', padding: 16, gap: 10 } },
         { type: 'layout.updateChild', payload: { id: 'cli_auto_layout', childId: 'cli_auto_cta', mainAxis: 'fill', crossAxis: 'stretch' } },
         { type: 'layout.removeChild', payload: { id: 'cli_auto_layout', childId: 'cli_auto_cta' } },
@@ -81,7 +93,7 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual(Array.from({ length: 27 }, (_, index) => index));
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual(Array.from({ length: 39 }, (_, index) => index));
     const output = JSON.parse(await readFile(input, 'utf8'));
     const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
     expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
@@ -101,6 +113,14 @@ describe('design CLI audit surface', () => {
     expect(b.shadow).toMatchObject({ opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 });
     const headline = output.elements.find((element: { id: string }) => element.id === 'headline');
     expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { color: '#FF00FF', fontWeight: 700 } }]);
+    expect(output.tokens).toHaveLength(1);
+    expect(output.tokens[0]).toMatchObject({ id: 'type.cli', type: 'textStyle' });
+    expect(output.components).toHaveLength(1);
+    expect(output.components[0]).toMatchObject({ id: 'component_cli', name: 'CLI component' });
+    expect(output.components[0].elements.find((element: { id: string }) => element.id === 'cli_component_label')).toMatchObject({ content: 'CLI master label', fontSize: 30, color: '#7C3AED' });
+    expect(output.elements.filter((element: { componentId?: string }) => element.componentId === 'component_cli')).toHaveLength(2);
+    expect(output.elements.find((element: { id: string }) => element.id === 'cli_component_bg').componentId).toBeUndefined();
+    expect(output.elements.find((element: { id: string }) => element.id === 'cli_component_bg').fill).toBe('#2563EB');
     const cliAutoLayout = output.elements.find((element: { id: string }) => element.id === 'cli_auto_layout');
     expect(cliAutoLayout).toMatchObject({ type: 'layout', direction: 'vertical', gap: 10 });
     expect(cliAutoLayout.children.map((child: { id: string }) => child.id)).toEqual(['cli_auto_title', 'cli_auto_cta']);

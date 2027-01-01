@@ -14,6 +14,7 @@ import {
   type DesignDocument,
   type DesignElement,
 } from '../editor/models/document';
+import { remapComponentInstanceIds } from '../editor/models/components';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import type { ExportFormat } from '../editor/services/ExportService';
 import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
@@ -452,6 +453,7 @@ function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, of
       return remapped ? [{ ...child, id: remapped }] : [];
     });
   }
+  remapComponentInstanceIds(copies.map(({ copy }) => copy));
   return copies;
 }
 

@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(70);
+    expect(registry).toHaveLength(78);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -94,6 +94,18 @@ describe('Wriven design MCP server', () => {
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
           { type: 'element.create', payload: { id: 'mcp_auto_title', type: 'text', content: 'MCP auto layout', x: 120, y: 760, width: 260, height: 48, fontSize: 28 } },
           { type: 'element.create', payload: { id: 'mcp_auto_cta', type: 'rectangle', x: 120, y: 830, width: 150, height: 54, fill: '#4F46E5' } },
+          { type: 'element.create', payload: { id: 'mcp_component_bg', type: 'rectangle', x: 700, y: 80, width: 170, height: 100, fill: '#FFFFFF', radius: 14 } },
+          { type: 'element.create', payload: { id: 'mcp_component_label', type: 'text', x: 722, y: 112, width: 300, height: 38, content: 'MCP component', fontSize: 22 } },
+          { type: 'token.upsert', payload: { id: 'color.mcp', type: 'color', name: 'MCP color', value: '#2563EB' } },
+          { type: 'token.upsert', payload: { id: 'type.mcp', type: 'textStyle', name: 'MCP type', value: { fontSize: 26, fontWeight: 800, lineHeight: 1.1 } } },
+          { type: 'token.apply', payload: { id: 'mcp_component_bg', tokenId: 'color.mcp', target: 'fill' } },
+          { type: 'token.apply', payload: { id: 'mcp_component_label', tokenId: 'type.mcp', target: 'textStyle' } },
+          { type: 'component.create', payload: { id: 'component_mcp', name: 'MCP component', elementIds: ['mcp_component_bg', 'mcp_component_label'] } },
+          { type: 'component.instantiate', payload: { componentId: 'component_mcp', x: 620, y: 220 } },
+          { type: 'component.updateNode', payload: { componentId: 'component_mcp', nodeId: 'mcp_component_label', patch: { content: 'MCP master label', fontSize: 30, color: '#7C3AED' } } },
+          { type: 'token.clear', payload: { id: 'mcp_component_label', target: 'textStyle' } },
+          { type: 'component.detach', payload: { elementId: 'mcp_component_bg' } },
+          { type: 'token.delete', payload: { id: 'color.mcp' } },
           { type: 'layout.apply', payload: { id: 'mcp_auto_layout', childIds: ['mcp_auto_title', 'mcp_auto_cta'], direction: 'vertical', padding: 18, gap: 12 } },
           { type: 'layout.updateChild', payload: { id: 'mcp_auto_layout', childId: 'mcp_auto_cta', mainAxis: 'fill', crossAxis: 'stretch' } },
           { type: 'layout.removeChild', payload: { id: 'mcp_auto_layout', childId: 'mcp_auto_cta' } },
@@ -107,10 +119,10 @@ describe('Wriven design MCP server', () => {
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(23);
+    expect(applied.results).toHaveLength(35);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
-    expect(inspected.elementCount).toBe(8);
+    expect(inspected.elementCount).toBe(12);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements.find((element: { id: string }) => element.id === 'headline')).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
     expect(inspected.pages.find((page: { id: string }) => page.id === 'page_2')).toMatchObject({ width: 900, height: 1200, background: '#0F172A', effectiveWidth: 900, effectiveHeight: 1200, effectiveBackground: '#0F172A' });
@@ -119,6 +131,12 @@ describe('Wriven design MCP server', () => {
     expect(persisted.elements.find((element: { id: string }) => element.id === 'headline').styleRanges).toEqual([
       { start: 0, end: 3, style: { fontStyle: 'italic', fontWeight: 700 } },
     ]);
+    expect(persisted.tokens).toHaveLength(1);
+    expect(persisted.components).toHaveLength(1);
+    expect(persisted.components[0]).toMatchObject({ id: 'component_mcp', name: 'MCP component' });
+    expect(persisted.components[0].elements.find((element: { id: string }) => element.id === 'mcp_component_label')).toMatchObject({ content: 'MCP master label', fontSize: 30, color: '#7C3AED' });
+    expect(persisted.elements.filter((element: { componentId?: string }) => element.componentId === 'component_mcp')).toHaveLength(2);
+    expect(persisted.elements.find((element: { id: string }) => element.id === 'mcp_component_bg').componentId).toBeUndefined();
     const image = persisted.elements.find((element: { id: string }) => element.id === 'mcp_image');
     expect(image).toMatchObject({ cropX: 8, cropWidth: 72, panX: -12, panY: 9, mask: { type: 'rectangle', radius: 18 }, adjustments: { brightness: -0.2, contrast: 0.3 } });
     const cta = persisted.elements.find((element: { id: string }) => element.id === 'cta');
@@ -142,14 +160,14 @@ describe('Wriven design MCP server', () => {
     const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
     expect(foundGroup).toHaveLength(2);
     const foundPage = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, pageId: 'page_2' } }));
-    expect(foundPage).toHaveLength(8);
+    expect(foundPage).toHaveLength(12);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);
     expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
     const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
     expect(redone.changed).toBe(true);
-    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(8);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(12);
 
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);

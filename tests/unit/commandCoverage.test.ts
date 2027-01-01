@@ -67,6 +67,18 @@ describe('EditorCore command coverage audit', () => {
       { type: 'layer.forward', payload: { id: 'shape_a' } },
       { type: 'layer.backward', payload: { id: 'shape_a' } },
       { type: 'layer.reorder', payload: { id: 'shape_a', index: 1 } },
+      { type: 'element.create', payload: { id: 'component_bg', type: 'rectangle', x: 760, y: 380, width: 160, height: 100, fill: '#FFFFFF', radius: 12 } },
+      { type: 'element.create', payload: { id: 'component_label', type: 'text', x: 780, y: 410, width: 120, height: 40, content: 'Component label', fontSize: 24 } },
+      { type: 'token.upsert', payload: { id: 'color.coverage', type: 'color', name: 'Coverage color', value: '#2563EB' } },
+      { type: 'token.upsert', payload: { id: 'type.coverage', type: 'textStyle', name: 'Coverage type', value: { fontSize: 28, fontWeight: 800, lineHeight: 1.1 } } },
+      { type: 'token.apply', payload: { id: 'component_bg', tokenId: 'color.coverage', target: 'fill' } },
+      { type: 'token.apply', payload: { id: 'component_label', tokenId: 'type.coverage', target: 'textStyle' } },
+      { type: 'component.create', payload: { id: 'component_coverage', name: 'Coverage component', elementIds: ['component_bg', 'component_label'] } },
+      { type: 'component.instantiate', payload: { componentId: 'component_coverage', x: 500, y: 500 } },
+      { type: 'component.updateNode', payload: { componentId: 'component_coverage', nodeId: 'component_label', patch: { content: 'Master label', fontSize: 30, color: '#7C3AED' } } },
+      { type: 'token.clear', payload: { id: 'component_label', target: 'textStyle' } },
+      { type: 'component.detach', payload: { elementId: 'component_bg' } },
+      { type: 'token.delete', payload: { id: 'color.coverage' } },
       { type: 'layout.apply', payload: { id: 'auto_layout', childIds: ['auto_title', 'auto_cta'], direction: 'vertical', padding: 16, gap: 10 } },
       { type: 'layout.addChild', payload: { id: 'auto_layout', childId: 'shape_c', index: 2, crossAxis: 'center' } },
       { type: 'layout.updateChild', payload: { id: 'auto_layout', childId: 'shape_c', mainAxis: 'fill', crossAxis: 'stretch' } },
@@ -105,7 +117,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(70);
+    expect(expected).toHaveLength(78);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { EditorCore } from '../../src/editor/core/EditorCore';
+import { createEmptyDocument, parseDocument, serializeDocument, validateDocument, type ComponentDefinition, type DesignElement, type LayoutElement, type TextElement } from '../../src/editor/models/document';
+
+function seedCore(): EditorCore {
+  const core = new EditorCore(createEmptyDocument(900, 700, 'Design system test'));
+  for (const command of [
+    { type: 'element.create', payload: { id: 'card_bg', type: 'rectangle', x: 80, y: 80, width: 260, height: 180, fill: '#FFFFFF', stroke: '#111827', strokeWidth: 2, radius: 16 } },
+    { type: 'element.create', payload: { id: 'headline', type: 'text', x: 104, y: 112, width: 210, height: 52, content: 'Khuyến mãi', fontSize: 32, fontWeight: 700, color: '#111827' } },
+    { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 104, y: 190, width: 120, height: 44, fill: '#6366F1', radius: 22 } },
+  ]) {
+    const result = core.execute(command);
+    expect(result.ok, result.error).toBe(true);
+  }
+  return core;
+}
+
+function element(core: EditorCore, id: string): DesignElement {
+  const found = core.getDocument().elements.find((item) => item.id === id);
+  expect(found, id).toBeTruthy();
+  return found!;
+}
+
+function text(element: DesignElement): TextElement {
+  expect(element.type).toBe('text');
+  return element as TextElement;
+}
+
+function component(core: EditorCore, id = 'component_card'): ComponentDefinition {
+  const found = core.getDocument().components.find((item) => item.id === id);
+  expect(found, id).toBeTruthy();
+  return found!;
+}
+
+function instanceElements(core: EditorCore, instanceId: string): DesignElement[] {
+  return core.getDocument().elements.filter((item) => item.componentInstanceId === instanceId);
+}
+
+describe('design tokens and component instances', () => {
+  it('applies color and typography tokens, propagates token edits and preserves direct overrides', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.primary', type: 'color', name: 'Primary', value: '#4F46E5' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'type.heading', type: 'textStyle', name: 'Heading', value: { fontFamily: 'Inter', fontSize: 36, fontWeight: 800, lineHeight: 1.1, letterSpacing: -0.5 } } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: 'cta', tokenId: 'color.primary', target: 'fill' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: 'headline', tokenId: 'type.heading', target: 'textStyle' } }).ok).toBe(true);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#4F46E5', fillTokenId: 'color.primary' });
+    expect(text(element(core, 'headline'))).toMatchObject({ fontSize: 36, fontWeight: 800, lineHeight: 1.1, letterSpacing: -0.5, textStyleTokenId: 'type.heading' });
+
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.primary', type: 'color', value: '#DC2626' } }).ok).toBe(true);
+    expect(element(core, 'cta').type === 'rectangle' && element(core, 'cta').fill).toBe('#DC2626');
+    expect(core.execute({ type: 'element.update', payload: { id: 'cta', fill: '#059669' } }).ok).toBe(true);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#059669' });
+    expect(element(core, 'cta').fillTokenId).toBeUndefined();
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.primary', type: 'color', value: '#7C3AED' } }).ok).toBe(true);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#059669' });
+
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'type.heading', type: 'textStyle', value: { fontSize: 40, fontWeight: 900 } } }).ok).toBe(true);
+    expect(text(element(core, 'headline'))).toMatchObject({ fontSize: 40, fontWeight: 900 });
+
+    const roundtrip = parseDocument(serializeDocument(core.getDocument()));
+    expect(roundtrip.tokens).toHaveLength(2);
+    expect(roundtrip.components).toEqual([]);
+    expect(roundtrip.elements.find((item) => item.id === 'headline')).toMatchObject({ textStyleTokenId: 'type.heading' });
+  });
+
+  it('creates linked instances, propagates master edits and preserves per-instance overrides', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#2563EB' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: 'cta', tokenId: 'color.brand', target: 'fill' } }).ok).toBe(true);
+    const created = core.execute<{ instanceId: string }>({ type: 'component.create', payload: { id: 'component_card', name: 'Promo card', elementIds: ['card_bg', 'headline', 'cta'] } });
+    expect(created.ok, created.error).toBe(true);
+    const firstInstanceId = created.data!.instanceId;
+    expect(instanceElements(core, firstInstanceId)).toHaveLength(3);
+    expect(element(core, 'headline')).toMatchObject({ componentId: 'component_card', componentNodeId: 'headline', componentInstanceId: firstInstanceId });
+
+    const second = core.execute<{ instanceId: string; elements: DesignElement[] }>({ type: 'component.instantiate', payload: { componentId: 'component_card', x: 430, y: 80 } });
+    expect(second.ok, second.error).toBe(true);
+    expect(second.data!.elements).toHaveLength(3);
+    expect(second.data!.instanceId).not.toBe(firstInstanceId);
+    const secondHeadline = second.data!.elements.find((item) => item.componentNodeId === 'headline')!;
+    const secondCta = second.data!.elements.find((item) => item.componentNodeId === 'cta')!;
+    expect(secondHeadline.x - element(core, 'headline').x).toBe(350);
+    expect(secondCta.componentInstanceId).toBe(second.data!.instanceId);
+
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'headline', patch: { content: 'Siêu khuyến mãi', fontSize: 40, color: '#7C3AED' } } }).ok).toBe(true);
+    for (const item of [element(core, 'headline'), element(core, secondHeadline.id)]) {
+      expect(text(item)).toMatchObject({ content: 'Siêu khuyến mãi', fontSize: 40, color: '#7C3AED' });
+    }
+
+    expect(core.execute({ type: 'element.update', payload: { id: secondHeadline.id, content: 'Riêng instance hai', color: '#111111', width: 230 } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'headline', patch: { content: 'Master mới', fontSize: 44, color: '#F97316', width: 240 } } }).ok).toBe(true);
+    expect(text(element(core, 'headline'))).toMatchObject({ content: 'Master mới', fontSize: 44, color: '#F97316', width: 240 });
+    expect(text(element(core, secondHeadline.id))).toMatchObject({ content: 'Riêng instance hai', fontSize: 44, color: '#111111', width: 230 });
+
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#16A34A' } }).ok).toBe(true);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#16A34A' });
+    expect(element(core, secondCta.id)).toMatchObject({ fill: '#16A34A' });
+
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#2563EB' });
+    expect(element(core, secondCta.id)).toMatchObject({ fill: '#2563EB' });
+    expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
+    expect(element(core, secondCta.id)).toMatchObject({ fill: '#16A34A' });
+
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.accent', type: 'color', value: '#F59E0B' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: secondCta.id, tokenId: 'color.accent', target: 'fill' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#0F766E' } }).ok).toBe(true);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#0F766E' });
+    expect(element(core, secondCta.id)).toMatchObject({ fill: '#F59E0B' });
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.accent', type: 'color', value: '#111827' } }).ok).toBe(true);
+    expect(element(core, secondCta.id)).toMatchObject({ fill: '#111827' });
+  });
+
+  it('unlinks a master token reference when the master concrete paint is edited', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#2563EB' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: 'cta', tokenId: 'color.brand', target: 'fill' } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.create', payload: { id: 'component_card', elementIds: ['cta'] } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'cta', patch: { fill: '#123456' } } }).ok).toBe(true);
+    const masterCta = component(core).elements.find((item) => item.id === 'cta')!;
+    expect(masterCta).toMatchObject({ fill: '#123456' });
+    expect(masterCta.fillTokenId).toBeUndefined();
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#16A34A' } }).ok).toBe(true);
+    expect(component(core).elements.find((item) => item.id === 'cta')).toMatchObject({ fill: '#123456' });
+    expect(element(core, 'cta')).toMatchObject({ fill: '#123456' });
+  });
+
+  it('detaches a whole instance atomically and keeps current editable values', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'component.create', payload: { id: 'component_card', elementIds: ['card_bg', 'headline'] } }).ok).toBe(true);
+    const second = core.execute<{ instanceId: string; elements: DesignElement[] }>({ type: 'component.instantiate', payload: { componentId: 'component_card', x: 430, y: 80 } });
+    const secondHeadline = second.data!.elements.find((item) => item.componentNodeId === 'headline')!;
+    expect(core.execute({ type: 'component.detach', payload: { elementId: secondHeadline.id } }).ok).toBe(true);
+    expect(instanceElements(core, second.data!.instanceId)).toHaveLength(0);
+    expect(element(core, secondHeadline.id).componentId).toBeUndefined();
+
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'headline', patch: { content: 'Chỉ master' } } }).ok).toBe(true);
+    expect(text(element(core, 'headline')).content).toBe('Chỉ master');
+    expect(text(element(core, secondHeadline.id)).content).toBe('Khuyến mãi');
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(element(core, secondHeadline.id).componentId).toBeUndefined();
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(element(core, secondHeadline.id)).toMatchObject({ componentId: 'component_card', componentInstanceId: second.data!.instanceId });
+  });
+
+  it('copies auto-layout component structure with remapped child references and independent instance ids', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'card_layout', childIds: ['headline', 'cta'], padding: 16, gap: 10 } }).ok).toBe(true);
+    const created = core.execute({ type: 'component.create', payload: { id: 'component_card', elementIds: ['card_layout', 'headline', 'cta'] } });
+    expect(created.ok, created.error).toBe(true);
+    const second = core.execute<{ elements: DesignElement[]; instanceId: string }>({ type: 'component.instantiate', payload: { componentId: 'component_card', x: 420, y: 120 } });
+    expect(second.ok, second.error).toBe(true);
+    const copiedLayout = second.data!.elements.find((item) => item.type === 'layout') as LayoutElement;
+    expect(copiedLayout.children).toHaveLength(2);
+    for (const child of copiedLayout.children) {
+      expect(second.data!.elements.some((item) => item.id === child.id)).toBe(true);
+    }
+    expect(copiedLayout.componentInstanceId).toBe(second.data!.instanceId);
+
+    expect(core.execute({ type: 'page.duplicate', payload: { id: 'page_1', newId: 'page_copy' } }).ok).toBe(true);
+    const copiedInstances = new Set(core.getDocument().elements.filter((item) => item.pageId === 'page_copy' && item.componentInstanceId).map((item) => item.componentInstanceId));
+    const sourceInstances = new Set(core.getDocument().elements.filter((item) => item.pageId === 'page_1' && item.componentInstanceId).map((item) => item.componentInstanceId));
+    for (const instanceId of copiedInstances) expect(sourceInstances.has(instanceId)).toBe(false);
+  });
+
+  it('deletes tokens by detaching references while keeping concrete values and validates dangling references', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.primary', type: 'color', value: '#2563EB' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: 'cta', tokenId: 'color.primary', target: 'fill' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.delete', payload: { id: 'color.primary' } }).ok).toBe(true);
+    expect(core.getDocument().tokens).toHaveLength(0);
+    expect(element(core, 'cta')).toMatchObject({ fill: '#2563EB' });
+    expect(element(core, 'cta').fillTokenId).toBeUndefined();
+
+    const invalid = structuredClone(core.getDocument());
+    const cta = invalid.elements.find((item) => item.id === 'cta')!;
+    cta.fillTokenId = 'missing.token';
+    expect(() => validateDocument(invalid)).toThrow(/missing fill token/);
+    const invalidComponent = structuredClone(core.getDocument());
+    invalidComponent.elements.find((item) => item.id === 'cta')!.componentId = 'missing_component';
+    invalidComponent.elements.find((item) => item.id === 'cta')!.componentNodeId = 'missing_node';
+    invalidComponent.elements.find((item) => item.id === 'cta')!.componentInstanceId = 'missing_instance';
+    expect(() => validateDocument(invalidComponent)).toThrow(/missing component/);
+  });
+
+  it('is atomic for invalid component creation and token target mismatches', () => {
+    const core = seedCore();
+    const before = serializeDocument(core.getDocument());
+    expect(core.execute({ type: 'component.create', payload: { id: 'bad_component', elementIds: ['missing'] } }).ok).toBe(false);
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.primary', type: 'color', value: '#2563EB' } }).ok).toBe(true);
+    const afterToken = serializeDocument(core.getDocument());
+    expect(core.execute({ type: 'token.apply', payload: { id: 'headline', tokenId: 'color.primary', target: 'textStyle' } }).ok).toBe(false);
+    expect(serializeDocument(core.getDocument())).toBe(afterToken);
+    expect(serializeDocument(core.getDocument())).not.toBe(before);
+  });
+});
