@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C4a · DONE — multi-page frames/thumbnails/reorder.** Implementation `7a9e3e4`/`3ff8ac9`/`484dbdd`, docs/test hardening `ffa9ccf`/`bc3e2c6`, release/deploy `cd10a65`; production App v41 port `4214` recording pass. Optional per-page `width`/`height`/`background` overrides inherit document defaults, canonical `page.update`/`page.reorder` hoạt động qua GUI/SDK/CLI/MCP generic, raster thumbnails thật dùng shared Fabric pipeline, mixed-size fit/validation/layout/render/save-reopen đều pass. Full suite final **137/137** pass. Mục tiếp theo là C4b format presets.
+**C4a · DONE — multi-page frames/thumbnails/reorder.** Implementation `7a9e3e4`/`3ff8ac9`/`484dbdd`, docs/test hardening `ffa9ccf`/`bc3e2c6`, release/deploy `cd10a65`; production App v41 port `4214` recording pass. Sau đó main merge hardening song song #36–#38 và release/deploy production App v42 port `4215` từ `6076403` (alpha.18) với cùng C4a plus collision-resistant IDs/trusted-proxy rate limit/cloud autosync fixes; v42 focused production regression pass và full suite post-integration **146/146** pass. Optional per-page `width`/`height`/`background` overrides inherit document defaults, canonical `page.update`/`page.reorder` hoạt động qua GUI/SDK/CLI/MCP generic, raster thumbnails thật dùng shared Fabric pipeline, mixed-size fit/validation/layout/render/save-reopen đều pass. Mục tiếp theo là C4b format presets.
 
 **C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
 
@@ -27,13 +27,36 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `cd10a65 chore: release page management alpha17` (alpha.17)
+- Commit production đang chạy: `6076403 chore: release cloud hardening alpha18` (alpha.18), production App v42 port `4215`; v41 port `4214` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
 
 
 
+
+
+## Post-C4a integration — cloud hardening App v42
+
+Phạm vi đợt này không thêm feature editor mới: integrate các fix song song đã merge vào main trong lúc chờ push C4a evidence, validate lại toàn bộ và đưa production lên bản có security/reliability fixes.
+
+### Integration và validation
+
+- Merge `32d2727` integrate PR #36 collision-resistant document/cloud IDs (closes #27), PR #37 trusted-proxy-aware rate-limit identity (closes #25), PR #38 serialized cloud autosync revision/error handling (closes #24). Commit `76be7c3` regenerate stale machine capability matrix sau merge.
+- Full post-merge suite đầu tiên fail đúng 2 browser workspace tests: save response merge mới không có `workspaceName/workspaceRole`, nên cloud row không hiện `Launch Team · owner` cho design mới. Đây là product regression chứ không phải flake.
+- Fix `9e9b655` enrich save summary từ selected workspace state trước khi merge, giữ correctness không phụ thuộc full list refresh; hai focused workspace browser tests pass lại. Final validation sau fix: lint/build pass, `npm test` PASS **146/146** trên 17 files.
+- Release `6076403` bump package/SDK/MCP `1.0.0-alpha.18`; production App v42 port `4215` deployed và v41 port `4214` đã stop sau traffic switch.
+
+### Production evidence App v42
+
+- Focused localhost-backed production regression trong isolated browser profile. SDK exact `1.0.0-alpha.18`; app console errors/warnings/page errors = 0.
+- C4a smoke pass trên v42: custom frame `420×620`, raster thumbnail/status/page settings/editing vẫn đúng.
+- Duplicate page/object tạo unique full UUID-shaped IDs, ví dụ `page_097db720-f076-4e41-9b5a-4613e277580e` và `rectangle_31e80d47-e9e1-4854-8d2e-591254a14297`.
+- Disposable signup/workspace/cloud save pass; cloud row ngay sau save chứa workspace metadata đúng `V42 Auto ... · owner · r4` mà không cần manual refresh. Auto-sync enable và 3 edit liên tiếp serialize thành revisions `r4 → r5 → r6 → r7 → r8`; mọi save POST 200, không 409/conflict/cloudError. Reload giữ state mới nhất và cloud/local semantic state khớp.
+- Trusted-proxy regression production probe: 11 login request cùng email với `X-Forwarded-For` xoay vòng khác nhau trả `401` mười lần đầu rồi `429` ở request 11, chứng minh spoofed XFF không bypass rate limit khi server không cấu hình trusted proxy.
+- Cleanup disposable production rows xong: users/sessions/workspaces/members/designs/invites/audit/shares/comments/presence đều 0 cho test data; global database còn dữ liệu pre-existing users 6/sessions 3/designs 5.
+- Recording `/home/ubuntu/screencasts/rec-6669dce3-2bc6-47e3-8385-f3a21af9b569/rec-6669dce3-2bc6-47e3-8385-f3a21af9b569-edited.mp4`; machine results `/home/ubuntu/wriven-v42-cloud-autosync-results.json`; composite `/home/ubuntu/screenshots/wriven_v42_cloud_autosync_composite.png`.
+- UX caveat: row fixed-width có thể ellipsize workspace dài trước role/revision dù DOM/state đầy đủ; ticket #41.
 
 ## C4a — multi-page frames, thumbnails và reorder
 
