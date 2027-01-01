@@ -1039,6 +1039,17 @@ describe('Wriven Studio browser regression', () => {
     expect(Math.abs(reset.center[0] - masked.center[0])).toBeLessThanOrEqual(2);
     expect(Math.abs(reset.center[1] - masked.center[1])).toBeLessThanOrEqual(2);
 
+    await dragScene(page, { x: 150, y: 140 }, { x: 30, y: 20 });
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image');
+      return image && image.x !== 100 && image.y !== 100;
+    });
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image');
+      return image?.x === 100 && image?.y === 100;
+    });
+
     await page.getByLabel('Mask').selectOption('none');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image')?.mask === undefined);
     await page.waitForTimeout(500);
@@ -1099,8 +1110,9 @@ describe('Wriven Studio browser regression', () => {
 
     const document = await documentState(page);
     const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const previewDataUrl = await page.evaluate(() => (window as any).wrivenStudio.preview(300));
     const headlessPng = await renderDocumentImage(document, 'png', 1);
-    const comparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+    const comparison = await page.evaluate(async ({ browserDataUrl, previewDataUrl, headlessBase64 }) => {
       const decode = async (dataUrl: string) => {
         const image = new Image();
         image.src = dataUrl;
@@ -1112,29 +1124,39 @@ describe('Wriven Studio browser regression', () => {
         context.drawImage(image, 0, 0);
         return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
       };
-      const [browserImage, headlessImage] = await Promise.all([
+      const compare = (left: any, right: any) => {
+        if (left.width !== right.width || left.height !== right.height) return { sameSize: false, differentPixels: -1, totalPixels: 0, maxDelta: 255, ratio: 1 };
+        let differentPixels = 0;
+        let maxDelta = 0;
+        for (let index = 0; index < left.data.length; index += 4) {
+          const delta = Math.max(
+            Math.abs(left.data[index] - right.data[index]),
+            Math.abs(left.data[index + 1] - right.data[index + 1]),
+            Math.abs(left.data[index + 2] - right.data[index + 2]),
+            Math.abs(left.data[index + 3] - right.data[index + 3]),
+          );
+          if (delta > 2) differentPixels += 1;
+          maxDelta = Math.max(maxDelta, delta);
+        }
+        const totalPixels = left.width * left.height;
+        return { sameSize: true, differentPixels, totalPixels, maxDelta, ratio: differentPixels / totalPixels };
+      };
+      const [browserImage, previewImage, headlessImage] = await Promise.all([
         decode(browserDataUrl),
+        decode(previewDataUrl),
         decode(`data:image/png;base64,${headlessBase64}`),
       ]);
-      if (browserImage.width !== headlessImage.width || browserImage.height !== headlessImage.height) {
-        return { sameSize: false, differentPixels: -1, totalPixels: 0, maxDelta: 255, ratio: 1 };
-      }
-      let differentPixels = 0;
-      let maxDelta = 0;
-      for (let index = 0; index < browserImage.data.length; index += 4) {
-        const delta = Math.max(
-          Math.abs(browserImage.data[index] - headlessImage.data[index]),
-          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
-          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
-          Math.abs(browserImage.data[index + 3] - headlessImage.data[index + 3]),
-        );
-        if (delta > 2) differentPixels += 1;
-        maxDelta = Math.max(maxDelta, delta);
-      }
-      const totalPixels = browserImage.width * browserImage.height;
-      return { sameSize: true, differentPixels, totalPixels, maxDelta, ratio: differentPixels / totalPixels };
-    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
-    expect(comparison).toMatchObject({ sameSize: true, differentPixels: 0, maxDelta: 0 });
+      return {
+        width: browserImage.width,
+        height: browserImage.height,
+        previewVsExport: compare(previewImage, browserImage),
+        browserVsHeadless: compare(browserImage, headlessImage),
+      };
+    }, { browserDataUrl, previewDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(comparison.width).toBe(300);
+    expect(comparison.height).toBe(200);
+    expect(comparison.previewVsExport).toMatchObject({ sameSize: true, differentPixels: 0, maxDelta: 0 });
+    expect(comparison.browserVsHeadless).toMatchObject({ sameSize: true, differentPixels: 0, maxDelta: 0 });
     console.log('c3-render-parity', JSON.stringify(comparison));
     await page.close();
   }, 45000);

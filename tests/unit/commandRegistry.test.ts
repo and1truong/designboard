@@ -43,6 +43,16 @@ describe('machine-readable command registry', () => {
     expect(core.getDocument()).toEqual(before);
   });
 
+  it('describes image editing defaults as optional in the machine input schema', () => {
+    const create = COMMAND_REGISTRY.find((definition) => definition.type === 'element.create');
+    const properties = create?.payloadJsonSchema.properties as Record<string, any>;
+    expect(properties.panX).toMatchObject({ type: 'number' });
+    expect(properties.panY).toMatchObject({ type: 'number' });
+    expect(properties.mask.oneOf[0].required).toEqual(['type']);
+    expect(properties.adjustments.required).toBeUndefined();
+    expect(properties.adjustments.properties.brightness).toMatchObject({ minimum: -1, maximum: 1 });
+  });
+
   it('keeps the generated capability matrix fresh', () => {
     expect(readFileSync('CAPABILITY_MATRIX.md', 'utf8')).toBe(renderCapabilityMatrix());
   });

@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.14.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.15.
 
 The product is built around a shared editor engine for two clients:
 
@@ -120,7 +120,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 - Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.
 - Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
 - Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
-- Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`) and shadow effects (`shadow.color`, `shadow.opacity`, `blur`, `offsetX`, `offsetY`), all editable by GUI and Agent API.
+- Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`), geometric rectangle/ellipse masks, frame-space pan (`panX`, `panY`), and brightness/contrast adjustments (`adjustments`), all editable by GUI and Agent API. Removing a mask or resetting adjustments preserves the saved crop and original image treatment. Shadow effects (`shadow.color`, `shadow.opacity`, `blur`, `offsetX`, `offsetY`) are also editable by GUI and Agent API.
 - Semantic linear/radial shape fill gradients (and gradient line strokes) with 2–16 stops, stop opacity, angle-in-degrees direction, rotation-aware object paint, independent stroke width/opacity and element opacity. GUI controls and the same `element.create`/`element.update` payloads are available through SDK/CLI/MCP; solid `fill` remains the fallback when `gradient` is absent.
 - Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
 - Semantic properties, edge alignment/distribution, copy/paste style, centering commands, border radius, stroke, opacity, validation and agent inspection output.

@@ -21,10 +21,3 @@ export const imageAdjustmentsSchema = z.object({
 
 export type ImageMask = z.infer<typeof imageMaskSchema>;
 export type ImageAdjustments = z.infer<typeof imageAdjustmentsSchema>;
-
-export function normalizeImageAdjustments(adjustments: ImageAdjustments): ImageAdjustments {
-  return {
-    brightness: adjustments.brightness,
-    contrast: adjustments.contrast,
-  };
-}

@@ -25,12 +25,15 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2027-01-01: C1 regression dùng keyboard path Ctrl+A → ArrowRight để collapse end rồi ArrowLeft/Shift+ArrowLeft vì Fabric intercept Home/End và map chúng thành movement một ký tự.
 - 2027-01-01: C2 shape paint dùng canonical semantic gradient trước renderer: hex color stops + numeric opacity, linear angle degrees hoặc radial normalized center/radius. Fabric nhận percentage-unit object paint nên gradient xoay cùng object; stop opacity và strokeOpacity/shadow opacity nhân alpha, không ghi đè element opacity.
 - 2027-01-01: C2 làm `fabric.Gradient` xuất hiện trong runtime canvas, nhưng ứng dụng vẫn không dùng `toSVG/fromSVG/loadSVG`; schema chỉ cho hex colors nên chuỗi injection trong colorStops không vào được document hợp lệ. Fabric 7 migration issue #2 vẫn phải đánh giá lại advisory vì npm audit không hiểu reduced exposure này.
+- 2027-01-01: C3 image pan là frame-space semantic (`panX/panY`), không phải source crop offset. Renderer chỉ bọc image trong fixed-size Fabric Group khi có mask hoặc pan nonzero; group dùng relative clip path centered trong frame và child image evented/selectable false để object vẫn behave như một image layer. Rectangle mask radius được clamp theo nửa width/height frame.
+- 2027-01-01: Registry JSON schema phải generate theo input side (`z.toJSONSchema(..., { io: 'input' })`); nếu output side, các zod defaults như mask radius/adjustment contrast bị liệt kê required và agent schema trở nên misleading.
 
 ## Tickets đang mở
 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast. Danh sách dưới đây chỉ giữ ticket mở.
 
 
+- #23 — Direct drag/edit image position inside mask frame UX: https://github.com/and1truong/designboard/issues/23
 - #22 — Visual gradient editor UX beyond numeric controls: https://github.com/and1truong/designboard/issues/22
 - #19 — Rich text scaling/input bounds and normalization optimization: https://github.com/and1truong/designboard/issues/19
 - #20 — GUI parity for per-range font family/size/color: https://github.com/and1truong/designboard/issues/20

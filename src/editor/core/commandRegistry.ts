@@ -108,7 +108,7 @@ function defineCommand(input: {
     description: input.description,
     mutating: input.mutating ?? true,
     payloadSchema,
-    payloadJsonSchema: z.toJSONSchema(payloadSchema) as Record<string, unknown>,
+    payloadJsonSchema: z.toJSONSchema(payloadSchema, { io: 'input' }) as Record<string, unknown>,
     ...(input.examplePayload ? { examplePayload: input.examplePayload } : {}),
     testEvidence: input.testEvidence ?? ['tests/unit/commandCoverage.test.ts'],
     surfaces: defaultSurfaces((() => {
