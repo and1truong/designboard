@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**#46 · DONE — direct canvas auto-layout interactions.** Implementation và release alpha.36; production App v61/v64 port `4236` recording pass. Drag layout child dọc main-axis reorder qua canonical `layout.setChildren` (giữ per-child constraints, một undo), indigo drop indicator line 3px tại insertion slot; drag frame kéo children theo live trong lúc drag và solver cascade consistent tại commit; vertical layout reorder cũng pass. Production evidence: order A,B,C→B,A,C exact, frame+children delta dx50/dy29.5 exact, undo/redo exact, save/reload persist, console 0/0/0. Full suite **224/224 tests pass**. Notes: Auto layout button default vertical là design choice; phát hiện rounding noise ±1px width/height khi drag đã ticket hóa. "Resize cursors" trong scope issue gốc chưa implement — còn lại là polish.
+
 **#22 · DONE — visual gradient editor UX.** Implementation `7eff593`, release alpha.35 `237d32a`; production App v60/v63 port `4235` recording pass. Gradient stop bar render preview thật, drag markers đổi offset với live canvas preview + một undo mỗi drag, click empty bar thêm stop (nearest color), angle slider cho linear; radial dùng chung bar. Production evidence: stop drag 0→0.25 exact, click-add stop tại 0.6, angle 0→103 đổi hướng gradient xác nhận bằng pixel analysis, radial drag 0.25→0.35, save/reload persist, console 0/0/0. Full suite **223/223 tests pass**. Numeric rows vẫn giữ nguyên làm precision fallback.
 
 **#23 · DONE — direct drag image content inside mask/frame.** Implementation `9917899`, pivot/dblclick fix `58d11ab`, release alpha.34; production App v59/v62 port `4234` recording pass ×2. Double-click image (hoặc panel toggle) vào pan mode: drag nội dung ảnh trong frame với rotation-aware math, frame x/y không đổi, một undo mỗi drag, Esc/double-click/panel toggle thoát mode. Production evidence đợt 1 bắt được 2 bug thật: overlay misalign khi rotate và double-click không thoát mode. Root cause quan trọng: **Fabric rotate object quanh top-left origin, không phải center** — cả image pan overlay và vector node overlay (#44) đều đã fix pivot math; production verify rotated overlay bounds khớp trong 0.015px và vector node centers exact 0px tại 30°. Full suite **222/222 tests pass** trước pivot fix; focused direct-edit tests pass sau fix. Giới hạn: flipX/flipY drag direction chưa test riêng; locked/hidden gating có trong code nhưng chưa có production evidence.
@@ -43,7 +45,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: release alpha.35 visual gradient editor, production App v60/v63 port `4235`; v59 port `4234` stopped sau traffic switch
+- Commit production đang chạy: release alpha.36 layout drag interactions, production App v61/v64 port `4236`; v60 port `4235` stopped sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
