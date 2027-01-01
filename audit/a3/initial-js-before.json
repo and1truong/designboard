@@ -1,0 +1,115 @@
+{
+  "fixture": {
+    "path": "tests/fixtures/benchmark-1080.design.json",
+    "id": "benchmark_1080"
+  },
+  "distDir": "/tmp/designboard-baseline/dist",
+  "runs": 5,
+  "initialScriptNames": [
+    "index-3EExjMkO.js"
+  ],
+  "summary": {
+    "domContentLoadedMs": {
+      "median": 81.7,
+      "min": 68.2,
+      "max": 90.3
+    },
+    "loadEventMs": {
+      "median": 88.5,
+      "min": 77.7,
+      "max": 98
+    },
+    "studioReadyMs": {
+      "median": 560.5,
+      "min": 527.8,
+      "max": 590.8
+    },
+    "initialParseExecuteApproxMs": {
+      "median": 67.7,
+      "min": 61.7,
+      "max": 83.3
+    },
+    "initialScriptEncodedBytes": {
+      "median": 985103,
+      "min": 985103,
+      "max": 985103
+    },
+    "initialScriptDecodedBytes": {
+      "median": 985103,
+      "min": 985103,
+      "max": 985103
+    },
+    "initialScriptTransferBytes": {
+      "median": 985403,
+      "min": 985403,
+      "max": 985403
+    },
+    "initialScriptResponseEndMs": {
+      "median": 7,
+      "min": 6.5,
+      "max": 14
+    }
+  },
+  "samples": [
+    {
+      "domContentLoadedMs": 70.59999999962747,
+      "loadEventMs": 77.70000000018626,
+      "studioReadyMs": 527.7999999998137,
+      "initialParseExecuteApproxMs": 63.39999999944121,
+      "initialScriptEncodedBytes": 985103,
+      "initialScriptDecodedBytes": 985103,
+      "initialScriptTransferBytes": 985403,
+      "initialScriptResponseEndMs": 7.2000000001862645,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 83,
+      "loadEventMs": 89.59999999962747,
+      "studioReadyMs": 555.1999999992549,
+      "initialParseExecuteApproxMs": 76.1000000005588,
+      "initialScriptEncodedBytes": 985103,
+      "initialScriptDecodedBytes": 985103,
+      "initialScriptTransferBytes": 985403,
+      "initialScriptResponseEndMs": 6.8999999994412065,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 90.30000000074506,
+      "loadEventMs": 98,
+      "studioReadyMs": 579.3000000007451,
+      "initialParseExecuteApproxMs": 83.30000000074506,
+      "initialScriptEncodedBytes": 985103,
+      "initialScriptDecodedBytes": 985103,
+      "initialScriptTransferBytes": 985403,
+      "initialScriptResponseEndMs": 7,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 81.69999999925494,
+      "loadEventMs": 88.5,
+      "studioReadyMs": 590.7999999998137,
+      "initialParseExecuteApproxMs": 67.69999999925494,
+      "initialScriptEncodedBytes": 985103,
+      "initialScriptDecodedBytes": 985103,
+      "initialScriptTransferBytes": 985403,
+      "initialScriptResponseEndMs": 14,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 68.20000000018626,
+      "loadEventMs": 82.3999999994412,
+      "studioReadyMs": 560.5,
+      "initialParseExecuteApproxMs": 61.700000000186265,
+      "initialScriptEncodedBytes": 985103,
+      "initialScriptDecodedBytes": 985103,
+      "initialScriptTransferBytes": 985403,
+      "initialScriptResponseEndMs": 6.5,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    }
+  ]
+}

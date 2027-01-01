@@ -14,7 +14,8 @@
     "server": "tsx src/server/cloudServer.ts",
     "start": "tsx src/server/cloudServer.ts",
     "generate:capabilities": "tsx scripts/generateCapabilityMatrix.ts",
-    "check:bundle": "npm run build && tsx scripts/checkBundleBudget.ts"
+    "check:bundle": "npm run build && tsx scripts/checkBundleBudget.ts",
+    "measure:initial-js": "tsx scripts/measureInitialJs.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

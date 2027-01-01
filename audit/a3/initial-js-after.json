@@ -1,0 +1,115 @@
+{
+  "fixture": {
+    "path": "tests/fixtures/benchmark-1080.design.json",
+    "id": "benchmark_1080"
+  },
+  "distDir": "/home/ubuntu/repos/designboard/dist",
+  "runs": 5,
+  "initialScriptNames": [
+    "index-CKY_qBDj.js"
+  ],
+  "summary": {
+    "domContentLoadedMs": {
+      "median": 68.6,
+      "min": 67.6,
+      "max": 73
+    },
+    "loadEventMs": {
+      "median": 76.7,
+      "min": 75,
+      "max": 81.5
+    },
+    "studioReadyMs": {
+      "median": 551.2,
+      "min": 527.5,
+      "max": 614.4
+    },
+    "initialParseExecuteApproxMs": {
+      "median": 61.5,
+      "min": 59.5,
+      "max": 65.7
+    },
+    "initialScriptEncodedBytes": {
+      "median": 982571,
+      "min": 982571,
+      "max": 982571
+    },
+    "initialScriptDecodedBytes": {
+      "median": 982571,
+      "min": 982571,
+      "max": 982571
+    },
+    "initialScriptTransferBytes": {
+      "median": 982871,
+      "min": 982871,
+      "max": 982871
+    },
+    "initialScriptResponseEndMs": {
+      "median": 7.3,
+      "min": 6.4,
+      "max": 8.6
+    }
+  },
+  "samples": [
+    {
+      "domContentLoadedMs": 68.59999999962747,
+      "loadEventMs": 77.29999999981374,
+      "studioReadyMs": 614.4000000003725,
+      "initialParseExecuteApproxMs": 61.5,
+      "initialScriptEncodedBytes": 982571,
+      "initialScriptDecodedBytes": 982571,
+      "initialScriptTransferBytes": 982871,
+      "initialScriptResponseEndMs": 7.099999999627471,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 73,
+      "loadEventMs": 81.5,
+      "studioReadyMs": 536.5,
+      "initialParseExecuteApproxMs": 65.70000000018626,
+      "initialScriptEncodedBytes": 982571,
+      "initialScriptDecodedBytes": 982571,
+      "initialScriptTransferBytes": 982871,
+      "initialScriptResponseEndMs": 7.2999999998137355,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 68.09999999962747,
+      "loadEventMs": 75,
+      "studioReadyMs": 527.5,
+      "initialParseExecuteApproxMs": 59.5,
+      "initialScriptEncodedBytes": 982571,
+      "initialScriptDecodedBytes": 982571,
+      "initialScriptTransferBytes": 982871,
+      "initialScriptResponseEndMs": 8.599999999627471,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 67.6000000005588,
+      "loadEventMs": 75.6000000005588,
+      "studioReadyMs": 551.2000000001863,
+      "initialParseExecuteApproxMs": 61.200000000186265,
+      "initialScriptEncodedBytes": 982571,
+      "initialScriptDecodedBytes": 982571,
+      "initialScriptTransferBytes": 982871,
+      "initialScriptResponseEndMs": 6.400000000372529,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    },
+    {
+      "domContentLoadedMs": 69.90000000037253,
+      "loadEventMs": 76.70000000018626,
+      "studioReadyMs": 580.1000000005588,
+      "initialParseExecuteApproxMs": 62.60000000055879,
+      "initialScriptEncodedBytes": 982571,
+      "initialScriptDecodedBytes": 982571,
+      "initialScriptTransferBytes": 982871,
+      "initialScriptResponseEndMs": 7.2999999998137355,
+      "documentId": "benchmark_1080",
+      "elementCount": 200
+    }
+  ]
+}
