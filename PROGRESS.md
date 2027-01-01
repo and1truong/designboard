@@ -4,7 +4,9 @@
 
 ## Trạng thái điều phối
 
-**C4c · DONE — multi-format variants và export ZIP.** Implementation `5880c52`, render/font-cache fix `4074760`, ZIP encoding hardening `ce62298`, release alpha.21 `a3b7e03`; production App v45 port `4218` recording pass. Canonical `preset.createVariants` tạo nhiều format variants trong một mutation atomic/one-undo, source page unchanged, image aspect/crop independent, safe-area validation trong default checks; GUI batch picker và Export pages ZIP có raster previews/current/selected/all, PNG/JPEG/scale, ordered unique filenames; SDK ZIP data, CLI/MCP render theo page ID. Production evidence pass với selected ZIP/JPEG ZIP hợp lệ, save/reload editable và explicit-page browser/headless export byte-identical. Mục tiếp theo là C5 vector/path boolean hoặc roadmap item kế tiếp sau khi đối chiếu GOAL/BACKLOG.
+**C5 · DONE — vector và Bézier editing.** Implementation `7c9b700`, semantic-validation merge fix `34c31c1`, SVG closing-control fix `38cee46`, release/deploy `a3ad770`; production App v46 port `4219` recording pass. Semantic vector elements dùng node positions normalized `0..1` trong frame và Bézier handle offsets normalized theo width/height; GUI Vector tool + numeric node dialog và canonical `vector.addNode/moveNode/deleteNode/setNodeHandles/setClosed` có SDK/CLI/MCP generic parity. SVG export/import giữ exact normalized geometry qua metadata và có fallback parser M/L/C/Z. Controlled production browser/headless render cho vector-only page byte-identical; direct canvas node/handle dragging là follow-up #44.
+
+**C4c · DONE — multi-format variants và export ZIP.** Implementation `5880c52`, render/font-cache fix `4074760`, ZIP encoding hardening `ce62298`, release alpha.21 `a3b7e03`; production App v45 port `4218` recording pass. Canonical `preset.createVariants` tạo nhiều format variants trong một mutation atomic/one-undo, source page unchanged, image aspect/crop independent, safe-area validation trong default checks; GUI batch picker và Export pages ZIP có raster previews/current/selected/all, PNG/JPEG/scale, ordered unique filenames; SDK ZIP data, CLI/MCP render theo page ID. Production evidence pass với selected ZIP/JPEG ZIP hợp lệ, save/reload editable và explicit-page browser/headless export byte-identical. Mục tiếp theo sau C5 là C6 auto layout/constraints hoặc roadmap item kế tiếp sau khi đối chiếu GOAL/BACKLOG.
 
 **C4a · DONE — multi-page frames/thumbnails/reorder.** Implementation `7a9e3e4`/`3ff8ac9`/`484dbdd`, docs/test hardening `ffa9ccf`/`bc3e2c6`, release/deploy `cd10a65`; production App v41 port `4214` recording pass. Sau đó main merge hardening song song #36–#38 và release/deploy production App v42 port `4215` từ `6076403` (alpha.18) với cùng C4a plus collision-resistant IDs/trusted-proxy rate limit/cloud autosync fixes; v42 focused production regression pass và full suite post-integration **146/146** pass. Optional per-page `width`/`height`/`background` overrides inherit document defaults, canonical `page.update`/`page.reorder` hoạt động qua GUI/SDK/CLI/MCP generic, raster thumbnails thật dùng shared Fabric pipeline, mixed-size fit/validation/layout/render/save-reopen đều pass. Mục tiếp theo là C4b format presets.
 
@@ -29,7 +31,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `a3b7e03 chore: release multi-format export alpha21` (alpha.21), production App v45 port `4218`; v44 port `4217` đã stop sau traffic switch
+- Commit production đang chạy: `a3ad770 chore: release vector editing alpha22` (alpha.22), production App v46 port `4219`; v45 port `4218` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -38,15 +40,52 @@
 
 
 
-## C5 — vector và Bézier
+## C5 — DONE · vector và Bézier
 
-Phạm vi đợt này: semantic vector element có các node normalized trong khung element; mỗi node có incoming/outgoing Bézier handle offsets; commands canonical cho thêm/di chuyển/xóa node, chỉnh handles và đóng/mở đường; GUI numeric node editor trong Properties cùng vector insertion tool; Fabric/SVG render geometry nhất quán; export→import SVG giữ editable vector.
+Phạm vi đợt này: semantic vector element có các node normalized trong khung element; mỗi node có incoming/outgoing Bézier handle offsets; commands canonical cho thêm/di chuyển/xóa node, chỉnh handles và đóng/mở đường; GUI numeric node editor mở từ Properties cùng vector insertion tool; Fabric/SVG render geometry nhất quán; export→import SVG giữ editable vector.
 
-Quyết định thiết kế ban đầu: node positions lưu normalized `0..1` theo width/height để resize object scale hình học nhất quán; handles cũng là offsets normalized theo width/height tương ứng. MVP GUI chỉnh node/handle bằng numeric modal mở từ Properties thay vì direct canvas pen/handle editing; giới hạn này sẽ được ghi rõ nếu chưa nâng cấp trong đợt này.
+Quyết định thiết kế: node positions lưu normalized `0..1` theo width/height để resize object scale hình học nhất quán; handles là offsets normalized theo width/height tương ứng và có thể nằm ngoài khung node. MVP GUI chỉnh node/handle bằng numeric modal thay vì direct canvas pen/handle editing; direct visual manipulation đã ticket hóa ở #44.
 
 ### Kết quả code/test
 
-Đang implement.
+- Implementation chính `7c9b700`; merge remote mutation-validation hardening `ac6a031`; whitelist semantic vector patch trong `34c31c1`; giữ incoming control của explicit SVG closing cubic trong `38cee46`; release alpha.22 `a3ad770`.
+- Document schema có `vector` element: `points` 2–200 nodes, mỗi node `x/y` normalized 0–1 và optional `inX/inY/outX/outY` offsets clamped -2..2, `closed`, solid fill/gradient fallback và stroke metadata. `element.create` vector mặc định là closed curved triangle editable.
+- Registry hiện 65 commands. Năm canonical commands vector đều có zod/JSON schema/example, GUI direct evidence trong `VectorNodeDialog`, SDK/CLI/MCP generic evidence và test evidence; `CAPABILITY_MATRIX.md` regenerated.
+- GUI có Vector sidebar tool + shortcut `P`; chọn vector hiện closed checkbox và button `Edit vector nodes`. Lazy `VectorNodeDialog` hỗ trợ chọn node, Node X/Y, enable/edit incoming/outgoing handles, Add/Delete node và Closed path. Mỗi thao tác là một core mutation riêng nên undo/redo từng bước.
+- Renderer dùng fixed-size Fabric `Group` chứa `Path` frame-space; path center được đặt theo `pathOffset - frame/2` để handles/curve vượt node bbox vẫn giữ đúng semantic frame. `strokeUniform: true` tránh stroke bị scale che fill. Browser regression có pixel probe fill chính xác và chứng minh negative handle vẽ lên phía trên frame y.
+- SVG export dùng absolute scene `M/L/C/Z` cubic path và embed metadata `data-wriven-vector/x/y/width/height/fill/closed/points`; import metadata round-trip exact editable points. Fallback parser hỗ trợ absolute/relative M/L/C/Z, rejects/warns H/V/Q/S/T/A, nhiều subpath và unsupported input theo subset; explicit closing cubic endpoint transfer incoming control về start node.
+- Advanced cloud/share/collaboration panels được lazy-load trong `AdvancedPanels` để giữ initial gzip dưới budget sau khi thêm vector core/parser. Đây là packaging optimization, không đổi workflow.
+
+### Validation
+
+- `npm run lint` PASS.
+- `npm run build` PASS.
+- `npx tsx scripts/checkBundleBudget.ts` PASS: initial JS gzip **298,733/300,000 bytes**; lazy chunks gồm AdvancedPanels, VectorNodeDialog, FormatPresetDialog, variant/export ZIP dialogs/services.
+- `npm test -- --reporter=dot` PASS **180/180 tests** trên 21 files trong 150.50s trước copy helper-text cuối; sau copy helper-text/source polish, focused vector browser regression PASS lại và lint/build/budget PASS.
+- Focused vector browser regression PASS: GUI insert/render pixel fill, numeric move/handle/add/delete/open-close, undo/redo từng operation, SVG export→import exact editable geometry và browser/headless render parity trong fixture.
+- Focused combined registry/core/CLI/MCP/vector/SVG tests PASS; unit vector coverage gồm serialization, exact path data, undo/redo từng operation, atomic invalid operations, exact metadata roundtrip và generic M/L/C/Z fallback.
+- Manual controlled CLI render production fixture PASS: `npx tsx src/cli/design.ts render /home/ubuntu/wriven-v46-controlled-vector-document.json --output /home/ubuntu/wriven-v46-controlled-vector-headless.png --page-id page_1`.
+
+### Production evidence App v46
+
+- Production App v46 port `4219` deployed từ commit `a3ad770`; v45 port `4218` đã stop sau traffic switch. App URL: https://wriven-studio--owm78puo.preview.devinapps.com
+- Localhost-backed production regression dùng đúng static bundle `.deploy/v46/dist`: SDK exact `1.0.0-alpha.22`; console errors/warnings/page errors = 0 (chỉ verbose Chromium password hints). Cloud sync không cần cho evidence này; local save/reload pass.
+- Recording pass `/home/ubuntu/screencasts/rec-a7662400-2fa2-4792-a9e6-62d21caf238a/rec-a7662400-2fa2-4792-a9e6-62d21caf238a-edited.mp4`, SHA256 `452de104f1ce4da45dbf7ac3814f3a67c8040469a6799b54faac7fdedfd20d26`; machine results `/home/ubuntu/wriven-v46-vector-results.json`, SHA256 `45bc49c8060f0318a17d3b97ee73cff8e173b2c0c6c4734df8259e0d018ca404`.
+- GUI evidence: Vector tool insert visible vector với 59,698 purple pixels; numeric dialog move node X/Y, enable/edit Bézier handle, add node `3→4`, delete node `4→3`, closed off/on; undo/redo từng mutation khớp exact state. Final GUI vector closed=true, 4 nodes, first node `{x:0.2,y:0.1,inX:-0.18,inY:-0.12,outX:0.16,outY:0}` và inserted node `{x:0.38,y:0.28}`.
+- SVG evidence: exported SVG có `data-wriven-vector="true"` + embedded normalized points, SHA256 `028e4cbea1bcee178be37545a67d8784e06877e57971b2fd862557655a1bfbae`; reimport qua GUI không warning và giữ exact points/closed/frame `x=663,y=491,width=240,height=180`, fill `#8B5CF6`, stroke `#4F46E5`, strokeWidth 3.
+- Agent evidence: runtime registry exposes all 5 vector commands; `element.create`, `vector.addNode`, `vector.moveNode`, `vector.setNodeHandles`, `vector.setClosed`, `vector.deleteNode` đều execute thành công và final geometry exact `[{x:0.1,y:0.2},{x:1,y:0.2},{x:0.8,y:1}]`, closed=true.
+- Save/reload evidence: cả original GUI vector, SVG-reimported vector và agent vector persist exact; imported vector reopen được `Edit vector nodes` với nodes/handles đúng. Một automated layer-row click của harness chạm row action thay vì label, nhưng cùng visible row được click lại và editor mở đúng; không thấy product bug.
+- Controlled production render parity: vector-only explicit page, cả browser export và CLI headless render trong headless Chromium byte-identical exact. Browser/headless cùng SHA256 `116efadd3f61e3b2ae9ebbc9e771826290dea809a48b73abc88e2863ad2d99e3`, 17,830 bytes, 500×400, AE 0; artifacts `/home/ubuntu/wriven-v46-controlled-vector-browser.png`, `/home/ubuntu/wriven-v46-controlled-vector-headless.png`, `/home/ubuntu/wriven-v46-controlled-render-parity-results.json`.
+- Recording-agent full-page comparison có mismatch AE 5,989 chủ yếu quanh starter-template text rasterization trong headed visible browser; straight-edged agent vector crop AE 0, curved-vector crop residual nhỏ AE 139/inner 41. Controlled headless/headless vector comparison byte-identical, nên residual này được ghi nhận là environment/headed raster caveat đã ticket ở #43, không phải vector command/geometry failure.
+- Composite evidence `/home/ubuntu/screenshots/wriven_v46_vector_composite.png`, SHA256 `3bbca107b05e368dbdee60bcfc81a0b6fb298800e5585b7a12eb5c2fefd434e0`; render comparison `/home/ubuntu/screenshots/wriven_v46_render_comparison.png`, SHA256 `211897803387dfb52a0192b4d171e956b78e8d8cc1dd33284eca79616ea14a01`.
+
+### Giới hạn/tickets
+
+- Direct canvas node dragging, Bézier handle dragging và overlay vector editing UX chưa có; numeric modal là MVP và follow-up là [issue #44](https://github.com/and1truong/designboard/issues/44).
+- SVG vector subset ban đầu chỉ M/L/C/Z cubic; H/V/Q/S/T/A, multiple subpaths, SVG image/native gradient/filter/exact flip/non-uniform transform vẫn nằm trong fidelity expansion #32.
+- Vector fill gradient export SVG fallback solid và warning như paint subset hiện tại; không phải lossless gradient SVG.
+- Cloud save/sync không cần cho evidence C5 này; local autosave/reload pass.
+- Headed visible-browser raster khác headless ở mức antialiasing/text trong production recording comparison; caveat môi trường đã theo dõi ở #43. Controlled headless/headless vector render byte-identical exact.
 
 ## C4c — multi-format variants và export ZIP
 
@@ -210,7 +249,7 @@ Phạm vi đợt này là initial interoperable subset đã công bố, không p
 - Warning fixture `stroke-dasharray` hiện dialog `svg_dash: unsupported rect attribute "stroke-dasharray" ignored` và vẫn import layer. Malicious script hiện dialog `SVG import blocked unsafe element: script`, element count unchanged 4.
 - Agent `svg.import` tạo `svg_agent_box`, update x `12 → 23` được; agent `svg.export` trả đúng `{ svg, warnings }`.
 - Recording `/home/ubuntu/screencasts/rec-56b8fb94-0583-44ee-80c6-0bb3d65ddf0a/rec-56b8fb94-0583-44ee-80c6-0bb3d65ddf0a-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v40_svg_composite.png`; machine results `/home/ubuntu/wriven-v40-svg-results.json`.
-- Giới hạn: initial subset không phải full SVG renderer. Polygon/polyline/path, SVG image embedding, pattern/gradient native, clipping/filter, rich text spans, exact flip reflection và non-uniform/shear fidelity nằm ngoài scope; ticket #32/C5.
+- Giới hạn: initial subset không phải full SVG renderer. Polygon/polyline, SVG image embedding, pattern/gradient native, clipping/filter, rich text spans, exact flip reflection và non-uniform/shear fidelity nằm ngoài scope; ticket #32.
 
 ## C3 — mask, clipping và chỉnh ảnh
 
