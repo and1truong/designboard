@@ -53,8 +53,13 @@ export function ImagePanOverlay({ renderer, imageId }: { renderer: FabricRendere
   if (!element || !element.visible || element.locked || !renderer) return null;
 
   const zoom = transform[0] || 1;
-  const centerSceneX = element.x + element.width / 2;
-  const centerSceneY = element.y + element.height / 2;
+  const radians = (element.rotation * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const halfW = element.width / 2;
+  const halfH = element.height / 2;
+  const centerSceneX = element.x + halfW * cos - halfH * sin;
+  const centerSceneY = element.y + halfW * sin + halfH * cos;
   const centerViewportX = centerSceneX * transform[0] + transform[4];
   const centerViewportY = centerSceneY * transform[3] + transform[5];
 
@@ -163,6 +168,11 @@ export function ImagePanOverlay({ renderer, imageId }: { renderer: FabricRendere
           width: Math.max(4, element.width * zoom),
           height: Math.max(4, element.height * zoom),
           transform: `translate(-50%, -50%) rotate(${element.rotation}deg)`,
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          event.preventDefault();
+          useEditorStore.getState().setImagePanMode(undefined);
         }}
         onPointerDown={beginDrag}
         onPointerMove={moveDrag}

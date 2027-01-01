@@ -36,36 +36,30 @@ function rotationRadians(element: VectorElement): number {
 }
 
 function scenePointFor(element: VectorElement, normalizedX: number, normalizedY: number): { x: number; y: number } {
-  const centerX = element.x + element.width / 2;
-  const centerY = element.y + element.height / 2;
-  const flipX = element.flipX ? -1 : 1;
-  const flipY = element.flipY ? -1 : 1;
-  const localX = (normalizedX * element.width - element.width / 2) * flipX;
-  const localY = (normalizedY * element.height - element.height / 2) * flipY;
+  const localX = (element.flipX ? 1 - normalizedX : normalizedX) * element.width;
+  const localY = (element.flipY ? 1 - normalizedY : normalizedY) * element.height;
   const radians = rotationRadians(element);
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   return {
-    x: centerX + localX * cos - localY * sin,
-    y: centerY + localX * sin + localY * cos,
+    x: element.x + localX * cos - localY * sin,
+    y: element.y + localX * sin + localY * cos,
   };
 }
 
 function normalizedPointFor(element: VectorElement, sceneX: number, sceneY: number): { x: number; y: number } {
-  const centerX = element.x + element.width / 2;
-  const centerY = element.y + element.height / 2;
   const radians = rotationRadians(element);
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
-  const dx = sceneX - centerX;
-  const dy = sceneY - centerY;
+  const dx = sceneX - element.x;
+  const dy = sceneY - element.y;
   const unrotatedX = dx * cos + dy * sin;
   const unrotatedY = -dx * sin + dy * cos;
-  const flipX = element.flipX ? -1 : 1;
-  const flipY = element.flipY ? -1 : 1;
+  const frameX = unrotatedX / element.width;
+  const frameY = unrotatedY / element.height;
   return {
-    x: ((unrotatedX * flipX) + element.width / 2) / element.width,
-    y: ((unrotatedY * flipY) + element.height / 2) / element.height,
+    x: element.flipX ? 1 - frameX : frameX,
+    y: element.flipY ? 1 - frameY : frameY,
   };
 }
 
