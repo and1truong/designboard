@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(53);
+    expect(registry).toHaveLength(55);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -53,6 +53,9 @@ describe('design CLI audit surface', () => {
         { type: 'layout.distribute', payload: { ids: ['a', 'b', 'c'], axis: 'horizontal' } },
         { type: 'svg.export', payload: {} },
         { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(20 10)"><rect id="cli_svg_box" x="10" y="10" width="40" height="30" fill="#00AAFF"/></g></svg>' } },
+        { type: 'page.add', payload: { id: 'page_tall', name: 'Tall page', width: 450, height: 700, background: '#111827' } },
+        { type: 'page.update', payload: { id: 'page_tall', width: 500 } },
+        { type: 'page.reorder', payload: { id: 'page_tall', index: 0 } },
       ],
     }), 'utf8');
 
@@ -66,7 +69,7 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     const output = JSON.parse(await readFile(input, 'utf8'));
     const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
     expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
@@ -80,6 +83,8 @@ describe('design CLI audit surface', () => {
     expect(b.shadow).toMatchObject({ opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 });
     const headline = output.elements.find((element: { id: string }) => element.id === 'headline');
     expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { color: '#FF00FF', fontWeight: 700 } }]);
+    expect(output.pages.find((page: { id: string }) => page.id === 'page_tall')).toMatchObject({ width: 500, height: 700, background: '#111827' });
+    expect(output.pages[0].id).toBe('page_tall');
     expect(output.revision).toBe(1);
   }, 30000);
 

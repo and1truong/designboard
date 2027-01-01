@@ -183,8 +183,8 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     payloadSchema: z.looseObject({ color: stringValue }), examplePayload: { color: '#FFFFFF' }, gui: directGui('src/components/PropertiesPanel.tsx'),
   }),
   defineCommand({
-    type: 'page.add', description: 'Add a page and select it.',
-    payloadSchema: z.looseObject({ id: optionalId, name: stringValue.optional() }), examplePayload: { name: 'Page 2' }, gui: directGui('src/components/Viewport.tsx'),
+    type: 'page.add', description: 'Add a page and select it, optionally overriding size/background.',
+    payloadSchema: z.looseObject({ id: optionalId, name: stringValue.optional(), width: z.number().positive().max(4096).optional(), height: z.number().positive().max(4096).optional(), background: stringValue.optional() }), examplePayload: { name: 'Page 2' }, gui: directGui('src/components/Viewport.tsx'),
   }),
   defineCommand({
     type: 'page.select', description: 'Select the active page.',
@@ -193,6 +193,19 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   defineCommand({
     type: 'page.rename', description: 'Rename a page, defaulting to the active page.',
     payloadSchema: optionalIdPayload.extend({ name: stringValue.optional() }), examplePayload: { id: 'page_1', name: 'Cover' }, gui: directGui('src/components/Viewport.tsx'),
+  }),
+  defineCommand({
+    type: 'page.update', description: 'Update page metadata and per-page width/height/background overrides; null restores document inheritance.',
+    payloadSchema: optionalIdPayload.extend({
+      name: stringValue.optional(),
+      width: z.union([z.number().positive().max(4096), z.null()]).optional(),
+      height: z.union([z.number().positive().max(4096), z.null()]).optional(),
+      background: z.union([stringValue, z.null()]).optional(),
+    }), examplePayload: { id: 'page_1', width: 1080, height: 1350, background: '#111827' }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'Active page'),
+  }),
+  defineCommand({
+    type: 'page.reorder', description: 'Move a page to an arbitrary index using its stable page ID.',
+    payloadSchema: z.looseObject({ id, index: z.number().int().min(0) }), examplePayload: { id: 'page_1', index: 1 }, gui: directGui('src/components/Viewport.tsx', 'Page thumbnail cards are drag-reordered into this canonical command', 'page.reorder'),
   }),
   defineCommand({
     type: 'page.duplicate', description: 'Duplicate a page and its elements with remapped ids.',

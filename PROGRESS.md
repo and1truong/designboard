@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C4a–C4c · PLANNED** — Sau C4, tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `d937ecc`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
+**C4a · IN PROGRESS** — Multi-page frames/thumbnails/reorder. Increment core đang làm: schema page có optional `width`/`height`/`background` override, legacy pages inherit document defaults, canonical `page.update`/`page.reorder` qua registry/CLI/MCP generic, duplicate page copy overrides và bulk pages inherit source page overrides. GUI thumbnails/drag/settings, renderer/export effective-frame hardening và browser regression chưa hoàn tất.
 
 **C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
 
@@ -34,6 +34,18 @@
 
 
 
+
+## C4a — multi-page frames, thumbnails và reorder
+
+Phạm vi đợt này: optional per-page width/height/background overrides với inheritance từ document defaults; page thumbnail strip có drag reorder bằng ID; page settings GUI; renderer/export/validation/layout dùng effective frame của từng trang; legacy documents không đổi semantics.
+
+### Increment core/schema hiện tại
+
+- `pageSchema` có optional positive `width`/`height` max 4096 và `background` hex; document cũ thiếu các trường vẫn parse nguyên và inherit document defaults.
+- Registry có thêm `page.update` và `page.reorder`; machine matrix regenerate 55 commands. `null` trong `page.update` xóa override để quay về inheritance.
+- `page.duplicate` copy page overrides, remap element/group IDs độc lập; bulk generated pages inherit source page overrides.
+- Validation out-of-bounds/low-contrast, `layout.center`, single-element `layout.align`, `query.bounds` và default `element.create` đã chuyển sang effective frame của element/active page.
+- SVG exported metadata background giờ restore vào target page override thay vì mutate document default; unit/CLI/MCP generic coverage pass targeted.
 
 ## C4 — SVG import/export
 

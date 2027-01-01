@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
-import { createEmptyDocument, getPageElements, parseDocument, serializeDocument } from '../../src/editor/models/document';
+import { createEmptyDocument, getPageElements, getPageFrame, parseDocument, serializeDocument } from '../../src/editor/models/document';
 
 describe('EditorCore', () => {
   it('creates and inspects semantic elements', () => {
@@ -206,6 +206,42 @@ describe('EditorCore', () => {
     const legacy = parseDocument(JSON.stringify({ ...core.getDocument(), pages: undefined, activePageId: undefined, elements: core.getDocument().elements.map(({ pageId: _pageId, ...element }) => element) }));
     expect(legacy.pages).toHaveLength(1);
     expect(legacy.elements.every((element) => element.pageId === legacy.pages[0].id)).toBe(true);
+  });
+
+  it('supports per-page frames, reorder commands, inheritance, and independent duplicates', () => {
+    const core = new EditorCore(createEmptyDocument(800, 600));
+    expect(core.execute({ type: 'page.add', payload: { id: 'page_2', name: 'Tall', width: 400, height: 500, background: '#101010' } }).ok).toBe(true);
+    expect(getPageFrame(core.getDocument(), 'page_2')).toMatchObject({ width: 400, height: 500, background: '#101010' });
+    expect(getPageFrame(core.getDocument(), 'page_1')).toMatchObject({ width: 800, height: 600, background: '#FFFFFF' });
+
+    expect(core.execute({ type: 'element.create', payload: { id: 'tall_text', type: 'text', content: 'Tall', x: 390, y: 20, width: 40, height: 40 } }).ok).toBe(true);
+    expect(core.validate(['out-of-bounds']).issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'OUT_OF_BOUNDS', elementId: 'tall_text' })]));
+    expect(core.execute({ type: 'layout.center', payload: { id: 'tall_text', axis: 'horizontal' } }).ok).toBe(true);
+    expect(core.find({ id: 'tall_text' })[0].x).toBe(180);
+    expect(core.execute({ type: 'query.bounds', payload: {} }).data).toEqual({ bounds: [0, 0, 400, 500] });
+
+    expect(core.execute({ type: 'page.update', payload: { id: 'page_2', width: 300 } }).ok).toBe(true);
+    expect(core.undo()).toBe(true);
+    expect(core.getDocument().pages.find((page) => page.id === 'page_2')?.width).toBe(400);
+    expect(core.redo()).toBe(true);
+    expect(core.getDocument().pages.find((page) => page.id === 'page_2')?.width).toBe(300);
+    expect(core.execute({ type: 'page.update', payload: { id: 'page_2', width: null, background: null } }).ok).toBe(true);
+    expect(getPageFrame(core.getDocument(), 'page_2')).toMatchObject({ width: 800, background: '#FFFFFF' });
+
+    expect(core.execute({ type: 'page.reorder', payload: { id: 'page_2', index: 0 } }).ok).toBe(true);
+    expect(core.getDocument().pages.map((page) => page.id)).toEqual(['page_2', 'page_1']);
+    expect(core.execute({ type: 'page.reorder', payload: { id: 'missing', index: 0 } }).ok).toBe(false);
+
+    expect(core.execute({ type: 'page.duplicate', payload: { id: 'page_2', newId: 'page_copy' } }).ok).toBe(true);
+    const copied = core.find({ pageId: 'page_copy' })[0];
+    expect(copied.id).not.toBe('tall_text');
+    expect(core.execute({ type: 'element.update', payload: { id: copied.id, content: 'Changed copy' } }).ok).toBe(true);
+    expect(core.find({ id: 'tall_text' })[0]).toMatchObject({ content: 'Tall' });
+    expect(core.find({ id: copied.id })[0]).toMatchObject({ content: 'Changed copy' });
+
+    const legacy = parseDocument(JSON.stringify({ ...core.getDocument(), pages: core.getDocument().pages.map(({ width: _width, height: _height, background: _background, ...page }) => page) }));
+    expect(legacy.pages.every((page) => page.width === undefined && page.height === undefined && page.background === undefined)).toBe(true);
+    expect(legacy.pages.map((page) => getPageFrame(legacy, page.id).width)).toEqual(legacy.pages.map(() => legacy.width));
   });
 
   it('applies templates with variable substitution as an undoable agent command', () => {
