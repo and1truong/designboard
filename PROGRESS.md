@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**#50 · DONE — round-trip component/design-token metadata qua SVG.** Implementation và release alpha.40; production App v65/v68 port `4240` recording pass. Root `<svg>` embed data-wriven-tokens/components definitions; elements mang linkage attrs (fill/stroke/color/textStyle token refs + component id/node/instance/overrides). Import merge definitions (skip conflicting ids kèm warning), restore linkage chính xác, strip dangling refs thay vì corrupt document. Production: token propagation trên imported layer hoạt động (#6366F1→#F97316 cả component master), undo/redo exact, save/reload identical, console 0/0/0. Negative branches (conflict skip, dangling refs) có unit coverage. Full suite **229/229 tests pass**. Lưu ý quy trình: build type-error bị che bởi pipe tail hai lần — đã ghi memory rule check `error TS` trước khi copy dist.
+
 **#47 · DONE — round-trip auto-layout metadata qua SVG.** Implementation và release alpha.39; production App v64/v67 port `4239` recording pass. SVG export emit layout frame dạng `<rect>` kèm data-wriven metadata (direction/padding/gap/justify/align/fillOpacity/children+constraints) thay vì skip; import reconstruct editable layout container với children references remap sang svg_* ids, constraints preserved, solver reflow đúng khi reorder, undo/redo exact, save/reload identical JSON. Legacy SVG không metadata vẫn import như rect thường (unit coverage). Full suite **228/228 tests pass**, console 0/0/0. Lưu ý quy trình: type completeness của layout schema (justify/align/fillOpacity) được bắt nhờ build failure vòng đầu — deploy chỉ xảy ra sau khi build sạch.
 
 **#49 · DONE — grouped elements không thể là auto-layout children (validation/rejection).** Implementation và release alpha.38; production App v63/v66 port `4238` recording pass. `layout.apply`/`layout.addChild` reject atomic grouped children với error "ungroup"; `element.group` reject atomic layout children; GUI Auto layout button hiện error đỏ visible thay vì fail silently; legacy documents migrate bằng cách ungroup members trong layout (unit-tested). Positive control: ungroup xong apply thành công. Full suite **228/228 tests pass**, console 0/0/0. Atomic group-as-child semantics (Figma-style group là một child) là hướng mở rộng lớn hơn chưa implement — rejection là thiết kế hiện tại theo ticket.
@@ -51,7 +53,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: release alpha.39 SVG auto-layout round-trip, production App v64/v67 port `4239`; v63 port `4238` stopped sau traffic switch
+- Commit production đang chạy: release alpha.40 SVG design-system round-trip, production App v65/v68 port `4240`; v64 port `4239` stopped sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
