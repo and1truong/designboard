@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**C6 · DONE — auto layout và constraints.** Implementation `53fd192`, reference-remap hardening/deploy `8bd2b14`; production App v47 port `4220` recording pass. Persistent `layout` elements hỗ trợ horizontal/vertical flow, padding/gap, justify và cross-axis start/center/end/stretch; child entries fixed/fill, ordered add/remove/reorder qua canonical commands và GUI. Solver chạy atomic trong cùng mutation/transaction nên resize/content edit + reflow có một undo; overflow validation deterministic. Controlled production headless-browser export vs shared headless CLI byte-identical. Nested auto layout, direct canvas interaction, SVG metadata roundtrip, recursive duplication và grouped atomic semantics là follow-up #45–#49. Mục tiếp theo là C7 components/design tokens.
+
 **C5 · DONE — vector và Bézier editing.** Implementation `7c9b700`, semantic-validation merge fix `34c31c1`, SVG closing-control fix `38cee46`, release/deploy `a3ad770`; production App v46 port `4219` recording pass. Semantic vector elements dùng node positions normalized `0..1` trong frame và Bézier handle offsets normalized theo width/height; GUI Vector tool + numeric node dialog và canonical `vector.addNode/moveNode/deleteNode/setNodeHandles/setClosed` có SDK/CLI/MCP generic parity. SVG export/import giữ exact normalized geometry qua metadata và có fallback parser M/L/C/Z. Controlled production browser/headless render cho vector-only page byte-identical; direct canvas node/handle dragging là follow-up #44.
 
 **C4c · DONE — multi-format variants và export ZIP.** Implementation `5880c52`, render/font-cache fix `4074760`, ZIP encoding hardening `ce62298`, release alpha.21 `a3b7e03`; production App v45 port `4218` recording pass. Canonical `preset.createVariants` tạo nhiều format variants trong một mutation atomic/one-undo, source page unchanged, image aspect/crop independent, safe-area validation trong default checks; GUI batch picker và Export pages ZIP có raster previews/current/selected/all, PNG/JPEG/scale, ordered unique filenames; SDK ZIP data, CLI/MCP render theo page ID. Production evidence pass với selected ZIP/JPEG ZIP hợp lệ, save/reload editable và explicit-page browser/headless export byte-identical. Mục tiếp theo sau C5 là C6 auto layout/constraints hoặc roadmap item kế tiếp sau khi đối chiếu GOAL/BACKLOG.
@@ -39,6 +41,57 @@
 
 
 
+
+## C6 — DONE · auto layout và constraints
+
+Phạm vi đợt này: bố trí ngang/dọc bằng persistent auto-layout frame; padding, gap, justify và neo cross-axis; fixed/fill main-axis sizing; đổi khung sang portrait và thay tiêu đề dài; vị trí deterministic cùng báo tràn; GUI ↔ SDK/CLI/MCP parity; undo/redo, save/reopen, legacy compatibility và browser/headless render regression.
+
+### Kết quả code/test
+
+- Schema mới thêm element type `layout` trong flat element list: `direction`, per-side `padding`, `gap`, `justify`, `align`, ordered `children` `{id,mainAxis,crossAxis}`, frame fill/stroke opacity. Child vẫn là element độc lập cùng page; validate reject self/missing/duplicate ownership/nested/cross-page references.
+- Solver core-safe trong `src/editor/models/autoLayout.ts` xếp fixed/fill children theo main axis, fill chia phần còn lại với minimum 1px, hỗ trợ justify start/center/end/space-between và cross-axis start/center/end/stretch. `align` là default anchor; per-child `crossAxis` override.
+- Solver chạy trong `execute`, `transaction`, constructor và `replaceDocument` trước validation/emission; resize frame, content/property edits và reflow nằm trong cùng mutation/transaction nên undo/redo atomic.
+- Registry hiện 70 commands. Năm canonical commands mới `layout.apply`, `layout.setChildren`, `layout.addChild`, `layout.removeChild`, `layout.updateChild` có zod/JSON schema/examples, GUI direct evidence, SDK/CLI/MCP generic evidence và test evidence; `CAPABILITY_MATRIX.md` regenerated.
+- Validation default có `auto-layout-overflow`; `AUTO_LAYOUT_OVERFLOW` warning gắn `elementId`, `otherElementId`, `overflowPx`. Overlap validation skip layout frame với chính child của nó để tránh false positive.
+- GUI Properties có Auto layout cho multi-selection, thêm children vào existing layout, direction/gap/padding/justify/align/frame paint controls, per-child fixed/fill + anchor + remove và up/down ordering dùng canonical `layout.setChildren`. Frame mặc định transparent để wrap selection không đổi visual artwork.
+- Fabric renderer vẽ layout frame bằng Rect stroke-uniform phía sau children. SVG export hiện skip persistent layout metadata với warning nhưng children vẫn export/import editable; roundtrip metadata là #47.
+- Copy/paste, page duplication/format duplication và bulk generation remap ordered child IDs; direct `element.duplicate` của layout hiện copy frame rỗng và recursive semantics là #48. Reference remapping có unit regression trong `8bd2b14`.
+- `PropertiesPanel` lazy-loaded để initial JS gzip ở **296,046/300,000 bytes** sau khi thêm C6.
+- Backward compatibility: legacy elements thiếu `pageId` vẫn được migration fallback active/first page trong `validateDocument`; tài liệu cũ không có layout vẫn mở qua regression hiện hữu.
+
+### Validation
+
+- `npm run lint -- --quiet` PASS.
+- `npm run check:bundle` PASS; build production PASS và initial JS gzip **296,046/300,000 bytes**.
+- `npm test -- --reporter=dot` PASS **193/193 tests** trên 22 files trong 154.81s.
+- Focused SVG auto-layout subset test PASS **16/16**; frame metadata không export, warning explicit, children vẫn import editable.
+- Browser regression C6 PASS cho GUI multi-select/create, direction/padding/gap, resize portrait, fill/stretch/end anchors, reorder up/down, remove/re-add, undo/redo, long Vietnamese title + visible validation popover, agent transaction, save/reload và browser/headless render parity.
+- CLI/MCP generic transaction fixtures PASS cho cả 5 canonical layout commands; bulk generation regression PASS cho remap child IDs độc lập trên từng page.
+
+### Production evidence App v47
+
+- Production App v47 port `4220` deployed từ commit `8bd2b14`; v46 port `4219` đã stop sau traffic switch. App URL: https://wriven-studio--owm78puo.preview.devinapps.com
+- Localhost-backed production regression dùng đúng static bundle `.deploy/v47/dist`: SDK exact `1.0.0-alpha.23`; runtime registry exact 70 commands. Console errors/page errors/actionable warnings = 0; một raw Chromium Canvas2D warning là noise do harness đo pixel bằng `getImageData`.
+- Recording pass `/home/ubuntu/screencasts/rec-4d478d3a-ae25-4369-b212-69f9be60bbe3/rec-4d478d3a-ae25-4369-b212-69f9be60bbe3-edited.mp4`, SHA256 `0acee61847eadf64c7c6af8db00557ebc2e1eb1b636f4ec1145df544adfb4fd9`; machine results `/home/ubuntu/wriven-v47-auto-layout-results.json`, SHA256 `cc5e5cc6d88b2e3068a491735388062eeb4a7e094d8670891822ac173cbaf2bf`.
+- GUI evidence: 3 layers multi-select qua Layers panel → Auto layout tạo frame behind children `x=30,y=40,width=280,height=242`, padding 20/gap 12, order `title_text,body_text,cta_rect`; frame fill/stroke opacity 0 và CTA vẫn visible.
+- GUI constraint evidence: direction horizontal/vertical, Gap và padding edit, frame resize `300×500`, title stretch width 250 tại x=60, body fill height 310 tại `x=70,y=132` với cross-axis end, CTA final y=466.
+- Ordering/removal evidence: up/down ordering đổi `title,body,cta` ↔ `title,cta,body` và undo/redo exact; remove body không delete element, body vẫn edit X độc lập, chọn layout+body → Auto layout re-add qua `layout.addChild`, undo/redo exact.
+- Long-title evidence: title tiếng Việt dài persist exact và visible validation popover hiện `TEXT_OVERFLOW Title may overflow vertically by 298px`; positions vẫn coherent/stable.
+- Agent evidence: cả 5 canonical commands chạy qua `window.wrivenStudio.transaction/execute`, gồm object entries fixed/fill/crossAxis; final order `agent_body,agent_badge,agent_title`, removed `agent_cta` vẫn là independent element, undo/redo exact.
+- Save/reload evidence: hai layout elements, constraints, positions, Vietnamese content, ordering và independent children persist exact; sau reload GUI Gap edit `24→25` thành công và undo restore 24.
+- Controlled production render parity: explicit auto-layout page headless-browser export vs shared headless CLI byte-identical, cùng SHA256 `3b35859f099326cbdd8e7f2c76c839f449f412a9b56f972629dbb5d8df3f1d6e`, AE 0, dimensions 500×650; artifacts `/home/ubuntu/wriven-v47-layout-controlled.png`, `/home/ubuntu/wriven-v47-auto-layout-headless.png`.
+- Composite evidence `/home/ubuntu/screenshots/wriven_v47_auto_layout_composite.png`, SHA256 `4f3f014b6097584d3492e7480eb2707b3313fc35f220eb039e26aa3a0baa52f3`; validation screenshot `/home/ubuntu/screenshots/wriven_v47_validation_popover.png`.
+
+### Giới hạn/tickets
+
+- Nested auto-layout containers intentionally rejected; follow-up [issue #45](https://github.com/and1truong/designboard/issues/45).
+- Direct canvas drag/reorder/layout handles chưa có; follow-up [issue #46](https://github.com/and1truong/designboard/issues/46).
+- SVG export/import chưa roundtrip persistent layout metadata; follow-up [issue #47](https://github.com/and1truong/designboard/issues/47).
+- Recursive duplication semantics cho layout+children chưa chốt; follow-up [issue #48](https://github.com/and1truong/designboard/issues/48).
+- Grouped members hiện được xem là flat independent children; atomic group-as-child semantics/validation là [issue #49](https://github.com/and1truong/designboard/issues/49).
+- Horizontal direction trong fixed-size frame không tự grow frame; child fixed có thể overflow và solver/validation báo thay vì resize container. Long text cũng giữ semantic height fixed nên overlap được báo `TEXT_OVERFLOW`; đây là semantics đã nghiệm thu, không phải auto-measure text layout.
+- Visible headed-browser export vẫn khác headless AE 12,892 do raster/font-antialiasing environment đã track ở #43; controlled headless-vs-headless byte-identical là parity gate có ý nghĩa.
+- Cloud auth/sync không cần cho evidence C6 này; local save/reload pass.
 
 ## C5 — DONE · vector và Bézier
 

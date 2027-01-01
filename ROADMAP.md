@@ -8,11 +8,11 @@ Thực hiện theo thứ tự danh sách bên dưới, với C4a–C4c sau C4 v�
 - **C2 · P0** — Gradient, viền và bóng · DONE App v38
 - **C3 · P0** — Mask, clipping và chỉnh ảnh · DONE App v39
 - **C4 · P0** — SVG import/export · DONE App v40
-- **C4a · P0** — Quản lý nhiều trang, kích thước và nền riêng từng trang
-- **C4b · P0** — Preset mạng xã hội và mẫu bố cục chỉnh sửa được
-- **C4c · P0** — Tạo biến thể đa kênh, carousel và xuất hàng loạt
-- **C5 · P1** — Vector và Bézier
-- **C6 · P1** — Auto layout và constraints
+- **C4a · P0** — Quản lý nhiều trang, kích thước và nền riêng từng trang · DONE App v41/v42
+- **C4b · P0** — Preset mạng xã hội và mẫu bố cục chỉnh sửa được · DONE App v44
+- **C4c · P0** — Tạo biến thể đa kênh, carousel và xuất hàng loạt · DONE App v45
+- **C5 · P1** — Vector và Bézier · DONE App v46
+- **C6 · P1** — Auto layout và constraints · DONE App v47
 - **C7 · P1** — Components và design tokens
 - **C8 · P1** — AI visual critique và LLM
 
@@ -20,7 +20,7 @@ Thực hiện theo thứ tự danh sách bên dưới, với C4a–C4c sau C4 v�
 
 - Chứng minh hai chiều GUI ↔ agent bằng tài liệu mẫu chỉnh sửa được. Kiểm tra SDK, CLI và MCP qua lệnh chung hoặc API tương ứng. Cập nhật registry, ma trận và test hồi quy theo [AGENTS](AGENTS.md).
 - Kiểm tra undo/redo, lưu rồi mở lại, tương thích tài liệu cũ và so preview với xuất headless. Ghi SHA, lệnh, kết quả, giới hạn và tình trạng deploy riêng trong [PROGRESS](PROGRESS.md).
-- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. C1/C2/C3/C4 đã xong; tiếp tục C4a trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
+- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. C1–C6 đã xong; tiếp tục C7 trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
 
 ## Năm hướng phát triển
 

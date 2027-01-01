@@ -68,7 +68,7 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 
 ## Auto-layout implementation notes từ C6
 
-- Auto layout là element `layout` persistent trong flat list, không lồng nhau; `children` là ordered references theo ID và child vẫn editable độc lập. Một child chỉ thuộc một layout và phải cùng page; schema validate duplicate/self/missing/nested/cross-page/duplicate-owner.
+- Auto layout là element `layout` persistent trong flat list, không lồng nhau; `children` là ordered references theo ID và child vẫn editable độc lập. Một child chỉ thuộc một layout và phải cùng page; schema validate duplicate/self/missing/nested/cross-page/duplicate-owner. Frame resize/direction không tự grow container khi fixed children vượt inner bounds; overflow là trạng thái cần validation, không phải implicit resize. Long text giữ semantic height fixed cho tới khi user/agent đổi height, nên overlap được báo `TEXT_OVERFLOW` thay vì auto-measure/reflow theo glyph raster.
 - Solver chạy trong `EditorCore.execute/transaction/replaceDocument` trước validation/history emission. Đừng tách solver thành mutation thứ hai nếu không undo sẽ bẻ reflow khỏi edit gốc.
 - `fill` chia phần main-axis còn lại với minimum 1px; oversized fixed child vẫn giữ kích thước và được `AUTO_LAYOUT_OVERFLOW` cảnh báo. `crossAxis` absent thì inherit `layout.align`.
 - Default fill/stroke opacity của auto-layout frame là 0 để bọc selection không làm đổi visual artifact. Nếu muốn frame visible phải chỉnh explicit fill/stroke opacity.
