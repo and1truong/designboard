@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { EditorCore, type CommandResult, type EditorCommand, type TransactionResult } from '../editor/core/EditorCore';
 import {
   cloneDocument,
-  createId,
+  createId, createUniqueId,
   createStarterDocument,
   parseDocument,
   serializeDocument,
@@ -360,22 +360,29 @@ function expandIdsToGroups(document: DesignDocument, ids: string[]): string[] {
   return document.elements.filter((element) => expanded.has(element.id)).map((element) => element.id);
 }
 
-function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, offsetY: number, targetPageId?: string): Array<{ copy: DesignElement; sourceId: string }> {
+function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, offsetY: number, targetPageId?: string, targetDocument?: DesignDocument): Array<{ copy: DesignElement; sourceId: string }> {
   const groupCounts = new Map<string, number>();
   for (const element of elements) {
     if (element.groupId) groupCounts.set(element.groupId, (groupCounts.get(element.groupId) ?? 0) + 1);
   }
   const groupMap = new Map<string, string>();
+  const takenElementIds = new Set(targetDocument?.elements.map((element) => element.id) ?? []);
+  const takenGroupIds = new Set(targetDocument?.elements.flatMap((element) => element.groupId ? [element.groupId] : []) ?? []);
   return elements.map((element) => {
     const copy = structuredClone(element);
     const sourceId = element.id;
-    copy.id = createId(element.type);
+    copy.id = createUniqueId(element.type, takenElementIds);
+    takenElementIds.add(copy.id);
     copy.x += offsetX;
     copy.y += offsetY;
     copy.locked = false;
     if (targetPageId) copy.pageId = targetPageId;
     if (element.groupId && (groupCounts.get(element.groupId) ?? 0) > 1) {
-      if (!groupMap.has(element.groupId)) groupMap.set(element.groupId, createId('group'));
+      if (!groupMap.has(element.groupId)) {
+        const groupId = createUniqueId('group', takenGroupIds);
+        takenGroupIds.add(groupId);
+        groupMap.set(element.groupId, groupId);
+      }
       copy.groupId = groupMap.get(element.groupId);
     } else {
       delete copy.groupId;
@@ -561,7 +568,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const ids = new Set(get().selectedIds);
     if (!ids.size) return;
     const sources = get().document.elements.filter((element) => ids.has(element.id));
-    const copies = copiesWithRemappedGroups(sources, 24, 24);
+    const copies = copiesWithRemappedGroups(sources, 24, 24, undefined, get().document);
     const result = core.transaction('Duplicate selection', copies.map(({ copy }) => ({
       type: 'element.create',
       payload: copy as unknown as Record<string, unknown>,
@@ -595,7 +602,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (isSharedViewer()) return;
     const clipboard = get().clipboard;
     if (!clipboard.length) return;
-    const copies = copiesWithRemappedGroups(clipboard, 28, 28, getActivePageId(get().document));
+    const copies = copiesWithRemappedGroups(clipboard, 28, 28, getActivePageId(get().document), get().document);
     const commands = copies.map(({ copy }) => ({ type: 'element.create', payload: copy as unknown as Record<string, unknown> }));
     core.transaction('Paste selection', commands);
     get().selectElements(copies.map(({ copy }) => copy.id));

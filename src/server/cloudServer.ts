@@ -128,7 +128,7 @@ const mimeTypes: Record<string, string> = {
 };
 
 function createId(prefix: string): string {
-  return `${prefix}_${randomBytes(8).toString('hex')}`;
+  return `${prefix}_${randomBytes(16).toString('hex')}`;
 }
 
 function hashPassword(password: string, salt = randomBytes(16).toString('hex')): string {
