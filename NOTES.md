@@ -1,4 +1,5 @@
 # Wriven Studio notes
+- 2027-01-02 #43: headed vs headless chromium khác byte ở font antialiasing weight (92% diff pixels nằm trong text region) — không flag nào đổi được trên chromium hiện đại; same-mode exact là chuẩn regression, cross-mode là environment property.
 - 2027-01-02 #62: GUI gọi `core.execute` trực tiếp ở nhiều path (insertion/canvas/property) — logic gắn ở store-level execute sẽ bị bypass. Hook đúng chỗ là trong EditorCore (localOpListener), và executeRemote phải suppress cả undo pollution lẫn re-forward.
 
 Curated review notes for decisions, caveats, tech debt và operational gotchas. Không thay thế `GOAL.md`/`PROGRESS.md`: file này giữ những điểm đáng nhớ khi review hoặc tiếp tục phát triển.

@@ -2,6 +2,13 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #43 headed/headless raster mismatch INVESTIGATED + closed (decision: same-mode exact is the standard)
+
+- Findings (probe: 400×200 doc, Inter text + rectangle, production App v87): node-canvas, headless chromium and headless+lcd exports are byte-identical (SHA `e41092394ca63efb`); headed chromium is deterministic run-to-run but different (`fe815b4b5a813aca`). Neither `--disable-lcd-text`, `--font-render-hinting=none|slight|full`, `--disable-gpu`, `--disable-gpu-compositing` change anything; swiftshader produces a third distinct output. Modern chromium ignores these flags.
+- Diff characterization: 2.095/80.000 diff pixels total, **1.938 confined to the text region, 27 in the shape region** — geometry/vector rendering matches exactly. Visual inspection of magnified crops: same font, same glyph shapes and positions — the only difference is antialiasing weight/gamma (headless slightly heavier). It is chromium's font rasterizer environment difference, not controllable from the product or flags, and not a product bug.
+- Decision: same-mode exact comparison is the regression standard (already passing and enforced in e2e parity tests); headed-vs-headless cross-mode comparison is environment-dependent by chromium design — real users are self-consistent within their own browser, which is what export-vs-preview fidelity requires. No code change needed; documented as the accepted acceptance criterion.
+- Evidence artifacts: `/tmp/parity-*.png` probe exports (ephemeral), script used during investigation removed after run.
+
 ## 2027-01-02 — #63 deterministic ids + transaction sync DONE (App v87 / alpha.54, port 4259)
 
 - DONE: realtime replicas now reproduce identical ids for id-generating commands. Id generation during command execution derives deterministically from FNV-1a hash of the command (+batch) and pre-execution revision via `withIdGenerator` context in `document.ts`; outside execution ids stay cryptographically random. Transactions sync as atomic `op-transaction` units: forwarded as a batch, applied server-side through `roomCore.transaction`, broadcast, applied remotely via `executeRemoteTransaction` (no undo pollution, no re-forwarding).
