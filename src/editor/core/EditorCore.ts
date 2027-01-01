@@ -633,6 +633,14 @@ export class EditorCore {
               letterSpacing: source.letterSpacing,
             });
           }
+          if (source.type === 'image' && target.type === 'image') {
+            Object.assign(patch, {
+              panX: source.panX,
+              panY: source.panY,
+              mask: source.mask ? structuredClone(source.mask) : undefined,
+              adjustments: source.adjustments ? structuredClone(source.adjustments) : undefined,
+            });
+          }
           if (source.type !== 'text' && source.type !== 'image' && target.type !== 'text' && target.type !== 'image') {
             Object.assign(patch, {
               fill: source.fill,
@@ -883,6 +891,10 @@ export class EditorCore {
         cropY: payload.cropY === undefined ? undefined : Number(payload.cropY),
         cropWidth: payload.cropWidth === undefined ? undefined : Number(payload.cropWidth),
         cropHeight: payload.cropHeight === undefined ? undefined : Number(payload.cropHeight),
+        panX: Number(payload.panX ?? 0),
+        panY: Number(payload.panY ?? 0),
+        mask: payload.mask === undefined ? undefined : structuredClone(payload.mask) as Extract<DesignElement, { type: 'image' }>['mask'],
+        adjustments: payload.adjustments === undefined ? undefined : structuredClone(payload.adjustments) as Extract<DesignElement, { type: 'image' }>['adjustments'],
       };
     }
     if (type === 'rectangle' || type === 'ellipse' || type === 'line') {

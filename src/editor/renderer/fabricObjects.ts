@@ -2,11 +2,15 @@ import {
   Color,
   Ellipse,
   FabricImage,
+  FixedLayout,
+  Gradient,
+  Group,
+  LayoutManager,
   Line,
   Rect,
   Shadow,
   Textbox,
-  Gradient,
+  filters as fabricFilters,
   type FabricObject,
 } from 'fabric';
 import type { DesignDocument, DesignElement, ShapeElement } from '../models/document';
@@ -95,6 +99,71 @@ function fabricGradientForShape(gradient: ShapeGradient, opacityMultiplier = 1):
 
 function fabricFillForShape(element: ShapeElement): ShapePaint {
   return element.gradient ? fabricGradientForShape(element.gradient) : element.fill;
+}
+
+
+function imageFiltersForElement(element: Extract<DesignElement, { type: 'image' }>) {
+  const adjustments = element.adjustments;
+  if (!adjustments) return [];
+  const result = [];
+  if (adjustments.brightness !== 0) result.push(new fabricFilters.Brightness({ brightness: adjustments.brightness }));
+  if (adjustments.contrast !== 0) result.push(new fabricFilters.Contrast({ contrast: adjustments.contrast }));
+  return result;
+}
+
+function applyImageFilters(image: FabricImage, element: Extract<DesignElement, { type: 'image' }>): void {
+  const filters = imageFiltersForElement(element);
+  if (!filters.length) return;
+  image.filters = filters;
+  image.applyFilters();
+}
+
+function imageMaskClipPath(element: Extract<DesignElement, { type: 'image' }>): FabricObject {
+  const mask = element.mask ?? { type: 'rectangle' as const, radius: 0 };
+  const common = {
+    left: 0,
+    top: 0,
+    originX: 'center' as const,
+    originY: 'center' as const,
+    absolutePositioned: false,
+    inverted: false,
+  };
+  if (mask.type === 'ellipse') {
+    return new Ellipse({
+      ...common,
+      rx: Math.max(1, element.width / 2),
+      ry: Math.max(1, element.height / 2),
+    });
+  }
+  const radius = Math.min(mask.radius, element.width / 2, element.height / 2);
+  return new Rect({
+    ...common,
+    width: Math.max(1, element.width),
+    height: Math.max(1, element.height),
+    rx: radius,
+    ry: radius,
+  });
+}
+
+function groupImageInFrame(image: FabricImage, element: Extract<DesignElement, { type: 'image' }>): Group {
+  image.set({
+    left: 0,
+    top: 0,
+    originX: 'center',
+    originY: 'center',
+    selectable: false,
+    evented: false,
+  });
+  const group = new Group([image], {
+    ...commonOptions(element),
+    width: Math.max(1, element.width),
+    height: Math.max(1, element.height),
+    layoutManager: new LayoutManager(new FixedLayout()),
+    subTargetCheck: false,
+  });
+  image.set({ left: element.panX ?? 0, top: element.panY ?? 0 });
+  group.clipPath = imageMaskClipPath(element);
+  return group;
 }
 
 function strokePaintForShape(element: ShapeElement, useGradient = false): ShapePaint {
@@ -281,7 +350,6 @@ export async function createFabricObject(element: DesignElement, document: Desig
     const cropWidth = Math.max(1, Math.min(element.cropWidth ?? sourceWidth, sourceWidth - cropX));
     const cropHeight = Math.max(1, Math.min(element.cropHeight ?? sourceHeight, sourceHeight - cropY));
     image.set({
-      ...commonOptions(element),
       cropX,
       cropY,
       width: cropWidth,
@@ -289,6 +357,11 @@ export async function createFabricObject(element: DesignElement, document: Desig
       scaleX: element.width / cropWidth,
       scaleY: element.height / cropHeight,
     });
+    applyImageFilters(image, element);
+    if (element.mask || (element.panX ?? 0) !== 0 || (element.panY ?? 0) !== 0) {
+      return mark(groupImageInFrame(image, element), element);
+    }
+    image.set(commonOptions(element));
     return mark(image, element);
   }
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { normalizeTextStyleRanges, textStyleRangeSchema } from './textStyles';
 import { hexColorSchema, normalizeShapeGradient, shapeGradientSchema } from './paint';
+import { imageAdjustmentsSchema, imageMaskSchema } from './imageEdit';
 
 export const DOCUMENT_SCHEMA_VERSION = 1;
 
@@ -84,6 +85,10 @@ export const imageElementSchema = baseElementSchema.extend({
   cropY: z.number().min(0).optional(),
   cropWidth: z.number().positive().optional(),
   cropHeight: z.number().positive().optional(),
+  panX: z.number().default(0),
+  panY: z.number().default(0),
+  mask: imageMaskSchema.optional(),
+  adjustments: imageAdjustmentsSchema.optional(),
 });
 
 export const shapeElementSchema = baseElementSchema.extend({

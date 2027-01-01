@@ -82,6 +82,8 @@ describe('Wriven design MCP server', () => {
         commands: [
           { type: 'page.add', payload: { id: 'page_2', name: 'MCP second page' } },
           { type: 'document.background', payload: { color: '#111827' } },
+          { type: 'asset.import', payload: { asset: { id: 'mcp_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
+          { type: 'element.create', payload: { id: 'mcp_image', type: 'image', assetId: 'mcp_asset', x: 760, y: 740, width: 160, height: 120, cropX: 8, cropWidth: 72, panX: -12, panY: 9, mask: { type: 'rectangle', radius: 18 }, adjustments: { brightness: -0.2, contrast: 0.3 } } },
           { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
           { type: 'text.format', payload: { id: 'headline', start: 0, end: 3, style: { fontWeight: 700, fontStyle: 'italic' } } },
           { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', gradient: { type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 0.4, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#312E81' }] }, strokeOpacity: 0.75, role: 'cta', shadow: { color: '#000000', opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } } },
@@ -90,16 +92,18 @@ describe('Wriven design MCP server', () => {
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(6);
+    expect(applied.results).toHaveLength(8);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
-    expect(inspected.elementCount).toBe(2);
+    expect(inspected.elementCount).toBe(3);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
-    expect(inspected.elements[0]).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
+    expect(inspected.elements.find((element: { id: string }) => element.id === 'headline')).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
     const persisted = JSON.parse(await readFile(documentPath, 'utf8'));
     expect(persisted.elements.find((element: { id: string }) => element.id === 'headline').styleRanges).toEqual([
       { start: 0, end: 3, style: { fontStyle: 'italic', fontWeight: 700 } },
     ]);
+    const image = persisted.elements.find((element: { id: string }) => element.id === 'mcp_image');
+    expect(image).toMatchObject({ cropX: 8, cropWidth: 72, panX: -12, panY: 9, mask: { type: 'rectangle', radius: 18 }, adjustments: { brightness: -0.2, contrast: 0.3 } });
     const cta = persisted.elements.find((element: { id: string }) => element.id === 'cta');
     expect(cta).toMatchObject({ strokeOpacity: 0.75, shadow: { opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } });
     expect(cta.gradient).toMatchObject({ type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7 });
@@ -110,14 +114,14 @@ describe('Wriven design MCP server', () => {
     const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
     expect(foundGroup).toHaveLength(2);
     const foundPage = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, pageId: 'page_2' } }));
-    expect(foundPage).toHaveLength(2);
+    expect(foundPage).toHaveLength(3);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);
     expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
     const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
     expect(redone.changed).toBe(true);
-    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(2);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(3);
 
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);

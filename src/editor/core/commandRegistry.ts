@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assetSchema, designDocumentSchema, shadowSchema } from '../models/document';
 import { shapeGradientSchema } from '../models/paint';
+import { imageAdjustmentsSchema, imageMaskSchema } from '../models/imageEdit';
 import { richTextStyleSchema } from '../models/textStyles';
 
 const id = z.string().min(1);
@@ -32,6 +33,10 @@ const elementPatchPayload = z.looseObject({
   strokeWidth: numberValue.optional(),
   strokeOpacity: numberValue.optional(),
   radius: numberValue.optional(),
+  panX: numberValue.optional(),
+  panY: numberValue.optional(),
+  mask: imageMaskSchema.optional(),
+  adjustments: imageAdjustmentsSchema.optional(),
   shadow: shadowSchema.optional(),
 });
 const queryPayload = z.looseObject({
@@ -191,6 +196,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
       x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(),
       pageId: stringValue.optional(), assetId: stringValue.optional(), content: stringValue.optional(),
       fill: stringValue.optional(), gradient: shapeGradientSchema.optional(), stroke: stringValue.optional(), strokeWidth: numberValue.optional(), strokeOpacity: numberValue.optional(), radius: numberValue.optional(), shadow: shadowSchema.optional(),
+      cropX: numberValue.optional(), cropY: numberValue.optional(), cropWidth: numberValue.optional(), cropHeight: numberValue.optional(), panX: numberValue.optional(), panY: numberValue.optional(), mask: imageMaskSchema.optional(), adjustments: imageAdjustmentsSchema.optional(),
     }),
     examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120, gradient: { type: 'linear', angle: 25, stops: [{ offset: 0, color: '#6366F1' }, { offset: 1, color: '#EC4899' }] } }, gui: directGui('src/stores/editorStore.ts'),
     testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],

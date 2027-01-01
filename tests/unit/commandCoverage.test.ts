@@ -35,7 +35,7 @@ describe('EditorCore command coverage audit', () => {
       { type: 'element.create', payload: { id: 'shape_a', type: 'rectangle', x: 80, y: 220, width: 120, height: 90, fill: '#111111', gradient: { type: 'linear', angle: 20, stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#6366F1' }] }, strokeOpacity: 0.7, role: 'decoration' } },
       { type: 'element.create', payload: { id: 'shape_b', type: 'ellipse', x: 280, y: 220, width: 120, height: 90, fill: '#222222', role: 'decoration' } },
       { type: 'element.create', payload: { id: 'shape_c', type: 'line', x: 680, y: 240, width: 140, height: 4, stroke: '#333333', strokeWidth: 4, role: 'decoration' } },
-      { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset_coverage', x: 80, y: 380, width: 100, height: 80, cropX: 5, cropY: 5, cropWidth: 80, cropHeight: 60, role: 'image' } },
+      { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset_coverage', x: 80, y: 380, width: 100, height: 80, cropX: 5, cropY: 5, cropWidth: 80, cropHeight: 60, panX: 12, panY: -6, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 }, role: 'image' } },
       { type: 'element.update', payload: { id: 'headline', x: 90 } },
       { type: 'text.format', payload: { id: 'headline', start: 0, end: 2, style: { fontWeight: 700, color: '#4F46E5' } } },
       { type: 'element.style', payload: { id: 'shape_a', fill: '#123456' } },

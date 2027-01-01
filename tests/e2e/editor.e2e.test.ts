@@ -944,6 +944,201 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('edits image mask, pan and adjustments through the GUI with agent and render parity', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(300, 200, 'C3 image edit regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 100;
+      canvas.height = 80;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#ff0000';
+      context.fillRect(0, 0, 50, 80);
+      context.fillStyle = '#00ff00';
+      context.fillRect(50, 0, 50, 80);
+      const dataUrl = canvas.toDataURL('image/png');
+      const result = (window as any).wrivenStudio.transaction('C3 image fixture', [
+        { type: 'asset.import', payload: { asset: { id: 'c3_asset', name: 'stripes.png', mimeType: 'image/png', dataUrl, width: 100, height: 80 } } },
+        { type: 'element.create', payload: { id: 'c3_image', type: 'image', assetId: 'c3_asset', x: 100, y: 100, width: 100, height: 80, name: 'C3 test image' } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(500);
+    await page.locator('.layer-row').filter({ hasText: 'C3 test image' }).locator('.layer-label').click();
+
+    await page.getByLabel('Crop X').fill('20');
+    await page.getByLabel('Crop X').blur();
+    await page.getByLabel('Crop W').fill('60');
+    await page.getByLabel('Crop W').blur();
+    await page.getByLabel('Pan X').fill('30');
+    await page.getByLabel('Pan X').blur();
+    await page.getByLabel('Pan Y').fill('10');
+    await page.getByLabel('Pan Y').blur();
+    await page.getByLabel('Mask').selectOption('ellipse');
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image');
+      return image?.cropX === 20 && image?.cropWidth === 60 && image?.panX === 30 && image?.panY === 10 && image?.mask?.type === 'ellipse';
+    });
+
+    const exportPixels = async () => page.evaluate(async () => {
+      const dataUrl = await (window as any).wrivenStudio.exportPng(1);
+      const image = new Image();
+      image.src = dataUrl;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const sample = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+      return {
+        width: canvas.width,
+        height: canvas.height,
+        center: sample(150, 140),
+        leftCenter: sample(101, 140),
+        lowerRightInside: sample(196, 176),
+      };
+    });
+
+    const masked = await exportPixels();
+    expect(masked.width).toBe(300);
+    expect(masked.height).toBe(200);
+    expect(masked.leftCenter.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(masked.lowerRightInside.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(masked.center[0]).toBeGreaterThan(180);
+    expect(masked.center[1]).toBeLessThan(80);
+
+    const setRange = async (label: string, value: number) => {
+      await page.evaluate(({ label, value }) => {
+        const field = [...document.querySelectorAll('.properties-content label')].find((item) => item.querySelector('span')?.textContent === label);
+        const input = field?.querySelector('input[type="range"]') as HTMLInputElement | null;
+        if (!input) throw new Error(`Missing range ${label}`);
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, String(value));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, { label, value });
+    };
+    await setRange('Brightness', 20);
+    await setRange('Contrast', 10);
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image');
+      return image?.adjustments?.brightness === 0.2 && image?.adjustments?.contrast === 0.1;
+    });
+    await page.waitForTimeout(500);
+    const adjusted = await exportPixels();
+    expect(adjusted.center[1]).toBeGreaterThan(masked.center[1] + 10);
+
+    await page.getByRole('button', { name: 'Reset adjustments' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image')?.adjustments === undefined);
+    await page.waitForTimeout(500);
+    const reset = await exportPixels();
+    expect(Math.abs(reset.center[0] - masked.center[0])).toBeLessThanOrEqual(2);
+    expect(Math.abs(reset.center[1] - masked.center[1])).toBeLessThanOrEqual(2);
+
+    await page.getByLabel('Mask').selectOption('none');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image')?.mask === undefined);
+    await page.waitForTimeout(500);
+    const unmasked = await exportPixels();
+    expect(Math.min(...unmasked.lowerRightInside.slice(0, 3))).toBeLessThan(250);
+    expect(unmasked.lowerRightInside[1]).toBeGreaterThan(100);
+
+    await page.getByRole('button', { name: 'Reset pan' }).click();
+    await page.waitForFunction(() => {
+      const image = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_image');
+      return image?.panX === 0 && image?.panY === 0 && image?.cropX === 20 && image?.cropWidth === 60;
+    });
+
+    await page.evaluate(() => {
+      const created = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: {
+          id: 'c3_agent_image',
+          type: 'image',
+          assetId: 'c3_asset',
+          name: 'C3 agent image',
+          x: 220,
+          y: 20,
+          width: 60,
+          height: 50,
+          cropX: 10,
+          cropY: 5,
+          cropWidth: 70,
+          cropHeight: 60,
+          panX: -12,
+          panY: 8,
+          mask: { type: 'ellipse' },
+          adjustments: { brightness: -0.15, contrast: 0.25 },
+          rotation: 8,
+        },
+      });
+      if (!created.ok) throw new Error(created.error);
+    });
+    const agentImage = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c3_agent_image'));
+    expect(agentImage).toMatchObject({
+      panX: -12,
+      panY: 8,
+      mask: { type: 'ellipse' },
+      adjustments: { brightness: -0.15, contrast: 0.25 },
+      cropX: 10,
+      cropWidth: 70,
+    });
+
+    const reopened = await page.evaluate(() => {
+      const document = (window as any).wrivenStudio.getDocument();
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: JSON.parse(JSON.stringify(document)) } });
+      if (!result.ok) throw new Error(result.error);
+      return (window as any).wrivenStudio.getDocument();
+    });
+    expect(reopened.elements.find((item: any) => item.id === 'c3_image')).toMatchObject({ cropX: 20, cropWidth: 60, panX: 0, panY: 0 });
+    expect(reopened.elements.find((item: any) => item.id === 'c3_agent_image')).toMatchObject({ panX: -12, mask: { type: 'ellipse' }, adjustments: { contrast: 0.25 } });
+    await page.waitForTimeout(500);
+
+    const document = await documentState(page);
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(document, 'png', 1);
+    const comparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        context.drawImage(image, 0, 0);
+        return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      if (browserImage.width !== headlessImage.width || browserImage.height !== headlessImage.height) {
+        return { sameSize: false, differentPixels: -1, totalPixels: 0, maxDelta: 255, ratio: 1 };
+      }
+      let differentPixels = 0;
+      let maxDelta = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+          Math.abs(browserImage.data[index + 3] - headlessImage.data[index + 3]),
+        );
+        if (delta > 2) differentPixels += 1;
+        maxDelta = Math.max(maxDelta, delta);
+      }
+      const totalPixels = browserImage.width * browserImage.height;
+      return { sameSize: true, differentPixels, totalPixels, maxDelta, ratio: differentPixels / totalPixels };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(comparison).toMatchObject({ sameSize: true, differentPixels: 0, maxDelta: 0 });
+    console.log('c3-render-parity', JSON.stringify(comparison));
+    await page.close();
+  }, 45000);
+
   it('multi-selects two layers and drags them together', async () => {
     const page = await createEditorPage();
     const rectId = await addShape(page, 'Rectangle', 880, 880);

@@ -42,6 +42,8 @@ describe('design CLI audit surface', () => {
       name: 'CLI audit transaction',
       commands: [
         { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'CLI rich text', x: 100, y: 20, width: 300, height: 60, fontSize: 28 } },
+        { type: 'asset.import', payload: { asset: { id: 'cli_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
+        { type: 'element.create', payload: { id: 'cli_image', type: 'image', assetId: 'cli_asset', x: 500, y: 200, width: 120, height: 90, cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } } },
         { type: 'text.format', payload: { id: 'headline', start: 4, end: 8, style: { fontWeight: 700, color: '#FF00FF' } } },
         { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111', gradient: { type: 'linear', angle: 30, stops: [{ offset: 0, color: '#111111' }, { offset: 0.5, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#EC4899' }] }, strokeOpacity: 0.6, shadow: { color: '#000000', opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 } } },
         { type: 'element.create', payload: { id: 'b', type: 'rectangle', x: 250, y: 100, width: 100, height: 80, fill: '#222222' } },
@@ -62,8 +64,10 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     const output = JSON.parse(await readFile(input, 'utf8'));
+    const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
+    expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
     const b = output.elements.find((element: { id: string }) => element.id === 'b');
     expect(b).toMatchObject({ fill: '#111111', flipX: true, flipY: true, strokeOpacity: 0.6 });
     expect(b.gradient).toMatchObject({ type: 'linear', angle: 30 });

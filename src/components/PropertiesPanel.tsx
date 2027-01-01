@@ -269,6 +269,58 @@ function ImageProperties({ element, update }: { element: ImageElement; update: (
         <NumberField label="Crop W" value={cropWidth} min={1} onCommit={(value) => update({ cropWidth: Math.min(value, Math.max(1, sourceWidth - cropX)) })} />
         <NumberField label="Crop H" value={cropHeight} min={1} onCommit={(value) => update({ cropHeight: Math.min(value, Math.max(1, sourceHeight - cropY)) })} />
       </div>
+      <div className="field-grid">
+        <NumberField label="Pan X" value={element.panX ?? 0} step={5} onCommit={(panX) => update({ panX })} />
+        <NumberField label="Pan Y" value={element.panY ?? 0} step={5} onCommit={(panY) => update({ panY })} />
+      </div>
+      <p className="helper-text">Pan shifts the image inside its frame in frame pixels; saved crop values stay unchanged.</p>
+      <div className="field-grid">
+        <label className="field compact">
+          <span>Mask</span>
+          <select
+            value={element.mask?.type ?? 'none'}
+            onChange={(event) => {
+              const type = event.target.value;
+              update({ mask: type === 'none' ? undefined : type === 'ellipse' ? { type: 'ellipse' } : { type: 'rectangle', radius: element.mask?.type === 'rectangle' ? element.mask.radius : 0 } });
+            }}
+          >
+            <option value="none">None</option>
+            <option value="rectangle">Rectangle</option>
+            <option value="ellipse">Ellipse</option>
+          </select>
+        </label>
+        {element.mask?.type === 'rectangle' && (
+          <NumberField label="Mask radius" value={element.mask.radius} min={0} onCommit={(radius) => update({ mask: { type: 'rectangle', radius } })} />
+        )}
+      </div>
+      <div className="field-grid">
+        <label className="field compact opacity-field">
+          <span>Brightness</span>
+          <input
+            type="range"
+            min="-100"
+            max="100"
+            value={Math.round((element.adjustments?.brightness ?? 0) * 100)}
+            onChange={(event) => update({ adjustments: { brightness: Number(event.target.value) / 100, contrast: element.adjustments?.contrast ?? 0 } })}
+          />
+          <code>{Math.round((element.adjustments?.brightness ?? 0) * 100)}%</code>
+        </label>
+        <label className="field compact opacity-field">
+          <span>Contrast</span>
+          <input
+            type="range"
+            min="-100"
+            max="100"
+            value={Math.round((element.adjustments?.contrast ?? 0) * 100)}
+            onChange={(event) => update({ adjustments: { brightness: element.adjustments?.brightness ?? 0, contrast: Number(event.target.value) / 100 } })}
+          />
+          <code>{Math.round((element.adjustments?.contrast ?? 0) * 100)}%</code>
+        </label>
+      </div>
+      <div className="quick-row">
+        <button className="mini-button" onClick={() => update({ panX: 0, panY: 0 })}>Reset pan</button>
+        <button className="mini-button" onClick={() => update({ adjustments: undefined })}>Reset adjustments</button>
+      </div>
     </>
   );
 }
