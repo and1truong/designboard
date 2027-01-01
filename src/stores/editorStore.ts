@@ -3,6 +3,7 @@ import { EditorCore, type CommandResult, type EditorCommand, type TransactionRes
 import {
   cloneDocument,
   createId, createUniqueId,
+  assertDocumentComplexity,
   createStarterDocument,
   parseDocument,
   serializeDocument,
@@ -14,8 +15,7 @@ import {
   type DesignElement,
 } from '../editor/models/document';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
-import { exportAnimationWebm, downloadBlob } from '../editor/services/AnimationExportService';
-import { exportService, type ExportFormat } from '../editor/services/ExportService';
+import type { ExportFormat } from '../editor/services/ExportService';
 import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
 import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } from '../editor/services/cloudSync';
 import { storageService } from '../editor/services/StorageService';
@@ -808,6 +808,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (isSharedViewer()) return false;
     try {
       const document = parseDocument(json);
+      assertDocumentComplexity(document);
       core.replaceDocument(document, 'document.open');
       set({ selectedIds: [], activeTool: 'select' });
       fitActivePage(document);
@@ -834,12 +835,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   exportDesign: async (format, multiplier = 1) => {
+    const { exportService } = await import('../editor/services/ExportService');
     await exportService.exportFile(get().document, format, multiplier);
   },
 
   renderPreview: async (width = 768) => {
     const document = get().document;
     const frame = getPageFrame(document);
+    const { exportService } = await import('../editor/services/ExportService');
     return exportService.render(document, 'png', width / frame.width);
   },
 
@@ -848,6 +851,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   exportAnimationWebm: async () => {
     try {
       const document = get().document;
+      const { exportAnimationWebm, downloadBlob } = await import('../editor/services/AnimationExportService');
       const result = await exportAnimationWebm(document);
       downloadBlob(result.blob, `${document.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase() || 'wriven-design'}.webm`);
       return true;
