@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v52 port `4225` recording pass sau UX follow-up #39. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
+**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v53 port `4226` recording pass sau UX follow-ups #39/#41. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
 
 **C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
 
@@ -37,7 +37,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `0fe6fd3 Release alpha.28 validation status copy` (alpha.28), production App v52 port `4225`; v51 port `4224` đã stop sau traffic switch
+- Commit production đang chạy: `23ee42e Release alpha.29 cloud metadata tooltip` (alpha.29), production App v53 port `4226`; v52 port `4225` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -113,6 +113,16 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 - Recording `/home/ubuntu/screencasts/rec-04c58f2f-ce68-4980-a3e1-97566a46a243/rec-04c58f2f-ce68-4980-a3e1-97566a46a243-edited.mp4`, SHA256 `47ee0f521e1c98f9bf685b88a1970531b64373c13e3f6678c69dc28881c2da8e`.
 - Machine results `/home/ubuntu/wriven-v52-validation-results.json`, SHA256 `28f999cfad2176b66991499e6819c84c56c3870e838230129889799e3184955e`; composite `/home/ubuntu/screenshots/wriven_v52_validation_composite.png`, SHA256 `bca309a5faa1edeba8712b1fefc6eb1ff4b9a987e1c69f48f30825da199e87c2`.
 - Issue [#39](https://github.com/and1truong/designboard/issues/39) đã đóng kèm evidence.
+
+### Production follow-up evidence App v53 · issue #41
+
+- Implementation `1ec2d05`, release/deploy `23ee42e`, alpha.29, production App v53 port `4226`; v52 port `4225` stopped sau traffic switch. Compact cloud design rows giữ layout ellipsized nhưng metadata `<small>` có native `title` chứa exact full workspace/role/revision/timestamp.
+- Browser regression dùng workspace dài `Launch Team With A Very Long Workspace Name` và assert tooltip chứa full workspace + `owner` + `r1`; focused regression PASS trong 7.63s. Full suite alpha.29 PASS **25/25 files, 216/216 tests** trong **168.89s**; bundle budget **299,664/300,000 bytes**.
+- Production recording trên `http://127.0.0.1:4226` pass: SDK `1.0.0-alpha.29`; disposable long workspace/design tạo qua visible cloud UI, compact row vẫn ellipsized (`clientWidth=112`, `scrollWidth=590`, row height 46px), exact title đầy đủ, hover OS hiện native tooltip rõ metadata. Console errors/warnings/page errors **0/0/0**; `/api/health` HTTP 200.
+- Cleanup: disposable cloud design và workspace đã xóa qua UI; ba disposable test accounts còn lại vì product chưa có account deletion UI nhưng không còn workspace/design.
+- Recording `/home/ubuntu/screencasts/rec-1cad6bf1-6712-4afb-bec8-510c2b1c98a6/rec-1cad6bf1-6712-4afb-bec8-510c2b1c98a6-edited.mp4`, SHA256 `a1cb6190ebd190f81e01697d64ee774c2369c409528f03b8aee605c5d7b11c40`.
+- Machine results `/home/ubuntu/wriven-v53-cloud-tooltip-results.json`, SHA256 `b01d4253a1a6e241c9e6dbab16886603ebc296a5f6b939083a47d6a8f0e6af3f`; composite `/home/ubuntu/screenshots/wriven_v53_cloud_tooltip_composite.png`, SHA256 `3b4715b59d3d3b9bf1a4928ec2132e2f3b1e81f7d2798d1ff48b2e8838eb55e0`.
+- Issue [#41](https://github.com/and1truong/designboard/issues/41) đã đóng kèm evidence.
 
 ### Giới hạn/chưa nghiệm thu trong phạm vi này
 
