@@ -72,6 +72,21 @@ export function normalizeTextStyleRanges(content: string, ranges: TextStyleRange
   return rangesFromStyleKeys(expandedStyleKeys(content, ranges));
 }
 
+export function scaleTextStyleRanges(
+  sourceContent: string,
+  targetContent: string,
+  ranges: TextStyleRange[] = [],
+): TextStyleRange[] {
+  if (!ranges.length || !sourceContent.length || !targetContent.length) return [];
+  const scale = targetContent.length / sourceContent.length;
+  const scaled = normalizeTextStyleRanges(sourceContent, ranges).map((range) => ({
+    start: Math.round(range.start * scale),
+    end: Math.round(range.end * scale),
+    style: structuredClone(range.style),
+  }));
+  return normalizeTextStyleRanges(targetContent, scaled);
+}
+
 export function applyTextStyleRange(
   content: string,
   ranges: TextStyleRange[],

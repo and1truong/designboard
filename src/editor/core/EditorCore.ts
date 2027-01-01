@@ -21,7 +21,7 @@ import { generateEditableDesign, type DesignGenerationProvider } from '../genera
 import { critiqueDocument } from '../critique';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 import { validatePayloadForCommand } from './commandRegistry';
-import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
+import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, scaleTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
 import { normalizeShapeGradient } from '../models/paint';
 import { deleteVectorPoint, insertVectorPoint, moveVectorPoint, setVectorPointHandles } from '../models/vector';
 import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
@@ -1033,6 +1033,7 @@ export class EditorCore {
               fontStyle: source.fontStyle,
               underline: source.underline,
               letterSpacing: source.letterSpacing,
+              styleRanges: scaleTextStyleRanges(source.content, target.content, source.styleRanges),
             });
           }
           if (source.type === 'image' && target.type === 'image') {

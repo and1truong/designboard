@@ -61,6 +61,10 @@ describe('typography phase 1 document semantics', () => {
       },
     }).ok).toBe(true);
     expect(core.execute({ type: 'element.create', payload: { id: 'target_text', type: 'text', content: 'Target', x: 40, y: 150, width: 320, height: 80 } }).ok).toBe(true);
+    expect(core.execute({
+      type: 'text.format',
+      payload: { id: 'source_text', start: 0, end: 6, style: { fontWeight: 700, color: '#4F46E5' } },
+    }).ok).toBe(true);
 
     const copied = core.execute({ type: 'style.copy', payload: { sourceId: 'source_text', targetId: 'target_text' } });
     expect(copied.ok).toBe(true);
@@ -87,6 +91,26 @@ describe('typography phase 1 document semantics', () => {
       expect(undone.underline).toBe(true);
       expect(undone.letterSpacing).toBe(2.5);
     }
+  });
+
+  it('scales rich text style ranges proportionally when style.copy target length differs', () => {
+    const core = new EditorCore(createEmptyDocument(500, 300, 'Rich style copy'));
+    expect(core.execute({ type: 'element.create', payload: { id: 'range_source', type: 'text', content: 'abcdef', x: 20, y: 20, width: 200, height: 50 } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.create', payload: { id: 'range_target', type: 'text', content: 'wxyz', x: 20, y: 100, width: 200, height: 50 } }).ok).toBe(true);
+    expect(core.execute({
+      type: 'text.format',
+      payload: { id: 'range_source', start: 2, end: 4, style: { fontWeight: 700, color: '#EC4899' } },
+    }).ok).toBe(true);
+    expect(core.execute({ type: 'style.copy', payload: { sourceId: 'range_source', targetId: 'range_target' } }).ok).toBe(true);
+    const target = core.getDocument().elements.find((element) => element.id === 'range_target');
+    if (target?.type !== 'text') throw new Error('missing target text');
+    expect(target.styleRanges).toEqual([{ start: 1, end: 3, style: { fontWeight: 700, color: '#EC4899' } }]);
+
+    expect(core.execute({ type: 'element.update', payload: { id: 'range_target', content: '' } }).ok).toBe(true);
+    expect(core.execute({ type: 'style.copy', payload: { sourceId: 'range_source', targetId: 'range_target' } }).ok).toBe(true);
+    const emptyTarget = core.getDocument().elements.find((element) => element.id === 'range_target');
+    if (emptyTarget?.type !== 'text') throw new Error('missing empty target text');
+    expect(emptyTarget.styleRanges).toEqual([]);
   });
 
   it('formats separate Vietnamese phrases and preserves ranges across edits, newline, resize, and undo', () => {

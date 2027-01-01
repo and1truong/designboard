@@ -1686,6 +1686,26 @@ describe('Wriven Studio browser regression', () => {
       const beta = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'beta_shape');
       return beta?.fill === '#111111' && beta?.opacity === 0.5;
     });
+
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('Rich style copy fixture', [
+        { type: 'element.create', payload: { id: 'rich_style_source', type: 'text', name: 'Rich style source', content: 'abcdef', x: 100, y: 380, width: 180, height: 50, fontSize: 24 } },
+        { type: 'text.format', payload: { id: 'rich_style_source', start: 2, end: 4, style: { fontWeight: 700, color: '#EC4899' } } },
+        { type: 'element.create', payload: { id: 'rich_style_target', type: 'text', name: 'Rich style target', content: 'wxyz', x: 340, y: 380, width: 180, height: 50, fontSize: 24 } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.locator('.layer-row').filter({ hasText: 'Rich style source' }).locator('.layer-label').click();
+    await page.getByTitle('Copy style').click();
+    await page.locator('.layer-row').filter({ hasText: 'Rich style target' }).locator('.layer-label').click();
+    await page.getByTitle(/Paste style from rich_style_source/).click();
+    await page.waitForFunction(() => {
+      const target = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'rich_style_target');
+      return target?.styleRanges?.[0]?.start === 1 && target?.styleRanges?.[0]?.end === 3 && target?.styleRanges?.[0]?.style?.color === '#EC4899';
+    });
+    expect(await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'rich_style_target')?.styleRanges)).toEqual([
+      { start: 1, end: 3, style: { fontWeight: 700, color: '#EC4899' } },
+    ]);
     await page.close();
   }, 30000);
 

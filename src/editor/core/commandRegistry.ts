@@ -423,7 +423,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     payloadSchema: z.looseObject({ id: optionalId, ids: ids.optional(), style: patch.optional(), patch: patch.optional() }), examplePayload: { ids: ['a', 'b'], style: { opacity: 0.8 } }, gui: compositionGui('GUI multi-selection property edits produce equivalent per-element updates', 'selectedIds'),
   }),
   defineCommand({
-    type: 'style.copy', description: 'Copy compatible visual style fields from one source element to target elements.',
+    type: 'style.copy', description: 'Copy compatible visual style fields from one source element to target elements; rich-text style ranges are scaled proportionally in UTF-16 offsets when target content length differs.',
     payloadSchema: z.looseObject({ sourceId: optionalId, from: optionalId, targetId: optionalId, targetIds: ids.optional(), id: optionalId }), examplePayload: { sourceId: 'a', targetIds: ['b', 'c'] }, gui: directGui('src/components/PropertiesPanel.tsx'),
   }),
   defineCommand({
