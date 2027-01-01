@@ -24,6 +24,7 @@ export function Viewport() {
   const document = useEditorStore((state) => state.document);
   const zoom = useEditorStore((state) => state.zoom);
   const selectedIds = useEditorStore((state) => state.selectedIds);
+  const activeTool = useEditorStore((state) => state.activeTool);
   const validateDesign = useEditorStore((state) => state.validateDesign);
   const execute = useEditorStore((state) => state.execute);
   const renderPreview = useEditorStore((state) => state.renderPreview);
@@ -197,6 +198,7 @@ export function Viewport() {
     }
   };
 
+  const vectorOverlayEnabled = activeTool === 'select' && selectedIds.length === 1 && document.elements.some((element) => element.id === selectedIds[0] && element.type === 'vector' && element.visible && !element.locked);
   const validationErrorCount = validation?.issues.filter((issue) => issue.severity === 'error').length ?? 0;
   const validationWarningCount = validation?.issues.filter((issue) => issue.severity === 'warning').length ?? 0;
   const validationTitle = !validation
@@ -211,7 +213,7 @@ export function Viewport() {
     <main className="viewport-shell">
       <div ref={hostRef} className="canvas-host">
         <canvas ref={canvasRef} />
-        <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} onNodeSelectionChange={handleVectorNodeSelection} />
+        {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} onNodeSelectionChange={handleVectorNodeSelection} />}
       </div>
 
       <PageStrip />
