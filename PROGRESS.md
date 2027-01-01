@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C4b · DONE — social format presets và editable layout templates.** Implementation `a250d15`, merge integration `3a62ed5`, release alpha.19 `eb3c0e7`; font/render parity fix `976b050`, release alpha.20 `8ce12c5`; production App v44 port `4217` recording pass. Preset catalog 8 định dạng có stable ID/version/pixel dimensions/source metadata, GUI picker cho New document/Create page/Duplicate to format, custom dimensions, blank/editable promo template, safe-area viewport-only guides và canonical `preset.list/createDocument/addPage/duplicatePage` qua GUI/SDK/CLI/MCP. Campaign workflow nhân bản Instagram sang X/Facebook Cover giữ crop và editable text; carousel CLI regression xuất 5 ảnh 1080×1080 đúng thứ tự. Controlled production-browser export vs shared headless render byte-identical exact; real headed Chromium còn environment raster mismatch ở #43. Mục tiếp theo là C4c multi-format variants/export ZIP.
+**C4c · DONE — multi-format variants và export ZIP.** Implementation `5880c52`, render/font-cache fix `4074760`, ZIP encoding hardening `ce62298`, release alpha.21 `a3b7e03`; production App v45 port `4218` recording pass. Canonical `preset.createVariants` tạo nhiều format variants trong một mutation atomic/one-undo, source page unchanged, image aspect/crop independent, safe-area validation trong default checks; GUI batch picker và Export pages ZIP có raster previews/current/selected/all, PNG/JPEG/scale, ordered unique filenames; SDK ZIP data, CLI/MCP render theo page ID. Production evidence pass với selected ZIP/JPEG ZIP hợp lệ, save/reload editable và explicit-page browser/headless export byte-identical. Mục tiếp theo là C5 vector/path boolean hoặc roadmap item kế tiếp sau khi đối chiếu GOAL/BACKLOG.
 
 **C4a · DONE — multi-page frames/thumbnails/reorder.** Implementation `7a9e3e4`/`3ff8ac9`/`484dbdd`, docs/test hardening `ffa9ccf`/`bc3e2c6`, release/deploy `cd10a65`; production App v41 port `4214` recording pass. Sau đó main merge hardening song song #36–#38 và release/deploy production App v42 port `4215` từ `6076403` (alpha.18) với cùng C4a plus collision-resistant IDs/trusted-proxy rate limit/cloud autosync fixes; v42 focused production regression pass và full suite post-integration **146/146** pass. Optional per-page `width`/`height`/`background` overrides inherit document defaults, canonical `page.update`/`page.reorder` hoạt động qua GUI/SDK/CLI/MCP generic, raster thumbnails thật dùng shared Fabric pipeline, mixed-size fit/validation/layout/render/save-reopen đều pass. Mục tiếp theo là C4b format presets.
 
@@ -29,7 +29,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `8ce12c5 chore: release format presets alpha20` (alpha.20), production App v44 port `4217`; v43 port `4216` và v42/v41 đã stop sau traffic switch
+- Commit production đang chạy: `a3b7e03 chore: release multi-format export alpha21` (alpha.21), production App v45 port `4218`; v44 port `4217` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -37,6 +37,49 @@
 
 
 
+
+## C4c — multi-format variants và export ZIP
+
+Phạm vi đợt này: từ một source page tạo nhiều format variants trong một mutation/undo step; giữ aspect ratio ảnh và crop editable độc lập; cảnh báo text overflow/outside safe area; preview từng page; export current/selected/all pages thành PNG/JPEG trong ZIP ordered unique names; headless export theo page ID; GUI ↔ SDK/CLI/MCP parity.
+
+### Kết quả code/test
+
+- Registry hiện 60 commands. `preset.createVariants` validate toàn bộ preset IDs trước mutation, copy/scale/center từ source page sang từng format, remap page/element/group IDs, set active page cuối batch và rollback atomic khi có preset invalid hoặc complexity/document validation fail. `preset.duplicatePage` dùng lại cùng helper.
+- Validation default có `safe-area`; `OUTSIDE_SAFE_AREA` là warning cho text/image/content thường vượt preset safe area, skip `background`/`decoration` để tránh noise full-bleed. MCP `validate_design` expose `safe-area` và `mixed-carousel-ratio`.
+- `ExportService.render` nhận optional page ID và reject invalid ID thay vì silently fallback. `renderPageFiles/createPagesZip/exportPagesZip` render theo document page order, đặt tên `NN-page-name.png|jpg` bằng page index nên không trùng; browser ZIP writer là uncompressed store-only ZIP tự implement với CRC32, không thêm dependency.
+- SDK có `exportPng(multiplier,pageId)`, `exportJpeg(multiplier,pageId)` và `exportPagesZip({format,multiplier,pageIds})` trả ZIP data URL + metadata files. CLI render có `--page-id`; MCP `render_preview/export_png/export_jpeg` có `pageId`.
+- GUI viewport có lazy `CreateVariantsDialog`; TopBar có lazy `ExportPagesDialog` với thumbnails raster thật, scope current/all/selected, format PNG/JPEG, scale 1x/2x/3x và warning count text overflow/safe-area. Lazy dialogs giữ initial bundle trong budget.
+- Font parity hardening trong `4074760`: export warm Inter bằng text thật của page và clear Fabric per-character measurement cache sau font loading; interactive renderer reset/init text dimensions sau `loadingdone`. Đây là bug thật vì cache đo trước khi subset font load làm centered text lệch vị trí dù glyphs vẽ giống hệt.
+- ZIP base64 browser conversion chunked trong `ce62298` để tránh string concatenation tuyến tính/quadratic trên archive lớn.
+
+### Validation
+
+- `npx tsc --noEmit -p tsconfig.app.json` PASS.
+- `npm run lint` PASS.
+- `npm run build` PASS.
+- `npm test -- --reporter=dot` PASS **169/169** trên 20 files.
+- Focused browser regression PASS cho C4c batch variants/crop/ZIP và C4b strict parity; `c4b-strict-render-comparison` exact `0/1,023,360` pixels khác sau font-cache fix.
+- `npx tsx scripts/checkBundleBudget.ts` PASS: initial JS gzip **299,117/300,000 bytes**; lazy chunks gồm CreateVariantsDialog, ExportPagesDialog, FormatPresetDialog, ExportService, zipArchive, AnimationExportService.
+- Unit coverage mới: atomic invalid-preset rollback, independent variants/source/aspect/crop/one-undo, safe-area text+image warnings vs background skip, ZIP signatures/count/names/data/CRC, CLI `--page-id` dimensions, MCP batch variants + x-page export + atomic undo.
+
+### Production evidence App v45
+
+- Production App v45 port `4218` deployed từ commit `a3b7e03`; v44 port `4217` đã stop sau traffic switch. App URL: https://wriven-studio--owm78puo.preview.devinapps.com
+- Localhost-backed production regression trong isolated browser profile dùng đúng production static bundle `.deploy/v45/dist`: SDK exact `1.0.0-alpha.21`; console errors/warnings/page errors = 0 (chỉ verbose Chromium password hints).
+- Recording pass `/home/ubuntu/screencasts/rec-c65a2ee9-38fa-4b04-927f-4eddeeb549a0/rec-c65a2ee9-38fa-4b04-927f-4eddeeb549a0-edited.mp4`, SHA256 `6461816e5855672e143277dbfcb1f9d472e42e579c17edb0398acc213d6e3142`; machine results `/home/ubuntu/wriven-v45-format-variants-results.json`; composite `/home/ubuntu/screenshots/wriven_v45_format_variants_composite.png`.
+- GUI evidence: Instagram Square promo source `1080×1080`, batch tạo X Post `1600×900`, Facebook Cover `1640×624`, Story `1080×1920` đúng preset metadata; source/elements unchanged; undo toolbar một lần đưa page count `4→1`, redo khôi phục `4`.
+- Crop evidence: X-variant image Crop X đổi `20→25` qua Properties GUI trong khi source giữ `20`; aspect ratio copy giữ khoảng `1.25` (sai số rounding scaled dimensions), cropY/cropWidth/cropHeight giữ nguyên.
+- Export dialog evidence: raster previews hiện đủ 4 pages; warning copy hiện `1 text overflow / safe-area warning need review before publishing.`; scope/format/scale controls hiện đúng.
+- Selected PNG ZIP UI download hợp lệ: `instagram-post-carousel-square-pages.zip`, 153,380 bytes, SHA256 `a676aa0c0d2dda3e3596ee9fc12e3539c0e001972ec0a1340feaa8783f606422`; `zipfile.testzip()` null; entries ordered unique `01-instagram-post-carousel-square.png` `1080×1080` và `02-instagram-post-carousel-square-x-post-landscape.png` `1600×900`.
+- Agent JPEG ZIP qua `exportPagesZip({format:'jpeg',pageIds})` hợp lệ: MIME `application/zip`, 2 entries ordered/unique đúng dimensions, SHA256 `f6466079d5b644b9bea62c4e37945696d058c3470adb3b83b9b4144135d8def3`. SDK `exportPng` explicit X page ID decode đúng `1600×900`.
+- Local save/reload giữ 4 variant pages/order, X crop `25`, safe-area adjustment và layers editable.
+- Controlled explicit-page production browser export vs shared headless render cho X variant byte-identical exact: cùng SHA256 `211e5c86e08103ece36f9a47e02d19bc3129e806940a842c3d92acb133b8ec94`, 77,415 bytes; artifacts `/home/ubuntu/wriven-v45-explicit-page-browser.png`, `/home/ubuntu/wriven-v45-explicit-page-headless.png`, results `/home/ubuntu/wriven-v45-render-parity-results.json`.
+
+### Giới hạn/tickets
+
+- Layout vẫn uniform-fit/center deterministic; chưa auto-layout theo constraints (chờ C6).
+- ZIP writer uncompressed store-only; PNG/JPEG đã nén sẵn nhưng archive không giảm thêm kích thước.
+- Production evidence download all-pages ZIP chưa tách riêng; selected-pages GUI và agent ZIP đã pass, còn all-pages dùng cùng code path/page ordering và có e2e/unit coverage. Cloud save/sync không cần cho C4c evidence này; local save/reload pass.
 
 ## C4b — social format presets và editable layout templates
 
@@ -76,7 +119,7 @@ Phạm vi đợt này: chọn format khi tạo document, thêm page hoặc dupli
 
 - Visible headed Chromium export vẫn visually equivalent nhưng không byte-identical với shared headless: AE `14,149`, headed SHA256 `7c0f1a909afe812c9d6b5bccb22bae7455d28a9ef9959e2cc0084849c604520b`; headed offscreen control tái hiện. Đây có vẻ là Chromium headed-vs-headless raster/font-antialiasing environment divergence, không phải missing-font product bug đã fix. Theo dõi/quyết định acceptance ở [issue #43](https://github.com/and1truong/designboard/issues/43).
 - Catalog cover/story safe-area metadata có editor heuristics/secondary sources cho một số format; nguồn và checkedAt nằm trong preset catalog. Không tự động refresh platform guidelines.
-- Chưa implement C4c one-transaction multi-variant creation, crop adjustment UI riêng, selected/all page ZIP export hay headless page-ID export ngoài CLI multi-page hiện có.
+- Tại thời điểm đóng C4b chưa có C4c; C4c hiện đã DONE ở App v45 phía trên.
 
 ## Post-C4a integration — cloud hardening App v42
 
