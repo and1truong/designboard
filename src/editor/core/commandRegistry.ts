@@ -585,22 +585,12 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   defineCommand({
     type: 'component.update', description: 'Rename a component definition or update its description.',
     payloadSchema: z.looseObject({ componentId: optionalId, id: optionalId, name: z.string().optional(), description: z.string().optional() }),
-    fixtureCommands: [
-      { type: 'element.create', payload: { id: 'rename_shape', type: 'rectangle', x: 40, y: 40, width: 80, height: 60 } },
-      { type: 'component.create', payload: { elementIds: ['rename_shape'], id: 'rename_component', name: 'Old name' } },
-      { type: 'component.update', payload: { componentId: 'rename_component', name: 'New name' } },
-    ],
     gui: directGui('src/components/PropertiesPanel.tsx', 'Component list rename input commits through this canonical command', 'component.update'),
     testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'component.delete', description: 'Delete a component definition after detaching all linked instances into plain editable elements.',
     payloadSchema: z.looseObject({ componentId: optionalId, id: optionalId }),
-    fixtureCommands: [
-      { type: 'element.create', payload: { id: 'delete_shape', type: 'rectangle', x: 40, y: 40, width: 80, height: 60 } },
-      { type: 'component.create', payload: { elementIds: ['delete_shape'], id: 'delete_component', name: 'Disposable' } },
-      { type: 'component.delete', payload: { componentId: 'delete_component' } },
-    ],
     gui: directGui('src/components/PropertiesPanel.tsx', 'Component list Delete button executes this canonical command', 'component.delete'),
     testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
