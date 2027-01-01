@@ -2381,4 +2381,166 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 60000);
 
+
+  it('creates, duplicates, persists, and renders social format presets through GUI and agent parity', async () => {
+    const page = await createEditorPage();
+
+    await page.getByTitle('New document').click();
+    await expect.poll(async () => page.locator('.format-preset-card').count()).toBeGreaterThan(8);
+    expect(await page.locator('.format-dialog').textContent()).toContain('Instagram Post / Carousel · Square');
+    expect(await page.locator('.format-dialog').textContent()).toContain('1080 × 1080 · 1:1');
+    expect(await page.locator('.format-preview-frame').count()).toBe(1);
+    await page.getByRole('button', { name: /Instagram Post \/ Carousel · Square/ }).click();
+    await page.getByLabel('Layout template').selectOption('promo');
+    await page.locator('.format-actions').getByRole('button', { name: 'Create document' }).click();
+    await page.waitForFunction(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.width === 1080 && doc.height === 1080 && doc.pages[0].presetId === 'instagram-square' && doc.elements.length > 0;
+    });
+    let doc = await documentState(page);
+    expect(doc.pages[0]).toMatchObject({ width: 1080, height: 1080, presetId: 'instagram-square', presetVersion: '2027-01-01' });
+    expect(doc.elements.some((element: any) => element.type === 'text' && element.role === 'headline')).toBe(true);
+
+    await page.getByTitle('Create page').click();
+    await page.getByRole('button', { name: /Instagram Post · Portrait/ }).click();
+    await page.locator('.format-actions').getByRole('button', { name: 'Add page' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 2);
+    await page.getByTitle('Validate document').click();
+    expect(await page.locator('.validation-popover').textContent()).toContain('MIXED_CAROUSEL_RATIO');
+    await page.locator('.validation-popover .tiny-icon').click();
+
+    await page.getByTitle('Create page').click();
+    await page.getByRole('button', { name: /Instagram \/ Facebook Story/ }).click();
+    expect(await page.locator('.format-dialog').textContent()).toContain('Editor-only safe area');
+    await page.getByLabel('Layout template').selectOption('quote');
+    await page.locator('.format-actions').getByRole('button', { name: 'Add page' }).click();
+    await page.waitForFunction(() => {
+      const current = (window as any).wrivenStudio.getDocument();
+      const active = current.pages.find((item: any) => item.id === current.activePageId);
+      return active?.presetId === 'social-story' && active?.width === 1080 && active?.height === 1920;
+    });
+    await page.waitForTimeout(600);
+    const greenPixels = await page.evaluate(() => {
+      const canvas = document.querySelector('.lower-canvas') as HTMLCanvasElement;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] < 120 && pixels[index + 1] > 140 && pixels[index + 2] < 150) count += 1;
+      }
+      return count;
+    });
+    expect(greenPixels).toBeGreaterThan(10);
+
+    await page.locator('[data-page-id="page_1"]').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().activePageId === 'page_1');
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('Campaign source asset', [
+        { type: 'asset.import', payload: { asset: { id: 'campaign_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
+        { type: 'element.create', payload: { id: 'campaign_image', type: 'image', pageId: 'page_1', assetId: 'campaign_asset', x: 200, y: 220, width: 420, height: 320, cropX: 8, cropY: 6, cropWidth: 70, cropHeight: 60 } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+
+    await page.getByTitle('Duplicate to format').click();
+    await page.getByRole('button', { name: /X Post · Landscape/ }).click();
+    expect(await page.locator('.format-dialog').textContent()).toContain('uniformly scaled');
+    await page.locator('.format-actions').getByRole('button', { name: 'Duplicate page' }).click();
+    await page.waitForFunction(() => {
+      const current = (window as any).wrivenStudio.getDocument();
+      const active = current.pages.find((item: any) => item.id === current.activePageId);
+      return active?.presetId === 'x-post' && active?.width === 1600 && active?.height === 900;
+    });
+    doc = await documentState(page);
+    const xPageId = doc.activePageId;
+    const copiedImage = doc.elements.find((element: any) => element.pageId === xPageId && element.type === 'image');
+    expect(copiedImage).toBeTruthy();
+    expect(copiedImage.id).not.toBe('campaign_image');
+    expect(copiedImage).toMatchObject({ cropX: 8, cropY: 6, cropWidth: 70, cropHeight: 60 });
+    expect(copiedImage.width).toBeCloseTo(420 * (900 / 1080), 1);
+
+    const agent = await page.evaluate((sourcePageId) => {
+      const list = (window as any).wrivenStudio.execute({ type: 'preset.list', payload: {} });
+      const applied = (window as any).wrivenStudio.execute({ type: 'preset.duplicatePage', payload: { presetId: 'facebook-cover', id: sourcePageId } });
+      return { count: list.data?.presets?.length, ok: applied.ok, error: applied.error, activePageId: (window as any).wrivenStudio.getDocument().activePageId };
+    }, xPageId);
+    expect(agent).toMatchObject({ count: 8, ok: true });
+    await page.waitForFunction(() => {
+      const current = (window as any).wrivenStudio.getDocument();
+      const active = current.pages.find((item: any) => item.id === current.activePageId);
+      return active?.presetId === 'facebook-cover' && active?.width === 1640 && active?.height === 624;
+    });
+
+    await page.evaluate(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const active = doc.activePageId;
+      const headline = doc.elements.find((element: any) => element.pageId === active && element.type === 'text' && element.role === 'headline');
+      if (!headline) throw new Error('Copied Vietnamese headline missing');
+      const result = (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: headline.id, content: 'Chiến dịch Tết Đoàn Viên' } });
+      if (!result.ok) throw new Error(result.error);
+    });
+
+    await page.getByTitle('Create page').click();
+    await page.getByRole('button', { name: /Custom size/ }).click();
+    await page.getByLabel('Custom width').fill('700');
+    await page.getByLabel('Custom height').fill('500');
+    await page.locator('.format-actions').getByRole('button', { name: 'Add page' }).click();
+    await page.waitForFunction(() => {
+      const current = (window as any).wrivenStudio.getDocument();
+      const active = current.pages.find((item: any) => item.id === current.activePageId);
+      return active?.width === 700 && active?.height === 500 && !active?.presetId;
+    });
+
+    await page.locator(`[data-page-id="${agent.activePageId}"]`).click();
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().activePageId === id, agent.activePageId);
+    await page.keyboard.press('Control+S');
+    await page.waitForTimeout(350);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForTimeout(400);
+
+    const restored = await documentState(page);
+    expect(restored.activePageId).toBe(agent.activePageId);
+    expect(restored.pages.find((item: any) => item.id === agent.activePageId)).toMatchObject({ width: 1640, height: 624, presetId: 'facebook-cover', presetVersion: '2027-01-01' });
+    expect(restored.pages.some((item: any) => item.width === 700 && item.height === 500 && !item.presetId)).toBe(true);
+    expect(restored.elements.some((element: any) => element.type === 'text' && element.content === 'Chiến dịch Tết Đoàn Viên')).toBe(true);
+    const restoredCopy = restored.elements.find((element: any) => element.pageId === agent.activePageId && element.type === 'image');
+    expect(restoredCopy).toMatchObject({ cropX: 8, cropY: 6, cropWidth: 70, cropHeight: 60 });
+
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(restored, 'png', 1);
+    const renderComparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = window.document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      let changed = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+      }
+      return { width: browserImage.width, height: browserImage.height, changed, ratio: changed / (browserImage.width * browserImage.height) };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(renderComparison).toMatchObject({ width: 1640, height: 624, changed: 0, ratio: 0 });
+
+    await page.close();
+  }, 90000);
+
+
 });

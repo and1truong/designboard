@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignPage } from '../editor/models/document';
 import { exportService } from '../editor/services/ExportService';
 import { useEditorStore } from '../stores/editorStore';
+import { FormatPresetDialog } from './FormatPresetDialog';
 
 const THUMBNAIL_MAX_WIDTH = 86;
 const THUMBNAIL_MAX_HEIGHT = 126;
@@ -70,6 +71,7 @@ export function PageStrip() {
   const document = useEditorStore((state) => state.document);
   const execute = useEditorStore((state) => state.execute);
   const [draggingPageId, setDraggingPageId] = useState<string | undefined>();
+  const [formatDialogOpen, setFormatDialogOpen] = useState(false);
   const activePageId = getActivePageId(document);
 
   return (
@@ -122,8 +124,9 @@ export function PageStrip() {
       <button
         className="page-add-card"
         title="Create page"
-        onClick={() => execute({ type: 'page.add', payload: {} })}
+        onClick={() => setFormatDialogOpen(true)}
       ><Plus size={16} /> Page</button>
+      {formatDialogOpen && <FormatPresetDialog mode="add-page" onClose={() => setFormatDialogOpen(false)} onApply={(selection) => execute({ type: 'preset.addPage', payload: { ...selection } as Record<string, unknown> })} />}
     </div>
   );
 }

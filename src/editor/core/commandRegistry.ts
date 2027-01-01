@@ -49,6 +49,24 @@ const queryPayload = z.looseObject({
   text: stringValue.optional(),
 });
 const validationPayload = z.looseObject({ checks: stringArray.optional() });
+const templateIdSchema = z.enum(['blank', 'promo', 'quote', 'product']);
+const formatTargetFields = {
+  presetId: id.optional(),
+  width: z.number().positive().max(4096).optional(),
+  height: z.number().positive().max(4096).optional(),
+  template: templateIdSchema.optional(),
+  variables: z.record(z.string(), z.unknown()).optional(),
+  name: stringValue.optional(),
+  background: stringValue.optional(),
+};
+function requireFormatTarget(value: { presetId?: string; width?: number; height?: number }, ctx: z.RefinementCtx): void {
+  if (value.presetId) return;
+  if (typeof value.width === 'number' && typeof value.height === 'number') return;
+  ctx.addIssue({ code: 'custom', message: 'Provide presetId or both custom width and height' });
+}
+const presetMutationPayload = z.looseObject(formatTargetFields).superRefine(requireFormatTarget);
+const presetPageMutationPayload = z.looseObject({ ...formatTargetFields, id: optionalId }).superRefine(requireFormatTarget);
+const presetDuplicateMutationPayload = z.looseObject({ ...formatTargetFields, id: optionalId, newId: optionalId }).superRefine(requireFormatTarget);
 
 export type GuiSupport = 'direct' | 'composition' | 'agent-facing' | 'adapter';
 export type SurfaceSupport = 'generic' | 'convenience' | 'direct';
@@ -139,8 +157,28 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     examplePayload: { prompt: 'Coffee launch poster', width: 1080, height: 1080 }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'generateDesign\\('),
   }),
   defineCommand({
+    type: 'preset.list', description: 'List stable social format presets, versions, dimensions, aspect ratios, safe areas and source metadata.', mutating: false,
+    payloadSchema: emptyPayload,
+    examplePayload: {}, gui: directGui('src/components/FormatPresetDialog.tsx', 'Format picker displays the canonical preset catalog returned by this command', 'preset.list'),
+  }),
+  defineCommand({
+    type: 'preset.createDocument', description: 'Create a new document from a stable format preset and an optional editable layout template.',
+    payloadSchema: presetMutationPayload,
+    examplePayload: { presetId: 'instagram-square', template: 'promo', variables: { headline: 'Tết Sale' } }, gui: directGui('src/components/TopBar.tsx', 'New document format picker executes this canonical command', 'preset.createDocument'),
+  }),
+  defineCommand({
+    type: 'preset.addPage', description: 'Add a page using a stable format preset and optionally populate it with an editable layout template.',
+    payloadSchema: presetPageMutationPayload,
+    examplePayload: { presetId: 'instagram-portrait', template: 'quote' }, gui: directGui('src/components/PageStrip.tsx', 'Create page format picker executes this canonical command', 'preset.addPage'),
+  }),
+  defineCommand({
+    type: 'preset.duplicatePage', description: 'Duplicate a page into another format preset, remapping IDs and uniformly scaling/centering editable content.',
+    payloadSchema: presetDuplicateMutationPayload,
+    examplePayload: { presetId: 'x-post', id: 'page_1' }, gui: directGui('src/components/Viewport.tsx', 'Duplicate to format picker executes this canonical command', 'preset.duplicatePage'),
+  }),
+  defineCommand({
     type: 'template.apply', description: 'Replace the document with a built-in template rendered with variable values.',
-    payloadSchema: z.looseObject({ template: z.enum(['blank', 'promo', 'quote', 'product']).optional(), width: numberValue.optional(), height: numberValue.optional(), variables: z.record(z.string(), z.unknown()).optional() }),
+    payloadSchema: z.looseObject({ template: templateIdSchema.optional(), width: numberValue.optional(), height: numberValue.optional(), variables: z.record(z.string(), z.unknown()).optional() }),
     examplePayload: { template: 'promo', variables: { headline: 'New collection' } }, gui: directGui('src/stores/editorStore.ts'),
   }),
   defineCommand({

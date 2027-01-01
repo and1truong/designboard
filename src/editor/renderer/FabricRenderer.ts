@@ -1,5 +1,6 @@
 import { ActiveSelection, Canvas, Point, Rect, util, type FabricObject, type TPointerEventInfo } from 'fabric';
-import { getPageElements, getPageFrame, type DesignDocument } from '../models/document';
+import { getActivePageId, getPageElements, getPageFrame, type DesignDocument } from '../models/document';
+import { safeAreaForPage, type SafeAreaSpec } from '../presets';
 import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, type TextStyleRange } from '../models/textStyles';
 import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
@@ -168,6 +169,7 @@ export class FabricRenderer {
   private animationRestore: Array<{ object: FabricObject; state: ReturnType<typeof captureFabricState> }> = [];
   private objectCache = new Map<string, { fingerprint: string; object: WrivenFabricObject }>();
   private artboard: WrivenFabricObject | undefined;
+  private safeArea: WrivenFabricObject | undefined;
   private artboardKey = '';
   private panStartTransform: number[] | undefined;
   private panOffset = { x: 0, y: 0 };
@@ -318,14 +320,56 @@ export class FabricRenderer {
     return this.artboard;
   }
 
+
+  private ensureSafeArea(safeArea: SafeAreaSpec | undefined): boolean {
+    if (!safeArea) {
+      if (this.safeArea) {
+        this.canvas.remove(this.safeArea);
+        this.safeArea = undefined;
+      }
+      return false;
+    }
+    const options = {
+      left: safeArea.x,
+      top: safeArea.y,
+      width: safeArea.width,
+      height: safeArea.height,
+      fill: 'rgba(34, 197, 94, 0.025)',
+      stroke: '#22C55E',
+      strokeWidth: 1 / this.getZoom(),
+      strokeDashArray: [7 / this.getZoom(), 5 / this.getZoom()],
+      selectable: false,
+      evented: false,
+      hoverCursor: 'default',
+      excludeFromExport: true,
+      shadow: null,
+    };
+    if (!this.safeArea) {
+      this.safeArea = new Rect(options) as FabricObject & { data?: { viewportOnly: boolean } };
+      this.safeArea.data = { viewportOnly: true };
+    } else {
+      this.safeArea.set(options);
+    }
+    if (!this.canvas.getObjects().includes(this.safeArea)) {
+      this.canvas.add(this.safeArea);
+    }
+    if (this.canvas.item(1) !== this.safeArea) {
+      this.canvas.moveObjectTo(this.safeArea, 1);
+    }
+    return true;
+  }
+
   private reconcileScene(objects: FabricObject[], document: DesignDocument): SceneReconcileResult {
     this.hideGuides();
     const beforeObjects = this.canvas.getObjects().filter((object) => !isViewportOnly(object));
     const beforeObjectSet = new Set(beforeObjects);
     const frame = getPageFrame(document);
-    const nextArtboardKey = stableSerialize({ width: frame.width, height: frame.height, background: frame.background, zoom: this.getZoom() });
+    const activePage = document.pages.find((page) => page.id === getActivePageId(document)) ?? document.pages[0];
+    const safeArea = activePage ? safeAreaForPage(activePage) : undefined;
+    const nextArtboardKey = stableSerialize({ width: frame.width, height: frame.height, background: frame.background, zoom: this.getZoom(), safeArea });
     const artboardChanged = this.artboardKey !== nextArtboardKey;
     this.ensureArtboard(document);
+    const hasSafeArea = this.ensureSafeArea(safeArea);
     this.artboardKey = nextArtboardKey;
     const activeObject = this.canvas.getActiveObject();
     const activeObjects = activeObject instanceof ActiveSelection
@@ -350,6 +394,10 @@ export class FabricRenderer {
         orderChanged = true;
         this.canvas.moveObjectTo(object, canvasIndex);
       }
+    }
+    if (hasSafeArea && this.safeArea && this.canvas.item(objects.length + 1) !== this.safeArea) {
+      orderChanged = true;
+      this.canvas.moveObjectTo(this.safeArea, objects.length + 1);
     }
 
     const sharedBeforeOrder = beforeObjects.filter((object) => desiredObjects.has(object));
@@ -604,6 +652,7 @@ export class FabricRenderer {
     });
     return true;
   }
+
 
   getPerformanceStats(): RendererPerformanceStats {
     return { ...this.performanceStats };

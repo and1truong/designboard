@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(55);
+    expect(registry).toHaveLength(59);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -158,5 +158,44 @@ describe('design CLI audit surface', () => {
     expect(dimensions).toEqual([[400, 700], [800, 600]]);
     expect(await readdir(outputDir)).toHaveLength(2);
   }, 60000);
+
+
+  it('creates a reordered five-page Instagram carousel through preset commands and renders ordered outputs', async () => {
+    const input = join(directory, 'carousel.design.json');
+    const commandsPath = join(directory, 'carousel-commands.json');
+    const outputDir = join(directory, 'carousel-renders');
+    await writeFile(input, serializeDocument(createEmptyDocument(800, 600, 'CLI carousel')), 'utf8');
+    await writeFile(commandsPath, JSON.stringify({
+      transaction: true,
+      name: 'Create carousel presets',
+      commands: [
+        { type: 'preset.createDocument', payload: { presetId: 'instagram-square', template: 'blank', name: 'CLI carousel' } },
+        { type: 'page.rename', payload: { id: 'page_1', name: 'Slide 1' } },
+        { type: 'preset.addPage', payload: { presetId: 'instagram-square', template: 'blank', id: 'slide_2', name: 'Slide 2' } },
+        { type: 'preset.addPage', payload: { presetId: 'instagram-square', template: 'blank', id: 'slide_3', name: 'Slide 3' } },
+        { type: 'preset.addPage', payload: { presetId: 'instagram-square', template: 'blank', id: 'slide_4', name: 'Slide 4' } },
+        { type: 'preset.addPage', payload: { presetId: 'instagram-square', template: 'blank', id: 'slide_5', name: 'Slide 5' } },
+        { type: 'page.reorder', payload: { id: 'slide_5', index: 0 } },
+        { type: 'element.create', payload: { id: 'slide_2_headline', type: 'text', pageId: 'slide_2', content: 'Trang ba đã chỉnh', x: 180, y: 480, width: 720, height: 120, fontSize: 64, color: '#111827' } },
+      ],
+    }), 'utf8');
+
+    const applied = await runCli(['apply', input, commandsPath]);
+    expect(JSON.parse(applied.stdout).ok).toBe(true);
+    const persisted = JSON.parse(await readFile(input, 'utf8'));
+    expect(persisted.pages.map((page: { id: string }) => page.id)).toEqual(['slide_5', 'page_1', 'slide_2', 'slide_3', 'slide_4']);
+    expect(persisted.pages.every((page: { width?: number; height?: number; presetId?: string }) => page.width === 1080 && page.height === 1080 && page.presetId === 'instagram-square')).toBe(true);
+
+    const rendered = await runCli(['render', input, '--all-pages', '--output-dir', outputDir]);
+    const result = JSON.parse(rendered.stdout);
+    expect(result).toMatchObject({ ok: true, pages: 5 });
+    const outputs = result.outputs as string[];
+    expect(outputs.map((output) => output.split('/').pop())).toEqual(['01-slide-5.png', '02-slide-1.png', '03-slide-2.png', '04-slide-3.png', '05-slide-4.png']);
+    for (const output of outputs) {
+      const png = await readFile(output);
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1080]);
+    }
+  }, 90000);
+
 
 });

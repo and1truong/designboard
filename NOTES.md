@@ -3,6 +3,7 @@
 Curated review notes for decisions, caveats, tech debt và operational gotchas. Không thay thế `GOAL.md`/`PROGRESS.md`: file này giữ những điểm đáng nhớ khi review hoặc tiếp tục phát triển.
 
 ## Hiện trạng cần nhớ
+- 2027-01-01: C4b safe-area overlay phải nằm trên cùng canvas object stack, sau mọi document elements; nếu đặt ngay sau artboard thì template background full-page che mất overlay. Overlay vẫn là viewport-only (`data.viewportOnly`) nên export/headless không chứa nó. Format preset scaling cần scale cả shadow blur/offsets và rich-text `styleRanges[].fontSize`; crop source-pixel fields không scale.
 - 2027-01-01: C4a page-frame inheritance: `document.width/height/background` chỉ là defaults; optional `page.width/height/background` là overrides. Mọi renderer/exporter/validation/layout/page UI phải resolve qua `getPageFrame(document, pageId)`; `null` trong `page.update` xóa override để inherit lại. Không đọc document dimensions trực tiếp cho active artboard.
 - 2027-01-01: C4a page strip làm viewport nhỏ hơn nên fit zoom thường fractional. Browser coordinate regression không được dùng label zoom đã round theo phần trăm; `.zoom-value` expose `data-zoom` exact và drag assertions cho phép sai số tối đa khoảng 2 scene px do fractional CSS/browser input rounding. Page thumbnails render thật qua shared Fabric export service, cache theo page+elements+asset fingerprint và chờ `document.fonts.ready`; nếu đổi font/render pipeline cần review cache key.
 

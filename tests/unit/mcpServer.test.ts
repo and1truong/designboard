@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(55);
+    expect(registry).toHaveLength(59);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -80,7 +80,8 @@ describe('Wriven design MCP server', () => {
         documentPath,
         name: 'Create launch poster',
         commands: [
-          { type: 'page.add', payload: { id: 'page_2', name: 'MCP second page' } },
+          { type: 'preset.list', payload: {} },
+          { type: 'preset.addPage', payload: { presetId: 'x-post', id: 'page_2', name: 'MCP second page' } },
           { type: 'document.background', payload: { color: '#111827' } },
           { type: 'asset.import', payload: { asset: { id: 'mcp_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
           { type: 'element.create', payload: { id: 'mcp_image', type: 'image', assetId: 'mcp_asset', x: 760, y: 740, width: 160, height: 120, cropX: 8, cropWidth: 72, panX: -12, panY: 9, mask: { type: 'rectangle', radius: 18 }, adjustments: { brightness: -0.2, contrast: 0.3 } } },
@@ -96,7 +97,7 @@ describe('Wriven design MCP server', () => {
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(12);
+    expect(applied.results).toHaveLength(13);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
     expect(inspected.elementCount).toBe(4);

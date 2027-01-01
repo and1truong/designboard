@@ -122,6 +122,8 @@ export const pageSchema = z.object({
   width: z.number().positive().max(4096).optional(),
   height: z.number().positive().max(4096).optional(),
   background: hexColor.optional(),
+  presetId: z.string().min(1).optional(),
+  presetVersion: z.string().min(1).optional(),
 });
 
 export const designDocumentSchema = z.object({

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Copy, CopyPlus, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { PageStrip } from './PageStrip';
+import { FormatPresetDialog } from './FormatPresetDialog';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
 import { useEditorStore } from '../stores/editorStore';
@@ -23,6 +24,7 @@ export function Viewport() {
   const renderPreview = useEditorStore((state) => state.renderPreview);
   const [validation, setValidation] = useState<ReturnType<typeof validateDesign> | undefined>();
   const [preview, setPreview] = useState<string | undefined>();
+  const [duplicateFormatOpen, setDuplicateFormatOpen] = useState(false);
 
   useEffect(() => {
     installStudioSdk();
@@ -185,6 +187,7 @@ export function Viewport() {
         </select>
         <button className="icon-button small" onClick={() => execute({ type: 'page.add', payload: {} })} title="Add page"><Plus size={14} /></button>
         <button className="icon-button small" onClick={() => execute({ type: 'page.duplicate', payload: {} })} title="Duplicate page"><Copy size={14} /></button>
+        <button className="icon-button small" onClick={() => setDuplicateFormatOpen(true)} title="Duplicate to format"><CopyPlus size={14} /></button>
         <button className="icon-button small" onClick={() => {
           const id = getActivePageId(document);
           const current = document.pages.find((page) => page.id === id)?.name ?? '';
@@ -206,6 +209,8 @@ export function Viewport() {
           rendererRef.current?.fit(frame.width, frame.height);
         }} title="Fit to screen"><Maximize size={15} /></button>
       </div>
+
+      {duplicateFormatOpen && <FormatPresetDialog mode="duplicate-page" onClose={() => setDuplicateFormatOpen(false)} onApply={(selection) => execute({ type: 'preset.duplicatePage', payload: { ...selection } as Record<string, unknown> })} />}
 
       {validation && (
         <div className="validation-popover">

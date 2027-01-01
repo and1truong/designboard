@@ -63,6 +63,11 @@ wrivenStudio.execute({
   type: 'page.add',
   payload: { name: 'Version B', width: 1080, height: 1350, background: '#111827' },
 })
+wrivenStudio.execute({ type: 'preset.list', payload: {} })
+wrivenStudio.execute({
+  type: 'preset.duplicatePage',
+  payload: { presetId: 'x-post', id: 'page_1' },
+})
 wrivenStudio.execute({
   type: 'page.reorder',
   payload: { id: 'page_1', index: 1 },
@@ -122,6 +127,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 
 ## Editor capabilities
 
+- Social format presets: stable/versioned Instagram, Facebook, X and Story catalog entries expose pixel dimensions, aspect ratios, source/check-date metadata and editor-only safe areas. The New document/Create page/Duplicate-to-format pickers support presets or custom dimensions plus editable blank/promo/quote/product starter layouts; agents use `preset.list`, `preset.createDocument`, `preset.addPage` and `preset.duplicatePage`. Actual page dimensions persist in the document, so later catalog updates do not mutate old designs. Instagram-only multi-page documents warn when mixed carousel aspect ratios would produce inconsistent carousel exports.
 - Mixed-size multi-page documents: page add/select/rename/update/reorder/duplicate/delete, backward-compatible JSON inheritance, raster page thumbnails, drag reorder, and agent commands `page.add`, `page.select`, `page.rename`, `page.update`, `page.reorder`, `page.duplicate`, `page.delete`. `document.width/height/background` are defaults; optional per-page overrides control the active artboard, validation/layout, thumbnails, browser export, SVG export, WebM export, MCP preview and headless page rendering.
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
 - Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.

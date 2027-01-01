@@ -11,14 +11,14 @@ Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau comm
 
 | Mã | Bằng chứng |
 |---|---|
-| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 55/55 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
+| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 59/59 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
 | D1 | `tests/unit/coreDependencies.test.ts` quét core/model/data/generation/template không import React/Fabric/renderer/cloud và không dùng browser globals. |
 | CLI1 | `tests/unit/cliSurface.test.ts` chứng minh CLI `apply` generic, rare commands (`style.copy`, `transform.flip`, `layout.distribute`), dry-run, rollback, sequential history/read-only. |
 | MCP1 | `tests/unit/mcpServer.test.ts` chứng minh MCP `apply_transaction`, dry-run không ghi file, structured failure, undo/redo/render/export. |
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
 | GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/mask/pan/adjustments/shadow/share/animation/gradient/stroke-opacity. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
-| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 55 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
+| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 59 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
 Kết luận dependency A1: **PASS có bằng chứng**. Core command/model/data/generation/template chỉ phụ thuộc TypeScript/Zod và các module cùng core; không phụ thuộc React, DOM, Canvas, Fabric, MCP, browser APIs hay cloud services. Điều này được guard bằng D1.
 
@@ -53,6 +53,10 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `document.rename` | document | V | V | V | V | GUI input có browser typing regression B5; core C1. |
 | `document.resize` | document | V | V | V | V | GUI Width/Height fields có browser regression B5; core C1. |
 | `document.background` | document | V | V | V | V | GUI color field có browser regression B5; MCP test dùng command; core C1. |
+| `preset.list` | format | V | V | V | V | GUI picker hiển thị canonical catalog qua command; browser regression C4b; core C1. |
+| `preset.createDocument` | format | V | V | V | V | GUI New document picker tạo preset/custom + editable template; browser regression C4b; CLI carousel fixture; core C1. |
+| `preset.addPage` | format | V | V | V | V | GUI Create page picker thêm preset/custom/template; browser regression C4b; MCP transaction fixture; core C1. |
+| `preset.duplicatePage` | format | V | V | V | V | GUI Duplicate to format + agent duplicate regression C4b chứng minh independent IDs, crop semantics, scale/center, save/reopen và render parity; core/CLI/MCP generic coverage. |
 | `page.add` | page | V | V | V | V | GUI Add page E2E; MCP test; core C1. |
 | `page.select` | page | V | V | V | V | GUI page select E2E; core C1. |
 | `page.rename` | page | V | V | V | V | GUI prompt có browser regression B5; core C1. |

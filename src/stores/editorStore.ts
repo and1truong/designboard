@@ -514,7 +514,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   execute: (command) => {
     if (isSharedViewer() && !VIEWER_ALLOWED_COMMANDS.has(command.type)) return readOnlyCommand(command);
     const result = core.execute(command);
-    if (result.ok && ['document.open', 'document.create'].includes(command.type)) {
+    if (result.ok && ['document.open', 'document.create', 'preset.createDocument', 'preset.addPage', 'preset.duplicatePage'].includes(command.type)) {
       const document = get().document;
       fitActivePage(document);
     }

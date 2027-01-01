@@ -23,6 +23,8 @@ describe('EditorCore command coverage audit', () => {
     const core = new EditorCore(createEmptyDocument(1000, 800, 'Coverage seed'));
     const opened = createEmptyDocument(640, 480, 'Opened coverage document');
     const commands: Array<{ type: string; payload?: Record<string, unknown> }> = [
+      { type: 'preset.list' },
+      { type: 'preset.createDocument', payload: { presetId: 'instagram-square', template: 'blank', name: 'Preset coverage' } },
       { type: 'document.create', payload: { width: 1000, height: 800, name: 'Coverage' } },
       { type: 'document.rename', payload: { name: 'Coverage renamed' } },
       { type: 'document.resize', payload: { width: 1080, height: 900 } },
@@ -60,6 +62,8 @@ describe('EditorCore command coverage audit', () => {
       { type: 'layout.align', payload: { ids: ['shape_a', 'shape_b'], edge: 'top' } },
       { type: 'layout.distribute', payload: { ids: ['shape_a', 'shape_b', 'shape_c'], axis: 'horizontal' } },
       { type: 'data.apply', payload: { row: { headline: 'BOUND HEADLINE' } } },
+      { type: 'preset.addPage', payload: { presetId: 'x-post', template: 'blank', id: 'page_x' } },
+      { type: 'preset.duplicatePage', payload: { presetId: 'facebook-cover', id: 'page_1', newId: 'page_cover' } },
       { type: 'page.duplicate', payload: { id: 'page_1', newId: 'page_copy', name: 'Copied page' } },
       { type: 'page.delete', payload: { id: 'page_copy' } },
       { type: 'element.delete', payload: { id: 'shape_a_copy' } },
@@ -86,7 +90,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(55);
+    expect(expected).toHaveLength(59);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

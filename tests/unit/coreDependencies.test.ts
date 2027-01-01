@@ -9,6 +9,7 @@ const coreFiles = [
   'src/editor/dataBinding.ts',
   'src/editor/generation.ts',
   'src/editor/templates.ts',
+  'src/editor/presets.ts',
 ];
 
 describe('EditorCore dependency audit', () => {

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Download, FileDown, FileJson, FilePlus2, FolderOpen, ImageDown, LayoutTemplate, Redo2, Save, Undo2 } from 'lucide-react';
 import { templateLabels, type TemplateId } from '../editor/templates';
+import { FormatPresetDialog } from './FormatPresetDialog';
 import { useEditorStore } from '../stores/editorStore';
 
 const templateEntries = Object.entries(templateLabels) as Array<[TemplateId, string]>;
@@ -13,7 +14,6 @@ export function TopBar() {
   const undo = useEditorStore((state) => state.undo);
   const redo = useEditorStore((state) => state.redo);
   const execute = useEditorStore((state) => state.execute);
-  const newDocument = useEditorStore((state) => state.newDocument);
   const applyTemplate = useEditorStore((state) => state.applyTemplate);
   const openDocumentJson = useEditorStore((state) => state.openDocumentJson);
   const downloadDocument = useEditorStore((state) => state.downloadDocument);
@@ -22,19 +22,11 @@ export function TopBar() {
   const exportSvg = useEditorStore((state) => state.exportSvg);
   const fileInput = useRef<HTMLInputElement>(null);
   const [exportScale, setExportScale] = useState(1);
+  const [formatDialogOpen, setFormatDialogOpen] = useState(false);
 
   const commitName = (draft: string) => {
     const next = draft.trim() || 'Untitled Design';
     if (next !== document.name) execute({ type: 'document.rename', payload: { name: next } });
-  };
-
-  const createDocument = () => {
-    const size = window.prompt('Kích thước artboard (ví dụ 1080x1080)', `${document.width}x${document.height}`);
-    if (!size) return;
-    const match = size.match(/^(\d{2,4})\s*[x×,]\s*(\d{2,4})$/i);
-    const width = match ? Number(match[1]) : 1080;
-    const height = match ? Number(match[2]) : 1080;
-    newDocument(Math.min(4096, Math.max(100, width)), Math.min(4096, Math.max(100, height)));
   };
 
   const openFile = async (file: File | undefined) => {
@@ -69,7 +61,7 @@ export function TopBar() {
         <button className="icon-button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)"><Undo2 size={17} /></button>
         <button className="icon-button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={17} /></button>
         <span className="toolbar-divider" />
-        <button className="tool-button" onClick={createDocument} title="New document"><FilePlus2 size={16} /> New</button>
+        <button className="tool-button" onClick={() => setFormatDialogOpen(true)} title="New document"><FilePlus2 size={16} /> New</button>
         <details className="template-menu">
           <summary className="tool-button" title="Apply starter template"><LayoutTemplate size={16} /> Templates</summary>
           <div className="template-list">
@@ -116,6 +108,7 @@ export function TopBar() {
           event.currentTarget.value = '';
         }}
       />
+      {formatDialogOpen && <FormatPresetDialog mode="document" onClose={() => setFormatDialogOpen(false)} onApply={(selection) => execute({ type: 'preset.createDocument', payload: { ...selection } as Record<string, unknown> })} />}
     </header>
   );
 }
