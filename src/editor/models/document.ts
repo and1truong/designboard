@@ -154,10 +154,21 @@ export type ElementPatch = Partial<Omit<TextElement, 'type' | 'id'>> &
   Partial<Omit<ShapeElement, 'type' | 'id'>>;
 
 export function createId(prefix = 'el'): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID()}`;
   }
-  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return `${prefix}_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  }
+  throw new Error('Cryptographically secure random ID generation is unavailable');
+}
+
+export function createUniqueId(prefix: string, taken: ReadonlySet<string>): string {
+  let id = createId(prefix);
+  while (taken.has(id)) id = createId(prefix);
+  return id;
 }
 
 export function createEmptyDocument(width = 1080, height = 1080, name = 'Untitled Design'): DesignDocument {
