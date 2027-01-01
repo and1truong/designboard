@@ -9,7 +9,7 @@ describe('machine-readable command registry', () => {
   it('is complete, synchronized with the core switch, and machine-readable', () => {
     const source = readFileSync('src/editor/core/EditorCore.ts', 'utf8');
     const switchCommands = [...new Set([...source.matchAll(/case '([^']+)'/g)].map((match) => match[1]))];
-    expect(COMMAND_REGISTRY).toHaveLength(78);
+    expect(COMMAND_REGISTRY).toHaveLength(79);
     expect(new Set(COMMAND_REGISTRY.map((definition) => definition.type))).toEqual(new Set(switchCommands));
 
     for (const definition of COMMAND_REGISTRY) {

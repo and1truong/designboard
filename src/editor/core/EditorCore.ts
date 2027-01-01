@@ -18,6 +18,7 @@ import {
 } from '../models/document';
 import { applyDataRowToDocument, generateBulkDocument, parseDataRows } from '../dataBinding';
 import { generateEditableDesign, type DesignGenerationProvider } from '../generation';
+import { critiqueDocument } from '../critique';
 import { createTemplateDocument, type TemplateId, type TemplateVariables } from '../templates';
 import { validatePayloadForCommand } from './commandRegistry';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
@@ -93,6 +94,7 @@ type Snapshot = {
 const HISTORY_LIMIT = 50;
 const READ_ONLY_COMMANDS = new Set([
   'asset.inspect',
+  'design.critique',
   'asset.list',
   'document.inspect',
   'document.save',
@@ -705,6 +707,12 @@ export class EditorCore {
         }, { provider: this.designProvider, maxRounds: this.generationMaxRounds });
         this.document = generated.document;
         return { summary: generated.summary, inspection: this.inspect() };
+      }
+      case 'design.critique': {
+        const checks = Array.isArray(payload.checks) ? payload.checks.map((check) => String(check)) : undefined;
+        const validation = this.validate(checks);
+        const critique = critiqueDocument(this.document, validation.issues);
+        return { critique, validation, inspection: this.inspect() };
       }
       case 'preset.list':
         return { presets: listFormatPresets() };

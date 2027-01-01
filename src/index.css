@@ -1825,3 +1825,44 @@ code {
 .component-row .mini-button {
   flex: 0 0 auto;
 }
+
+.critique-findings {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.critique-finding {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.critique-finding strong {
+  color: #0f172a;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.critique-finding.error {
+  border-color: #fecaca;
+  background: #fff7f7;
+}
+
+.critique-finding.warning {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.critique-finding small {
+  color: #64748b;
+}

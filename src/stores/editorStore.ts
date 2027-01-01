@@ -154,6 +154,7 @@ function fitActivePage(document: DesignDocument): void {
 
 const VIEWER_ALLOWED_COMMANDS = new Set([
   'asset.inspect',
+  'design.critique',
   'asset.list',
   'document.inspect',
   'document.save',

@@ -110,6 +110,7 @@ describe('EditorCore command coverage audit', () => {
       { type: 'document.open', payload: { document: opened } },
       { type: 'template.apply', payload: { template: 'promo', width: 1080, height: 1080, variables: { headline: 'TEMPLATE HEADLINE' } } },
       { type: 'design.generate', payload: { prompt: 'Create a coffee launch poster', width: 1080, height: 1080, name: 'Generated coverage' } },
+      { type: 'design.critique', payload: {} },
       { type: 'bulk.generate', payload: { rows: 'headline,page\nOne,First\nTwo,Second' } },
       { type: 'history.undo' },
       { type: 'history.redo' },
@@ -117,7 +118,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(78);
+    expect(expected).toHaveLength(79);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

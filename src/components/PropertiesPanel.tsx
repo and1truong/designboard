@@ -6,6 +6,9 @@ import { createId, getActivePageId, getPage, getPageFrame, type ComponentDefinit
 import type { CommandResult, EditorCommand } from '../editor/core/EditorCore';
 import type { ShapeGradient } from '../editor/models/paint';
 import { useEditorStore } from '../stores/editorStore';
+import { browserVisualCritiqueEnvironment } from '../editor/services/BrowserVisualCritiqueService';
+import { repairDesignVisually } from '../editor/visualCritique';
+import type { DesignCritiqueFinding } from '../editor/critique';
 
 const VectorNodeDialog = lazy(() => import('./VectorNodeDialog').then((module) => ({ default: module.VectorNodeDialog })));
 const CloudSection = lazy(() => import('./AdvancedPanels').then((module) => ({ default: module.CloudSection })));
@@ -620,6 +623,82 @@ function GenerateSection() {
 }
 
 
+function CritiqueSection() {
+  const execute = useEditorStore((state) => state.execute);
+  const selectElements = useEditorStore((state) => state.selectElements);
+  const [findings, setFindings] = useState<DesignCritiqueFinding[]>([]);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [running, setRunning] = useState(false);
+
+  const critiqueDesign = () => {
+    const result = execute({ type: 'design.critique', payload: {} });
+    if (!result.ok) {
+      setStatus('');
+      setError(result.error ?? 'Could not critique design');
+      return;
+    }
+    const critique = (result.data as { critique?: { passed: boolean; findings: DesignCritiqueFinding[]; summary: { errorCount: number; warningCount: number; suggestionCount: number } } } | undefined)?.critique;
+    const nextFindings = critique?.findings ?? [];
+    setFindings(nextFindings);
+    setError('');
+    setStatus(critique
+      ? `${critique.passed ? 'Critique passed' : 'Critique found issues'} · ${critique.summary.errorCount} errors · ${critique.summary.warningCount} warnings · ${critique.summary.suggestionCount} suggested commands`
+      : 'Critique finished');
+  };
+
+  const repairVisually = async () => {
+    setRunning(true);
+    setError('');
+    setStatus('Rendering preview and critiquing layout…');
+    try {
+      const source = useEditorStore.getState().document;
+      const result = await repairDesignVisually(source, browserVisualCritiqueEnvironment, { maxRounds: 3 });
+      if (!result.ok) {
+        setStatus('');
+        setError(result.error ?? 'Visual critique could not repair this layout');
+        return;
+      }
+      setFindings(result.finalAnalysis?.critique.findings ?? []);
+      if (result.changed) {
+        const opened = execute({ type: 'document.open', payload: { document: result.document } });
+        if (!opened.ok) throw new Error(opened.error ?? 'Could not apply repaired document');
+      }
+      setStatus(`Visual critique passed in ${result.rounds} round${result.rounds === 1 ? '' : 's'} · ${result.appliedCommands.length} repair command${result.appliedCommands.length === 1 ? '' : 's'}${result.changed ? ' · undo once restores original' : ' · no changes needed'}`);
+    } catch (cause) {
+      setStatus('');
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <section className="bulk-panel critique-panel">
+      <h3>AI critique</h3>
+      <p className="muted-copy">Offline preview critique trả findings gắn element ID và canonical repair commands. External LLM chỉ bật sau khi có quyết định/credentials.</p>
+      {error && <p className="cloud-error">{error}</p>}
+      {status && <p className="generation-status">{status}</p>}
+      <div className="quick-row">
+        <button className="mini-button" disabled={running} onClick={critiqueDesign}>Critique design</button>
+        <button className="mini-button primary" disabled={running} onClick={() => { void repairVisually(); }}>{running ? 'Critiquing…' : 'Repair visually'}</button>
+      </div>
+      {findings.length > 0 && (
+        <div className="critique-findings" aria-label="Critique findings">
+          {findings.slice(0, 6).map((finding) => (
+            <button key={finding.id} className={`critique-finding ${finding.severity}`} onClick={() => finding.elementId && selectElements([finding.elementId])}>
+              <strong>{finding.code}</strong>
+              <span>{finding.message}</span>
+              <small>{finding.elementId ?? 'document'}{finding.suggestions.length ? ` · ${finding.suggestions.length} fix${finding.suggestions.length === 1 ? '' : 'es'}` : ' · manual review'}</small>
+            </button>
+          ))}
+          {findings.length > 6 && <small>{findings.length - 6} more findings hidden</small>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function BulkSection() {
   const execute = useEditorStore((state) => state.execute);
   const [dataText, setDataText] = useState('headline,cta,page\nAurora Coffee,SHOP NOW,First variant\nSolar Lamp,LEARN MORE,Second variant');
@@ -740,6 +819,7 @@ function DocumentProperties() {
         </div>
       </section>
       <GenerateSection />
+      <CritiqueSection />
       <BulkSection />
       <AnimationPlaybackSection />
       <section>

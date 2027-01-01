@@ -223,6 +223,11 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     examplePayload: { prompt: 'Coffee launch poster', width: 1080, height: 1080 }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'generateDesign\\('),
   }),
   defineCommand({
+    type: 'design.critique', description: 'Critique the current design structurally, return element-linked findings and canonical repair command suggestions without mutating the document.', mutating: false,
+    payloadSchema: z.looseObject({ checks: z.array(stringValue).max(20).optional() }),
+    examplePayload: {}, gui: directGui('src/components/PropertiesPanel.tsx', 'AI critique button executes this canonical read-only command and displays element-linked findings', 'critiqueDesign'),
+  }),
+  defineCommand({
     type: 'preset.list', description: 'List stable social format presets, versions, dimensions, aspect ratios, safe areas and source metadata.', mutating: false,
     payloadSchema: emptyPayload,
     examplePayload: {}, gui: directGui('src/components/FormatPresetDialog.tsx', 'Format picker displays the canonical preset catalog returned by this command', 'preset.list'),
