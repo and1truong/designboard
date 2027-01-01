@@ -2,6 +2,14 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #57 object drag ±1px rounding noise — DONE
+
+- Status: **DONE**. Production **App v73 / alpha.45 / port 4245**.
+- Fix: commitObject/commitObjects write back only keys that actually changed beyond tolerance — Fabric drag rounding noise in width/height/rotation no longer persists. Multi-select transforms filtered identically.
+- Evidence: 3 real move drags, width/height exact 260×180 throughout; corner-resize control updated 308.75×217.35 (intentional resizes unaffected); console 0/0/0; 232/232 tests pass.
+- Recording: rec-c8f21e25. Commit: alpha.45 bump.
+
+
 ## 2027-01-02 — #52 positional master propagation semantics — DONE
 
 - Status: **DONE**. Production **App v72 / alpha.44 / port 4244**.
