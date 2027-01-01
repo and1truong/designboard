@@ -15,6 +15,7 @@ export type PresenceClientHandlers = {
   onPresence: (user: PresenceUserState) => void;
   onLeave: (clientId: string) => void;
   onOp?: (message: { command: unknown; revision: number; userId: string }) => void;
+  onOpTransaction?: (message: { name: string; commands: unknown[]; revision: number; userId: string }) => void;
   onOpError?: (error: string) => void;
   onClose?: () => void;
 };
@@ -32,6 +33,7 @@ export function getActivePresenceClient(): PresenceClient | undefined {
 export type PresenceClient = {
   report: (state: { x?: number; y?: number; pageId?: string; selectionIds?: string[] }) => void;
   reportOp: (command: unknown) => void;
+  reportTransaction: (name: string, commands: unknown[]) => void;
   close: () => void;
   readonly connected: boolean;
 };
@@ -73,6 +75,8 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
         handlers.onLeave(String(message.clientId ?? ''));
       } else if (message.type === 'op') {
         handlers.onOp?.({ command: message.command, revision: Number(message.revision ?? 0), userId: String(message.userId ?? '') });
+      } else if (message.type === 'op-transaction') {
+        handlers.onOpTransaction?.({ name: String(message.name ?? 'transaction'), commands: Array.isArray(message.commands) ? message.commands : [], revision: Number(message.revision ?? 0), userId: String(message.userId ?? '') });
       } else if (message.type === 'op-error') {
         handlers.onOpError?.(String(message.error ?? 'operation rejected'));
       }
@@ -91,6 +95,11 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
     reportOp(command) {
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ type: 'op', command }));
+      }
+    },
+    reportTransaction(name, commands) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'op-transaction', name, commands }));
       }
     },
     report(state) {

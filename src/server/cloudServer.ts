@@ -1910,6 +1910,57 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         } catch {
           return;
         }
+        const ensureRoomCore = (): EditorCore => {
+          const currentRoom = presenceRooms.get(roomKey);
+          if (!currentRoom) throw new Error('room unavailable');
+          if (!currentRoom.core) {
+            const row = workspaceId
+              ? database.prepare('SELECT document_json as documentJson FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1').get(designId, workspaceId) as { documentJson: string } | undefined
+              : database.prepare('SELECT document_json as documentJson FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL LIMIT 1').get(designId, user.id) as { documentJson: string } | undefined
+                ?? database.prepare(`SELECT d.document_json as documentJson FROM designs d JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ? WHERE d.id = ? LIMIT 1`).get(user.id, designId) as { documentJson: string } | undefined;
+            if (!row) throw new Error('design not found');
+            currentRoom.core = new EditorCore(validateDocumentForWrite(JSON.parse(row.documentJson)));
+          }
+          return currentRoom.core;
+        };
+        const persistRoomCore = () => {
+          const currentRoom = presenceRooms.get(roomKey);
+          if (!currentRoom?.core) return;
+          const updated = currentRoom.core.getDocument();
+          const now = new Date().toISOString();
+          if (workspaceId) {
+            database.prepare('UPDATE designs SET revision = ?, document_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?')
+              .run(updated.revision, JSON.stringify(updated), now, designId, workspaceId);
+          } else {
+            database.prepare('UPDATE designs SET revision = ?, document_json = ?, updated_at = ? WHERE id = ? AND user_id = ? AND workspace_id IS NULL')
+              .run(updated.revision, JSON.stringify(updated), now, designId, user.id);
+          }
+        };
+        if (message.type === 'op-transaction') {
+          if (!designWritable(designId, workspaceId, user)) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: 'Write access required for realtime operations' }));
+            return;
+          }
+          const commands = Array.isArray(message.commands) ? message.commands as EditorCommand[] : [];
+          if (!commands.length || commands.some((cmd) => !cmd || typeof cmd.type !== 'string')) return;
+          if (commands.some((cmd) => cmd.type === 'history.undo' || cmd.type === 'history.redo')) return;
+          const txnName = typeof message.name === 'string' ? message.name : 'transaction';
+          const currentRoom = presenceRooms.get(roomKey);
+          if (!currentRoom) return;
+          try {
+            const roomCore = ensureRoomCore();
+            const result = roomCore.transaction(txnName, commands);
+            if (!result.ok) {
+              if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: result.error ?? 'Transaction rejected by server' }));
+              return;
+            }
+            persistRoomCore();
+            broadcastPresence(currentRoom, { type: 'op-transaction', name: txnName, commands, revision: roomCore.revision, clientId: client.clientId, userId: user.id }, client.clientId);
+          } catch (error) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: error instanceof Error ? error.message : 'Transaction failed' }));
+          }
+          return;
+        }
         if (message.type === 'op') {
           if (!designWritable(designId, workspaceId, user)) {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: 'Write access required for realtime operations' }));
@@ -1920,29 +1971,14 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           const currentRoom = presenceRooms.get(roomKey);
           if (!currentRoom) return;
           try {
-            if (!currentRoom.core) {
-              const row = workspaceId
-                ? database.prepare('SELECT document_json as documentJson FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1').get(designId, workspaceId) as { documentJson: string } | undefined
-                : database.prepare('SELECT document_json as documentJson FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL LIMIT 1').get(designId, user.id) as { documentJson: string } | undefined
-                  ?? database.prepare(`SELECT d.document_json as documentJson FROM designs d JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ? WHERE d.id = ? LIMIT 1`).get(user.id, designId) as { documentJson: string } | undefined;
-              if (!row) throw new Error('design not found');
-              currentRoom.core = new EditorCore(validateDocumentForWrite(JSON.parse(row.documentJson)));
-            }
-            const result = currentRoom.core.execute(command);
+            const roomCore = ensureRoomCore();
+            const result = roomCore.execute(command);
             if (!result.ok) {
               if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: result.error ?? 'Command rejected by server' }));
               return;
             }
-            const updated = currentRoom.core.getDocument();
-            const now = new Date().toISOString();
-            if (workspaceId) {
-              database.prepare('UPDATE designs SET revision = ?, document_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?')
-                .run(updated.revision, JSON.stringify(updated), now, designId, workspaceId);
-            } else {
-              database.prepare('UPDATE designs SET revision = ?, document_json = ?, updated_at = ? WHERE id = ? AND user_id = ? AND workspace_id IS NULL')
-                .run(updated.revision, JSON.stringify(updated), now, designId, user.id);
-            }
-            broadcastPresence(currentRoom, { type: 'op', command, revision: updated.revision, clientId: client.clientId, userId: user.id }, client.clientId);
+            persistRoomCore();
+            broadcastPresence(currentRoom, { type: 'op', command, revision: roomCore.revision, clientId: client.clientId, userId: user.id }, client.clientId);
           } catch (error) {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: error instanceof Error ? error.message : 'Operation failed' }));
           }

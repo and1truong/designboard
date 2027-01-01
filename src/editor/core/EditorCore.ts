@@ -231,6 +231,9 @@ export class EditorCore {
   // #62: fired after every successful local mutating execute; used by the realtime
   // collaboration client to forward operations. executeRemote never fires it.
   localOpListener?: (command: EditorCommand) => void;
+  // #63: fired after a successful local mutating transaction; realtime clients forward
+  // the transaction as a unit so replicas reproduce identical deterministic ids.
+  localTransactionListener?: (name: string, commands: EditorCommand[]) => void;
   private readonly designProvider?: DesignGenerationProvider;
   private readonly generationMaxRounds?: number;
 
@@ -273,6 +276,20 @@ export class EditorCore {
     this.applyingRemote = true;
     try {
       const result = this.execute<T>(command);
+      if (this.undoStack.length > depthBefore) this.undoStack.pop();
+      return result;
+    } finally {
+      this.applyingRemote = false;
+    }
+  }
+
+  // #63: applies a realtime remote transaction atomically without polluting the
+  // local undo history or re-forwarding.
+  executeRemoteTransaction(name: string, commands: EditorCommand[]): TransactionResult {
+    const depthBefore = this.undoStack.length;
+    this.applyingRemote = true;
+    try {
+      const result = this.transaction(name, commands);
       if (this.undoStack.length > depthBefore) this.undoStack.pop();
       return result;
     } finally {
@@ -344,6 +361,10 @@ export class EditorCore {
     let failure: CommandResult | undefined;
     let validationError: { message: string; code: string } | undefined;
 
+    // #63: seed deterministic id generation from the whole batch + pre-execution
+    // revision so every realtime replica reproduces identical ids.
+    const transactionSeed = fnv1a(`${JSON.stringify(commands)}${this.document.revision}`);
+    const applyAll = () => {
     for (const [commandIndex, command] of commands.entries()) {
       try {
         results.push({ ok: true, command: command.type, commandIndex, data: this.applyCommand(command) });
@@ -360,6 +381,8 @@ export class EditorCore {
         break;
       }
     }
+    };
+    withIdGenerator(transactionSeed, applyAll);
 
     if (!failure) {
       try {
@@ -379,6 +402,7 @@ export class EditorCore {
         this.bumpRevision();
         this.redoStack = [];
         this.emit();
+        if (!this.applyingRemote) this.localTransactionListener?.(name, commands);
       }
       return { ok: true, name, revision: this.revision, results };
     }

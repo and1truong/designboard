@@ -61,6 +61,7 @@ export function Viewport() {
         onPresence: (user) => useEditorStore.getState().upsertLivePresence(user),
         onLeave: (clientId) => useEditorStore.getState().removeLivePresence(clientId),
         onOp: ({ command }) => useEditorStore.getState().applyRemoteOp(command),
+        onOpTransaction: ({ name, commands }) => useEditorStore.getState().applyRemoteTransaction(name, commands),
         onOpError: (error) => useEditorStore.setState({ cloudError: `Realtime sync: ${error}` }),
       },
     );

@@ -52,6 +52,7 @@ interface EditorState {
   removeLivePresence: (clientId: string) => void;
   clearLivePresences: () => void;
   applyRemoteOp: (command: unknown) => void;
+  applyRemoteTransaction: (name: unknown, commands: unknown[]) => void;
   cloudError?: string;
   cloudAutoSync: boolean;
   cloudShares: CloudShare[];
@@ -625,6 +626,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const result = core.executeRemote(command as EditorCommand);
     if (!result.ok) {
       set({ cloudError: `Realtime sync diverged: ${result.error ?? 'remote operation failed'} — reload the cloud design to resync` });
+    }
+  },
+  applyRemoteTransaction: (name, commands) => {
+    const valid = Array.isArray(commands) && commands.every((cmd) => cmd && typeof cmd === 'object' && typeof (cmd as EditorCommand).type === 'string');
+    if (!valid) return;
+    const result = core.executeRemoteTransaction(String(name ?? 'transaction'), commands as EditorCommand[]);
+    if (!result.ok) {
+      set({ cloudError: `Realtime sync diverged: ${result.error ?? 'remote transaction failed'} — reload the cloud design to resync` });
     }
   },
   upsertLivePresence: (user) => set((state) => ({ livePresences: { ...state.livePresences, [user.clientId]: { ...state.livePresences[user.clientId], ...user } } })),
