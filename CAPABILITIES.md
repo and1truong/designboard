@@ -80,7 +80,7 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `transform.resize` | transform | N/A | V | V | V | Alias semantic của element.update; GUI resize commit element.update. |
 | `transform.rotate` | transform | N/A | V | V | V | Alias semantic của element.update; GUI rotate/properties commit element.update. |
 | `style.apply` | element | N/A | V | V | V | Batch convenience; GUI multi-edit dùng transaction element.update cùng kết quả. |
-| `style.copy` | element | V | V | V | V | GUI Copy/Paste style + browser regression arrange/style-copy; core C1. |
+| `style.copy` | element | V | V | V | V | GUI Copy/Paste style + browser regression arrange/style-copy/rich-text proportional range scaling; core/CLI C1/#21. |
 | `transform.flip` | transform | V | V | V | V | GUI flip buttons + E2E từ audit commit 7d3d215; core C1. |
 | `animation.set` | animation | V | V | V | V | GUI Enable animation checkbox có browser click regression B5; core C1. |
 | `animation.clear` | animation | V | V | V | V | GUI Enable animation uncheck có browser click regression B5; core C1. |

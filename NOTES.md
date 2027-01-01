@@ -41,7 +41,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 
 ## Tickets đang mở
 
-Các ticket đã đóng gần nhất: #41 cloud row metadata tooltip, #39 warning-aware validation summary, #54 browser multi-page/raster contrast critique, #56 critique finding persistence, #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
+Các ticket đã đóng gần nhất: #21 style.copy rich-text scaling, #41 cloud row metadata tooltip, #39 warning-aware validation summary, #54 browser multi-page/raster contrast critique, #56 critique finding persistence, #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
 - #55 — External multimodal visual critique provider decision/integration: https://github.com/and1truong/designboard/issues/55
@@ -61,7 +61,6 @@ Các ticket đã đóng gần nhất: #41 cloud row metadata tooltip, #39 warnin
 - #22 — Visual gradient editor UX beyond numeric controls: https://github.com/and1truong/designboard/issues/22
 - #19 — Rich text scaling/input bounds and normalization optimization: https://github.com/and1truong/designboard/issues/19
 - #20 — GUI parity for per-range font family/size/color: https://github.com/and1truong/designboard/issues/20
-- #21 — Define/test style.copy behavior for rich-text ranges: https://github.com/and1truong/designboard/issues/21
 - #2 — Migrate renderer to Fabric.js 7 without interaction regressions: https://github.com/and1truong/designboard/issues/2
 - #3 — Workspace archive/undelete grace period: https://github.com/and1truong/designboard/issues/3
 - #4 — Safe exact restoration of members/invites/shares: https://github.com/and1truong/designboard/issues/4

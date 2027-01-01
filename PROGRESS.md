@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v53 port `4226` recording pass sau UX follow-ups #39/#41. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
+**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v54 port `4227` recording pass sau UX/core follow-ups #39/#41/#21. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
 
 **C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
 
@@ -37,7 +37,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `23ee42e Release alpha.29 cloud metadata tooltip` (alpha.29), production App v53 port `4226`; v52 port `4225` đã stop sau traffic switch
+- Commit production đang chạy: `2e7e597 Release alpha.30 rich style copy` (alpha.30), production App v54 port `4227`; v53 port `4226` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -123,6 +123,16 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 - Recording `/home/ubuntu/screencasts/rec-1cad6bf1-6712-4afb-bec8-510c2b1c98a6/rec-1cad6bf1-6712-4afb-bec8-510c2b1c98a6-edited.mp4`, SHA256 `a1cb6190ebd190f81e01697d64ee774c2369c409528f03b8aee605c5d7b11c40`.
 - Machine results `/home/ubuntu/wriven-v53-cloud-tooltip-results.json`, SHA256 `b01d4253a1a6e241c9e6dbab16886603ebc296a5f6b939083a47d6a8f0e6af3f`; composite `/home/ubuntu/screenshots/wriven_v53_cloud_tooltip_composite.png`, SHA256 `3b4715b59d3d3b9bf1a4928ec2132e2f3b1e81f7d2798d1ff48b2e8838eb55e0`.
 - Issue [#41](https://github.com/and1truong/designboard/issues/41) đã đóng kèm evidence.
+
+### Production follow-up evidence App v54 · issue #21
+
+- Implementation `bbf9c50`, release/deploy `2e7e597`, alpha.30, production App v54 port `4227`; v53 port `4226` stopped sau traffic switch. `style.copy` rich-text semantics đã được define: semantic `styleRanges` scale proportional theo canonical UTF-16 offsets khi source/target content length khác nhau; equal lengths giữ exact offsets, empty source/target không nhận ranges.
+- Registry/generated `CAPABILITY_MATRIX.md` và NOTES đã ghi semantics này. Unit/core regression cover proportional scaling + empty target; CLI generic transaction regression cover agent surface; browser GUI regression dùng layer selection + Copy/Paste style thật.
+- Focused validation: unit/CLI **14/14 tests pass** trong 18.23s; browser GUI regression PASS trong 3.545s. Full suite alpha.30 PASS **25/25 files, 217/217 tests** trong **166.88s**; bundle budget **299,805/300,000 bytes**.
+- Production recording trên `http://127.0.0.1:4227` pass: SDK `1.0.0-alpha.30`; source `abcdef` range 2–4 copied qua GUI thành target `wxyz` range exact 1–3 bold `#EC4899`; target vẫn editable; canvas exact `#EC4899` pixel count right half **0 → 2752**; undo xóa copied ranges, redo restore exact range. Console errors/warnings/page errors **0/0/0**; `/api/health` HTTP 200.
+- Recording `/home/ubuntu/screencasts/rec-484b0bc4-6fe5-4cfa-95ce-fe11e82a3e00/rec-484b0bc4-6fe5-4cfa-95ce-fe11e82a3e00-edited.mp4`, SHA256 `c5ab3bed83d9a28741235db01ad180bba04c3393f89b994512d787a80d0c9757`.
+- Machine results `/home/ubuntu/wriven-v54-stylecopy-results.json`, SHA256 `75500b0d5cfbe30c5082ae706f1d483d0433482b391832ed1cc004125dbdcf96`; composite `/home/ubuntu/screenshots/wriven_v54_stylecopy_composite.png`, SHA256 `f5f0d4646c5283be0f1010b22d791096cb60db94400b8dd67df30973256ca6e7`.
+- Issue [#21](https://github.com/and1truong/designboard/issues/21) đã đóng kèm evidence. Scope cố ý là UTF-16 proportional scaling, không phải grapheme-aware semantic mapping.
 
 ### Giới hạn/chưa nghiệm thu trong phạm vi này
 
