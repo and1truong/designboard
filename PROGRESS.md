@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**#22 · DONE — visual gradient editor UX.** Implementation và release alpha.35; production App v60/v63 port `4235` recording pass. Gradient stop bar render preview thật, drag markers đổi offset với live canvas preview + một undo mỗi drag, click empty bar thêm stop (nearest color), angle slider cho linear; radial dùng chung bar. Production evidence: stop drag 0→0.25 exact, click-add stop tại 0.6, angle 0→103 đổi hướng gradient xác nhận bằng pixel analysis, radial drag 0.25→0.35, save/reload persist, console 0/0/0. Full suite **223/223 tests pass**. Numeric rows vẫn giữ nguyên làm precision fallback.
+
 **#23 · DONE — direct drag image content inside mask/frame.** Implementation `9917899`, pivot/dblclick fix `58d11ab`, release alpha.34; production App v59/v62 port `4234` recording pass ×2. Double-click image (hoặc panel toggle) vào pan mode: drag nội dung ảnh trong frame với rotation-aware math, frame x/y không đổi, một undo mỗi drag, Esc/double-click/panel toggle thoát mode. Production evidence đợt 1 bắt được 2 bug thật: overlay misalign khi rotate và double-click không thoát mode. Root cause quan trọng: **Fabric rotate object quanh top-left origin, không phải center** — cả image pan overlay và vector node overlay (#44) đều đã fix pivot math; production verify rotated overlay bounds khớp trong 0.015px và vector node centers exact 0px tại 30°. Full suite **222/222 tests pass** trước pivot fix; focused direct-edit tests pass sau fix. Giới hạn: flipX/flipY drag direction chưa test riêng; locked/hidden gating có trong code nhưng chưa có production evidence.
 
 **#44 · DONE — direct canvas vector node/handle editing.** Implementation `0c12b21`, overlay mount `b9701e7`, controlled selection `cd380ab`, registry evidence fix `d25bfb0`, release alpha.33 `ff204c0`, pan-selection fix `2b056ba`; production App v58/v60 port `4232` recording pass ×2. Vector nodes/handles giờ chọn và drag trực tiếp trên canvas qua DOM/SVG overlay trong `.canvas-host` (ngoài Fabric canvas nên không thể pollute export — production kiểm chứng 0 orange overlay pixels trong PNG). Một undo entry mỗi drag; Delete/Backspace xóa node đang chọn, C toggle open/closed; hit testing đúng dưới zoom/pan/rotation. Production evidence lần 1 phát hiện bug thật Space+drag pan clear selection; đã fix và verify lại trên production. Full suite **26/26 files · 221/221 tests pass**; lint/build pass; bundle budget 200,931/300,000 gzip. Giới hạn còn lại: direct insertion của node mới trên canvas chưa có (numeric dialog vẫn dùng cho `vector.addNode`); handle chưa tồn tại phải tạo qua numeric dialog.
@@ -41,7 +43,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `58d11ab Align direct-edit overlays with Fabric rotation pivot` (alpha.34), production App v59/v62 port `4234`; v58 port `4232` stopped sau traffic switch
+- Commit production đang chạy: release alpha.35 visual gradient editor, production App v60/v63 port `4235`; v59 port `4234` stopped sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 

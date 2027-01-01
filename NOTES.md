@@ -165,3 +165,4 @@ Các ticket đã đóng gần nhất: #20 rich-text range GUI parity, #21 style.
 - Vector node drag preview dùng transient shallow-copied Zustand document sync; canonical command chỉ commit một lần ở pointerup nên một drag = một undo entry.
 - Fabric rotate object quanh top-left origin point (không phải center): mọi overlay/hit-test math phải dùng pivot = element x/y. Delta drag thì pivot-independent vì chỉ cần inverse rotation.
 - DOM overlay chặn double-click xuống Fabric canvas — control nào cần dblclick phải tự handle trên overlay surface.
+- Properties panel dài — Playwright tests phải `scrollIntoViewIfNeeded()` trước khi drag/click controls trong panel, nếu không mouse events rơi ngoài viewport và fail âm thầm.
