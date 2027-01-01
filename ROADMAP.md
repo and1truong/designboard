@@ -7,7 +7,7 @@ Thực hiện theo thứ tự danh sách bên dưới, với C4a–C4c sau C4 v�
 - **C1 · P0** — Typography và rich text · DONE App v37
 - **C2 · P0** — Gradient, viền và bóng · DONE App v38
 - **C3 · P0** — Mask, clipping và chỉnh ảnh · DONE App v39
-- **C4 · P0** — SVG import/export
+- **C4 · P0** — SVG import/export · IN PROGRESS
 - **C4a · P0** — Quản lý nhiều trang, kích thước và nền riêng từng trang
 - **C4b · P0** — Preset mạng xã hội và mẫu bố cục chỉnh sửa được
 - **C4c · P0** — Tạo biến thể đa kênh, carousel và xuất hàng loạt

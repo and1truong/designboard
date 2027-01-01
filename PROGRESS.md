@@ -6,6 +6,8 @@
 
 **C4a–C4c · PLANNED** — Sau C4, tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `3a93d36`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
 
+**C4 · IN PROGRESS — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`; GUI regression commit `5276c00`. Canonical `svg.export`/`svg.import` đã qua registry, SDK/CLI/MCP generic surfaces và browser GUI regression. Chưa chốt DONE cho tới khi full validation, production deploy và recording evidence hoàn tất.
+
 **C3 · DONE — mask, clipping và chỉnh ảnh.** Implementation `846798b`, release/deploy `7337280`; production App v39 port `4212` recording pass. GUI/agent rectangle+ellipse mask, frame-space pan và brightness/contrast; remove mask/reset adjustments giữ crop và khôi phục treatment gốc. Browser regression preview/export/headless exact `0/60000` pixels khác; full suite final **115/115** pass. Mục tiếp theo là C4 SVG import/export; follow-up direct visual pan-drag UX #23.
 
 **C2 · DONE — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`, release/deploy `2904fca`; production App v38 port `4211` recording pass. Browser regression và production đều có rotated preview/export exact `0/150000` pixels khác; full suite **108/108** pass. Follow-up rich-text #19–#21 và visual gradient editor UX #22.
@@ -32,6 +34,20 @@
 
 
 
+
+## C4 — SVG import/export
+
+Phạm vi đợt này là initial interoperable subset đã công bố, không phải full SVG engine: `rect`, `circle`, `ellipse`, `line`, single-style text, nested groups, solid colors, visibility, `translate`/`scale`/`rotate`, basic viewBox aspect-ratio mapping và metadata `data-wriven-*` để round-trip chính xác hơn. Không làm polygon/polyline/path vector, SVG image embedding, pattern/gradient SVG native, clipping/filter hay full CSS trong đợt này; enhancement ticket #32.
+
+### Kết quả code/test hiện tại
+
+- `9ddc938`: thêm pure core-safe `src/editor/models/svgDocument.ts` dùng `fast-xml-parser`, canonical `svg.export` read-only và `svg.import` mutating/atomic trong registry/core, GUI TopBar export và Sidebar import, machine matrix regenerate.
+- Import scan security trước conversion: chặn script/foreignObject, event handlers, doctype/entity, `javascript:`, external href/paint/style references. Unsupported elements/attributes/transform functions trả warnings; import không có supported editable layer hoặc payload invalid sẽ fail trước mutation.
+- `b024e6f`: hardening viewBox preserveAspectRatio mặc định/none, SVG paint defaults, visibility metadata, negative-slope line qua `flipY`, letter-spacing, unsupported skew warning và Wriven background metadata.
+- Unit `tests/unit/svgDocument.test.ts`: 15 tests cho published subset, export→import shapes/text/group/rotation editable, generic group transform, warnings, script/event/external/doctype/style-content blocking, invalid payload atomicity.
+- CLI/MCP generic transaction fixtures chứa cả `svg.export` và `svg.import`; command registry count hiện 53/53.
+- `5276c00`: browser regression GUI pass cho TopBar SVG download, Sidebar import file, group/text/rotation semantic roundtrip, kéo layer imported bằng chuột, save/reload persistence, warning dialog cho `stroke-dasharray`, blocked dialog và không mutation cho SVG có script.
+- Validation targeted hiện tại: lint PASS; svg/core registry/coverage/CLI targeted tests PASS; focused browser SVG regression PASS. Full suite/build/deploy/recording chưa chạy ở thời điểm này.
 
 ## C3 — mask, clipping và chỉnh ảnh
 
