@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(51);
+    expect(registry).toHaveLength(53);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -51,6 +51,8 @@ describe('design CLI audit surface', () => {
         { type: 'style.copy', payload: { sourceId: 'a', targetId: 'b' } },
         { type: 'transform.flip', payload: { id: 'b', axis: 'both' } },
         { type: 'layout.distribute', payload: { ids: ['a', 'b', 'c'], axis: 'horizontal' } },
+        { type: 'svg.export', payload: {} },
+        { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(20 10)"><rect id="cli_svg_box" x="10" y="10" width="40" height="30" fill="#00AAFF"/></g></svg>' } },
       ],
     }), 'utf8');
 
@@ -64,10 +66,13 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     const output = JSON.parse(await readFile(input, 'utf8'));
     const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
     expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
+    const cliSvgBox = output.elements.find((element: { id: string }) => element.id === 'svg_cli_svg_box');
+    expect(cliSvgBox).toMatchObject({ type: 'rectangle', x: 30, y: 20, width: 40, height: 30, fill: '#00AAFF' });
+    expect(cliSvgBox.groupId).toBeTruthy();
     const b = output.elements.find((element: { id: string }) => element.id === 'b');
     expect(b).toMatchObject({ fill: '#111111', flipX: true, flipY: true, strokeOpacity: 0.6 });
     expect(b.gradient).toMatchObject({ type: 'linear', angle: 30 });

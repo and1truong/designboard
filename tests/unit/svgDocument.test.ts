@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { EditorCore } from '../../src/editor/core/EditorCore';
+import { createEmptyDocument, parseDocument, serializeDocument } from '../../src/editor/models/document';
+import { SVG_SUPPORT_SUMMARY } from '../../src/editor/models/svgDocument';
+
+describe('SVG import/export subset', () => {
+  it('publishes the initial supported subset and security boundaries', () => {
+    expect(SVG_SUPPORT_SUMMARY).toContain('rect, circle, ellipse, line');
+    expect(SVG_SUPPORT_SUMMARY).toContain('single-style text');
+    expect(SVG_SUPPORT_SUMMARY).toContain('groups');
+    expect(SVG_SUPPORT_SUMMARY).toContain('translate/scale/rotate');
+    expect(SVG_SUPPORT_SUMMARY).toContain('scripts');
+    expect(SVG_SUPPORT_SUMMARY).toContain('external references');
+  });
+
+  it('round-trips exported shapes, text, groups and transforms as editable layers', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'SVG roundtrip'));
+    expect(core.execute({ type: 'element.create', payload: { id: 'rect', type: 'rectangle', x: 20, y: 30, width: 100, height: 50, radius: 8, fill: '#FF0000', stroke: '#000000', strokeWidth: 2, rotation: 15 } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.create', payload: { id: 'oval', type: 'ellipse', x: 150, y: 40, width: 80, height: 50, fill: '#00FF00' } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.group', payload: { ids: ['rect', 'oval'], groupId: 'art' } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.create', payload: { id: 'copy', type: 'text', x: 30, y: 140, width: 180, height: 45, content: 'Xin chào', fontSize: 28, fontWeight: 700, color: '#123456' } }).ok).toBe(true);
+
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported).toMatchObject({ ok: true });
+    expect(exported.data?.svg).toContain('<svg');
+    expect(exported.data?.svg).toContain('<g id="art"');
+    expect(exported.data?.svg).toContain('transform="rotate(15 20 30)"');
+
+    const beforeCount = core.getDocument().elements.length;
+    const imported = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(imported).toMatchObject({ ok: true });
+    expect(imported.data?.elementIds).toEqual(['svg_rect', 'svg_oval', 'svg_copy']);
+    expect(imported.data?.warnings).toEqual([]);
+    expect(core.getDocument().elements).toHaveLength(beforeCount + 3);
+
+    const rect = core.getDocument().elements.find((element) => element.id === 'svg_rect');
+    expect(rect).toMatchObject({ type: 'rectangle', x: 20, y: 30, rotation: 15, radius: 8, groupId: 'svg_art', fill: '#FF0000', strokeWidth: 2 });
+    expect(rect?.width).toBeCloseTo(100, 4);
+    const text = core.getDocument().elements.find((element) => element.id === 'svg_copy');
+    expect(text).toMatchObject({ type: 'text', x: 30, y: 140, width: 180, height: 45, content: 'Xin chào', fontSize: 28, fontWeight: 700, color: '#123456' });
+
+    expect(core.execute({ type: 'element.update', payload: { id: 'svg_rect', x: 44, fill: '#0000FF' } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.update', payload: { id: 'svg_copy', content: 'Đã sửa' } }).ok).toBe(true);
+    expect(core.getDocument().elements.find((element) => element.id === 'svg_rect')).toMatchObject({ x: 44, fill: '#0000FF' });
+    expect(core.getDocument().elements.find((element) => element.id === 'svg_copy')).toMatchObject({ content: 'Đã sửa' });
+
+    const reopened = parseDocument(serializeDocument(core.getDocument()));
+    expect(reopened.elements.find((element) => element.id === 'svg_rect')).toMatchObject({ type: 'rectangle', groupId: 'svg_art' });
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
+  });
+
+  it('imports generic SVG group transforms into semantic editable geometry', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'Generic SVG'));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(40 20)"><rect id="box" x="10" y="10" width="50" height="30" fill="rgb(255, 0, 0)"/><circle id="dot" cx="100" cy="80" r="10" fill="blue"/></g></svg>`;
+    const result = core.execute<{ elementIds: string[] }>({ type: 'svg.import', payload: { svg } });
+    expect(result.ok).toBe(true);
+    const box = core.getDocument().elements.find((element) => element.id === 'svg_box');
+    const dot = core.getDocument().elements.find((element) => element.id === 'svg_dot');
+    expect(box).toMatchObject({ type: 'rectangle', x: 50, y: 30, width: 50, height: 30, fill: '#FF0000' });
+    expect(box?.groupId).toBe(dot?.groupId);
+    expect(dot).toMatchObject({ type: 'ellipse', x: 130, y: 90, width: 20, height: 20, fill: '#0000FF' });
+  });
+
+  it('warns for unsupported elements and attributes instead of silently pretending support', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'Warnings'));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="box" x="1" y="2" width="20" height="10" stroke-dasharray="2 2"/><path d="M0 0L10 10"/><image href="data:image/png;base64,AAAA"/></svg>`;
+    const result = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg } });
+    expect(result.ok).toBe(true);
+    expect(result.data?.elementIds).toEqual(['svg_box']);
+    expect(result.data?.warnings.join('\n')).toContain('unsupported rect attribute "stroke-dasharray" ignored');
+    expect(result.data?.warnings.join('\n')).toContain('unsupported SVG element <path> skipped');
+    expect(result.data?.warnings.join('\n')).toContain('unsupported SVG element <image> skipped');
+  });
+
+  it.each([
+    ['script element', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>', 'script'],
+    ['foreignObject element', '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>x</div></foreignObject><rect width="10" height="10"/></svg>', 'foreignobject'],
+    ['event handler', '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" onload="alert(1)"/></svg>', 'event handler'],
+    ['external href', '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>', 'external reference'],
+    ['external paint url', '<svg xmlns="https://www.w3.org/2000/svg"><rect width="10" height="10" fill="url(https://evil.example/p.svg#x)"/></svg>', 'external paint'],
+    ['doctype/entity', '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', 'doctype/entity'],
+  ])('blocks unsafe SVG input: %s', (_label, svg, message) => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'Unsafe'));
+    const before = core.getDocument();
+    const result = core.execute({ type: 'svg.import', payload: { svg } });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain(message);
+    expect(core.getDocument()).toEqual(before);
+  });
+
+  it('is atomic when imported semantic elements fail document validation', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'Atomic'));
+    const before = core.getDocument();
+    const result = core.execute({ type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', scale: -1 } });
+    expect(result.ok).toBe(false);
+    expect(core.getDocument()).toEqual(before);
+  });
+});

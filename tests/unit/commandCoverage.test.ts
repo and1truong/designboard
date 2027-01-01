@@ -67,6 +67,8 @@ describe('EditorCore command coverage audit', () => {
       { type: 'query.bounds', payload: { id: 'headline' } },
       { type: 'asset.list' },
       { type: 'asset.inspect', payload: { id: 'asset_coverage' } },
+      { type: 'svg.export' },
+      { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect id="imported_box" x="10" y="10" width="40" height="30" fill="#FF0000"/></svg>' } },
       { type: 'document.inspect' },
       { type: 'validate.document' },
       { type: 'validate.layout' },
@@ -82,7 +84,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(51);
+    expect(expected).toHaveLength(53);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

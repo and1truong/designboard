@@ -75,6 +75,8 @@ interface EditorState {
   reorderSelected: (direction: 'forward' | 'backward') => void;
   centerSelected: (axis: 'horizontal' | 'vertical' | 'both') => void;
   importImage: (file: File) => Promise<void>;
+  importSvg: (file: File) => Promise<boolean>;
+  exportSvg: () => boolean;
   insertAsset: (assetId: string) => void;
   newDocument: (width?: number, height?: number) => void;
   applyTemplate: (template: TemplateId, variables?: TemplateVariables) => void;
@@ -143,6 +145,7 @@ const VIEWER_ALLOWED_COMMANDS = new Set([
   'query.find',
   'query.get',
   'query.list',
+  'svg.export',
   'validate.document',
   'validate.layout',
   'validate.overflow',
@@ -654,6 +657,32 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ activeTool: 'select' });
       get().selectElements([elementId]);
     }
+  },
+
+  importSvg: async (file) => {
+    if (isSharedViewer()) return false;
+    const text = await file.text();
+    const result = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg: text } });
+    if (!result.ok) {
+      window.alert(result.error ?? 'Không thể nhập SVG này.');
+      return false;
+    }
+    if (result.data?.warnings.length) window.alert(`SVG import warnings:\n${result.data.warnings.join('\n')}`);
+    set({ activeTool: 'select' });
+    get().selectElements(result.data?.elementIds ?? []);
+    return true;
+  },
+
+  exportSvg: () => {
+    const result = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    if (!result.ok || !result.data) {
+      window.alert(result.error ?? 'Không thể xuất SVG.');
+      return false;
+    }
+    const document = get().document;
+    download(`${document.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase() || 'wriven-design'}.svg`, result.data.svg, 'image/svg+xml');
+    if (result.data.warnings.length) window.alert(`SVG export warnings:\n${result.data.warnings.join('\n')}`);
+    return true;
   },
 
   insertAsset: (assetId) => {

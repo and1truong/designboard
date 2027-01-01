@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Circle, Copy, Group, ImagePlus, Layers, Minus, MousePointer2, Square, Trash2, Type, Ungroup } from 'lucide-react';
+import { Circle, Copy, FileInput, Group, ImagePlus, Layers, Minus, MousePointer2, Square, Trash2, Type, Ungroup } from 'lucide-react';
 import { useEditorStore, type EditorTool } from '../stores/editorStore';
 import { LayersPanel } from './LayersPanel';
 
@@ -15,6 +15,7 @@ export function Sidebar() {
   const activeTool = useEditorStore((state) => state.activeTool);
   const setActiveTool = useEditorStore((state) => state.setActiveTool);
   const importImage = useEditorStore((state) => state.importImage);
+  const importSvg = useEditorStore((state) => state.importSvg);
   const copySelected = useEditorStore((state) => state.copySelected);
   const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
   const deleteSelected = useEditorStore((state) => state.deleteSelected);
@@ -23,6 +24,7 @@ export function Sidebar() {
   const clipboard = useEditorStore((state) => state.clipboard);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const uploadInput = useRef<HTMLInputElement>(null);
+  const svgInput = useRef<HTMLInputElement>(null);
 
   return (
     <aside className="sidebar">
@@ -45,6 +47,10 @@ export function Sidebar() {
           <ImagePlus size={18} />
           <span>Image</span>
         </button>
+        <button className="side-tool" onClick={() => svgInput.current?.click()} title="Import editable SVG subset">
+          <FileInput size={18} />
+          <span>SVG</span>
+        </button>
       </div>
 
       <div className="sidebar-section compact-actions">
@@ -66,6 +72,17 @@ export function Sidebar() {
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void importImage(file);
+          event.currentTarget.value = '';
+        }}
+      />
+      <input
+        ref={svgInput}
+        type="file"
+        accept="image/svg+xml,.svg"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void importSvg(file);
           event.currentTarget.value = '';
         }}
       />

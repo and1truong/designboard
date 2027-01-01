@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(51);
+    expect(registry).toHaveLength(53);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -88,14 +88,16 @@ describe('Wriven design MCP server', () => {
           { type: 'text.format', payload: { id: 'headline', start: 0, end: 3, style: { fontWeight: 700, fontStyle: 'italic' } } },
           { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', gradient: { type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 0.4, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#312E81' }] }, strokeOpacity: 0.75, role: 'cta', shadow: { color: '#000000', opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } } },
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
+          { type: 'svg.export', payload: {} },
+          { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect id="mcp_svg_box" x="20" y="20" width="30" height="20" fill="#00AAFF"/></svg>' } },
         ],
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(8);
+    expect(applied.results).toHaveLength(10);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
-    expect(inspected.elementCount).toBe(3);
+    expect(inspected.elementCount).toBe(4);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements.find((element: { id: string }) => element.id === 'headline')).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
     const persisted = JSON.parse(await readFile(documentPath, 'utf8'));
@@ -108,20 +110,21 @@ describe('Wriven design MCP server', () => {
     expect(cta).toMatchObject({ strokeOpacity: 0.75, shadow: { opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } });
     expect(cta.gradient).toMatchObject({ type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7 });
     expect(cta.gradient.stops).toHaveLength(3);
+    expect(persisted.elements.find((element: { id: string }) => element.id === 'svg_mcp_svg_box')).toMatchObject({ type: 'rectangle', x: 20, y: 20, width: 30, height: 20, fill: '#00AAFF' });
 
     const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
     expect(found).toHaveLength(1);
     const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
     expect(foundGroup).toHaveLength(2);
     const foundPage = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, pageId: 'page_2' } }));
-    expect(foundPage).toHaveLength(3);
+    expect(foundPage).toHaveLength(4);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);
     expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
     const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
     expect(redone.changed).toBe(true);
-    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(3);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(4);
 
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);

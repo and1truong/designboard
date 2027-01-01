@@ -1,0 +1,518 @@
+import { XMLParser } from 'fast-xml-parser';
+import { createId, getActivePageId, getPageElements, type DesignDocument, type DesignElement, type ShapeElement, type TextElement } from './document';
+
+export const SVG_SUPPORT_SUMMARY = 'Supported SVG subset: rect, circle, ellipse, line, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+
+export type SvgExportResult = {
+  svg: string;
+  warnings: string[];
+};
+
+export type SvgImportResult = {
+  elements: DesignElement[];
+  warnings: string[];
+  background?: string;
+};
+
+type XmlNode = Record<string, unknown>;
+type XmlAttributes = Record<string, string>;
+type Matrix = [number, number, number, number, number, number];
+
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function numberText(value: number): string {
+  return String(Math.round(value * 1000) / 1000);
+}
+
+function transformAttribute(element: DesignElement): string {
+  if (!element.rotation) return '';
+  return ` transform="rotate(${numberText(element.rotation)} ${numberText(element.x)} ${numberText(element.y)})"`;
+}
+
+function commonAttributes(element: DesignElement): string {
+  const opacity = element.opacity < 1 ? ` opacity="${numberText(element.opacity)}"` : '';
+  return ` id="${escapeXml(element.id)}"${opacity}`;
+}
+
+function paintAttributes(element: ShapeElement, warnings: string[]): string {
+  const fill = element.gradient ? element.fill : element.fill;
+  if (element.gradient) warnings.push(`${element.id}: SVG export subset does not support gradients; solid fill fallback used`);
+  const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
+  const strokeOpacity = element.strokeWidth > 0 && element.strokeOpacity < 1 ? ` stroke-opacity="${numberText(element.strokeOpacity)}"` : '';
+  return ` fill="${fill}"${stroke}${strokeOpacity}`;
+}
+
+function exportElement(element: DesignElement, warnings: string[], indent: string): string {
+  if (element.visible === false) warnings.push(`${element.id}: hidden element exported with SVG visibility="hidden"`);
+  const hidden = element.visible === false ? ' visibility="hidden"' : '';
+  if (element.shadow) warnings.push(`${element.id}: SVG export subset does not support shadows`);
+  if (element.animation) warnings.push(`${element.id}: SVG export subset does not support animation metadata`);
+  if (element.type === 'image') {
+    warnings.push(`${element.id}: SVG export subset does not embed bitmap images; image layer skipped`);
+    return '';
+  }
+  if (element.type === 'text') {
+    if (element.content.includes('\n')) warnings.push(`${element.id}: multiline text is exported as one SVG text node with escaped newline semantics`);
+    if (element.styleRanges.length) warnings.push(`${element.id}: rich text ranges are flattened to the base text style`);
+    const anchor = element.align === 'center' ? 'middle' : element.align === 'right' ? 'end' : 'start';
+    const x = element.align === 'center' ? element.x + element.width / 2 : element.align === 'right' ? element.x + element.width : element.x;
+    return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${transformAttribute(element)}>${escapeXml(element.content)}</text>`;
+  }
+  const paint = paintAttributes(element, warnings);
+  if (element.type === 'rectangle') {
+    const radius = element.radius > 0 ? ` rx="${numberText(element.radius)}" ry="${numberText(element.radius)}"` : '';
+    return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${radius}${paint}${transformAttribute(element)}/>`;
+  }
+  if (element.type === 'ellipse') {
+    return `${indent}<ellipse${commonAttributes(element)}${hidden} cx="${numberText(element.x + element.width / 2)}" cy="${numberText(element.y + element.height / 2)}" rx="${numberText(element.width / 2)}" ry="${numberText(element.height / 2)}"${paint}${transformAttribute(element)}/>`;
+  }
+  return `${indent}<line${commonAttributes(element)}${hidden} x1="${numberText(element.x)}" y1="${numberText(element.y)}" x2="${numberText(element.x + element.width)}" y2="${numberText(element.y + element.height)}"${paint}${transformAttribute(element)}/>`;
+}
+
+export function exportDocumentToSvg(document: DesignDocument, pageId?: string): SvgExportResult {
+  const warnings: string[] = [];
+  const activePageId = pageId ?? getActivePageId(document);
+  const elements = getPageElements(document, activePageId);
+  const groupIds = [...new Set(elements.map((element) => element.groupId).filter((value): value is string => Boolean(value)))];
+  for (const groupId of groupIds) {
+    const indexes = elements.map((element, index) => element.groupId === groupId ? index : -1).filter((index) => index >= 0);
+    if (indexes.length && Math.max(...indexes) - Math.min(...indexes) + 1 !== indexes.length) {
+      warnings.push(`${groupId}: non-contiguous logical group z-order is normalized inside one SVG group`);
+    }
+  }
+  const grouped = new Set<string>();
+  const body: string[] = [];
+  for (const element of elements) {
+    if (element.groupId && groupIds.includes(element.groupId)) {
+      if (grouped.has(element.groupId)) continue;
+      grouped.add(element.groupId);
+      const members = elements.filter((item) => item.groupId === element.groupId);
+      body.push(`  <g id="${escapeXml(element.groupId)}" data-wriven-group="true">`);
+      for (const member of members) body.push(exportElement(member, warnings, '    '));
+      body.push('  </g>');
+      continue;
+    }
+    body.push(exportElement(element, warnings, '  '));
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(document.width)}" height="${numberText(document.height)}" viewBox="0 0 ${numberText(document.width)} ${numberText(document.height)}" data-wriven-version="1">\n  <rect id="wriven_background" x="0" y="0" width="${numberText(document.width)}" height="${numberText(document.height)}" fill="${document.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
+  return { svg, warnings: [...new Set(warnings)] };
+}
+
+function multiply(left: Matrix, right: Matrix): Matrix {
+  const [a1, b1, c1, d1, e1, f1] = left;
+  const [a2, b2, c2, d2, e2, f2] = right;
+  return [
+    a1 * a2 + c1 * b2,
+    b1 * a2 + d1 * b2,
+    a1 * c2 + c1 * d2,
+    b1 * c2 + d1 * d2,
+    a1 * e2 + c1 * f2 + e1,
+    b1 * e2 + d1 * f2 + f1,
+  ];
+}
+
+function applyPoint(matrix: Matrix, x: number, y: number): { x: number; y: number } {
+  return {
+    x: matrix[0] * x + matrix[2] * y + matrix[4],
+    y: matrix[1] * x + matrix[3] * y + matrix[5],
+  };
+}
+
+function parseNumbers(value: string): number[] {
+  return value.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+}
+
+function parseTransform(value: string | undefined): Matrix {
+  if (!value) return IDENTITY;
+  let matrix = IDENTITY;
+  const pattern = /(matrix|translate|scale|rotate)\s*\(([^)]*)\)/g;
+  for (const match of value.matchAll(pattern)) {
+    const numbers = parseNumbers(match[2]);
+    let next = IDENTITY;
+    if (match[1] === 'matrix' && numbers.length >= 6) {
+      next = [numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5]];
+    } else if (match[1] === 'translate') {
+      next = [1, 0, 0, 1, numbers[0] ?? 0, numbers[1] ?? 0];
+    } else if (match[1] === 'scale') {
+      next = [numbers[0] ?? 1, 0, 0, numbers[1] ?? numbers[0] ?? 1, 0, 0];
+    } else if (match[1] === 'rotate') {
+      const angle = (numbers[0] ?? 0) * Math.PI / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const rotation: Matrix = [cos, sin, -sin, cos, 0, 0];
+      if (numbers.length >= 3) {
+        next = multiply(multiply([1, 0, 0, 1, numbers[1], numbers[2]], rotation), [1, 0, 0, 1, -numbers[1], -numbers[2]]);
+      } else {
+        next = rotation;
+      }
+    }
+    matrix = multiply(matrix, next);
+  }
+  return matrix;
+}
+
+function decompose(matrix: Matrix): { rotation: number; scaleX: number; scaleY: number; approximate: boolean } {
+  const [a, b, c, d] = matrix;
+  const scaleX = Math.hypot(a, b) || 1;
+  const determinant = a * d - b * c;
+  const scaleY = (determinant || scaleX) / scaleX;
+  const rotation = Math.atan2(b, a) * 180 / Math.PI;
+  const shear = Math.abs((a * c + b * d) / Math.max(0.000001, scaleX * scaleY));
+  return { rotation, scaleX, scaleY, approximate: shear > 0.01 || scaleX < 0 || scaleY < 0 };
+}
+
+function tagName(node: XmlNode): string | undefined {
+  return Object.keys(node).find((key) => key !== ':@');
+}
+
+function nodeChildren(node: XmlNode, tag: string): XmlNode[] {
+  const value = node[tag];
+  return Array.isArray(value) ? value as XmlNode[] : [];
+}
+
+function nodeAttributes(node: XmlNode): XmlAttributes {
+  return (node[':@'] ?? {}) as XmlAttributes;
+}
+
+function attr(attrs: XmlAttributes, name: string): string | undefined {
+  const value = attrs[`@_${name}`];
+  return value === undefined ? undefined : String(value);
+}
+
+function parseStyle(style: string | undefined): Record<string, string> {
+  if (!style) return {};
+  return Object.fromEntries(style.split(';').map((part) => {
+    const [key, ...rest] = part.split(':');
+    return [key.trim(), rest.join(':').trim()];
+  }).filter(([key]) => key));
+}
+
+function scanSecurity(nodes: XmlNode[], path = 'svg'): void {
+  for (const node of nodes) {
+    const tag = tagName(node);
+    if (!tag) continue;
+    const lower = tag.toLowerCase();
+    if (lower === 'script' || lower === 'foreignobject') throw new Error(`SVG import blocked unsafe element: ${lower}`);
+    const textValue = typeof node['#text'] === 'string' ? String(node['#text']).toLowerCase() : '';
+    if (textValue.includes('javascript:') || textValue.includes('@import') || [...textValue.matchAll(/url\(([^)]*)\)/g)].some((match) => !match[1].replace(/['"\s]/g, '').startsWith('#'))) {
+      throw new Error(`SVG import blocked external or script reference in <${lower}> content`);
+    }
+    const attrs = nodeAttributes(node);
+    for (const [rawKey, rawValue] of Object.entries(attrs)) {
+      const key = rawKey.toLowerCase();
+      const value = String(rawValue).trim().toLowerCase();
+      if (key.startsWith('@_on')) throw new Error(`SVG import blocked event handler attribute: ${rawKey.slice(2)}`);
+      if (value.includes('javascript:')) throw new Error('SVG import blocked javascript: reference');
+      if ((key.endsWith('href') || key === '@_href') && value && !value.startsWith('#') && !value.startsWith('data:image/')) {
+        throw new Error(`SVG import blocked external reference in ${rawKey.slice(2)}`);
+      }
+      const urls = [...value.matchAll(/url\(([^)]*)\)/g)].map((match) => match[1].replace(/['"\s]/g, ''));
+      if (urls.some((url) => !url.startsWith('#'))) throw new Error(`SVG import blocked external paint/reference URL in ${rawKey.slice(2)}`);
+    }
+    scanSecurity(nodeChildren(node, tag), `${path}/${lower}`);
+  }
+}
+
+function extractText(nodes: XmlNode[]): string {
+  let output = '';
+  for (const node of nodes) {
+    if (typeof node['#text'] === 'string') output += node['#text'] as string;
+    const tag = tagName(node);
+    if (tag && tag !== '#text') output += extractText(nodeChildren(node, tag));
+  }
+  return output;
+}
+
+const namedColors: Record<string, string> = {
+  black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00', purple: '#800080', orange: '#FFA500', gray: '#808080', grey: '#808080', transparent: '#FFFFFF',
+};
+
+function parseColor(value: string | undefined, fallback: string, warnings: string[], context: string): string {
+  if (!value || value === 'none') return fallback;
+  const input = value.trim();
+  const shortHex = input.match(/^#([0-9a-fA-F]{3})$/);
+  if (shortHex) return `#${shortHex[1].split('').map((character) => character + character).join('').toUpperCase()}`;
+  if (/^#[0-9a-fA-F]{6}$/.test(input)) return input.toUpperCase();
+  const rgb = input.match(/^rgba?\(([^)]*)\)$/i);
+  if (rgb) {
+    const parts = rgb[1].split(',').map((part) => Number.parseFloat(part));
+    if (parts.length >= 3 && parts.every((part) => Number.isFinite(part))) {
+      return `#${parts.slice(0, 3).map((part) => Math.max(0, Math.min(255, Math.round(part))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+    }
+  }
+  const named = namedColors[input.toLowerCase()];
+  if (named) return named;
+  warnings.push(`${context}: unsupported color "${value}"; fallback ${fallback} used`);
+  return fallback;
+}
+
+function numberAttr(attrs: XmlAttributes, name: string, fallback = 0): number {
+  const value = attr(attrs, name);
+  const parsed = value === undefined ? Number.NaN : Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function transformedFrame(x: number, y: number, width: number, height: number, matrix: Matrix, warnings: string[], id: string): { x: number; y: number; width: number; height: number; rotation: number } {
+  const point = applyPoint(matrix, x, y);
+  const parts = decompose(matrix);
+  if (parts.approximate) warnings.push(`${id}: non-uniform/negative/sheared transform approximated into semantic frame`);
+  return {
+    x: point.x,
+    y: point.y,
+    width: Math.max(0.1, width * Math.abs(parts.scaleX)),
+    height: Math.max(0.1, height * Math.abs(parts.scaleY)),
+    rotation: Math.round(parts.rotation * 1000) / 1000,
+  };
+}
+
+function sanitizeId(value: string | undefined, prefix: string, used: Set<string>): string {
+  const base = (value ?? '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || createId(prefix);
+  let id = `svg_${base}`;
+  let suffix = 2;
+  while (used.has(id)) {
+    id = `svg_${base}_${suffix}`;
+    suffix += 1;
+  }
+  used.add(id);
+  return id;
+}
+
+function warnUnsupportedTransform(value: string | undefined, context: string, warnings: string[]): void {
+  if (!value) return;
+  for (const match of value.matchAll(/([a-zA-Z]+)\s*\(/g)) {
+    if (!['matrix', 'translate', 'scale', 'rotate'].includes(match[1])) {
+      warnings.push(`${context}: unsupported transform function "${match[1]}" ignored`);
+    }
+  }
+}
+
+function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[], id: string): void {
+  const supported: Record<string, Set<string>> = {
+    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
+    circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
+    ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
+    line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility']),
+    text: new Set(['id', 'x', 'y', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'text-decoration', 'fill', 'opacity', 'transform', 'style', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-line-height', 'visibility']),
+  };
+  for (const key of Object.keys(attrs)) {
+    const name = key.slice(2);
+    if (!supported[tag]?.has(name) && !name.startsWith('data-wriven-')) warnings.push(`${id}: unsupported ${tag} attribute "${name}" ignored`);
+  }
+}
+
+function opacityFrom(attrs: XmlAttributes, style: Record<string, string>, warnings?: string[], context?: string): number {
+  const opacity = Number.parseFloat(style.opacity ?? attr(attrs, 'opacity') ?? '1');
+  const fillOpacity = Number.parseFloat(style['fill-opacity'] ?? attr(attrs, 'fill-opacity') ?? '1');
+  if (warnings && context && Number.isFinite(fillOpacity) && fillOpacity !== 1) {
+    warnings.push(`${context}: fill-opacity is approximated as whole-element opacity`);
+  }
+  return Math.max(0, Math.min(1, (Number.isFinite(opacity) ? opacity : 1) * (Number.isFinite(fillOpacity) ? fillOpacity : 1)));
+}
+
+function visibilityFrom(attrs: XmlAttributes, style: Record<string, string>): boolean {
+  return (style.visibility ?? attr(attrs, 'visibility') ?? 'visible') !== 'hidden';
+}
+
+function shapeBase(tag: string, attrs: XmlAttributes, style: Record<string, string>, frame: ReturnType<typeof transformedFrame>, matrix: Matrix, placement: Matrix, groupId: string | undefined, pageId: string, used: Set<string>, warnings: string[]): ShapeElement {
+  const id = sanitizeId(attr(attrs, 'id'), tag, used);
+  unsupportedAttrs(tag, attrs, warnings, id);
+  const fillValue = style.fill ?? attr(attrs, 'fill');
+  const strokeValue = style.stroke ?? attr(attrs, 'stroke');
+  const fill = parseColor(fillValue, '#6366F1', warnings, id);
+  const stroke = parseColor(strokeValue, '#111827', warnings, id);
+  const strokeWidthRaw = Number.parseFloat(style['stroke-width'] ?? attr(attrs, 'stroke-width') ?? (strokeValue && strokeValue !== 'none' ? '1' : '0'));
+  const strokeOpacityRaw = Number.parseFloat(style['stroke-opacity'] ?? attr(attrs, 'stroke-opacity') ?? '1');
+  return {
+    id,
+    type: tag === 'line' ? 'line' : tag === 'rect' ? 'rectangle' : 'ellipse',
+    x: frame.x,
+    y: frame.y,
+    width: frame.width,
+    height: frame.height,
+    rotation: frame.rotation,
+    flipX: false,
+    flipY: false,
+    opacity: opacityFrom(attrs, style, warnings, id),
+    locked: false,
+    visible: visibilityFrom(attrs, style),
+    groupId,
+    pageId,
+    fill,
+    stroke,
+    strokeWidth: Math.max(0, Number.isFinite(strokeWidthRaw) ? strokeWidthRaw : 0),
+    strokeOpacity: Math.max(0, Math.min(1, Number.isFinite(strokeOpacityRaw) ? strokeOpacityRaw : 1)),
+    radius: tag === 'rect' ? Math.max(0, numberAttr(attrs, 'rx', numberAttr(attrs, 'ry', 0))) : 0,
+    tags: ['svg-import'],
+  } as ShapeElement;
+}
+
+function importNodes(nodes: XmlNode[], context: {
+  matrix: Matrix;
+  placement: Matrix;
+  groupId?: string;
+  pageId: string;
+  used: Set<string>;
+  warnings: string[];
+  output: DesignElement[];
+}): void {
+  for (const node of nodes) {
+    const tag = tagName(node)?.toLowerCase();
+    if (!tag || tag === '#text') continue;
+    if (tag === 'svg' || tag === 'g') {
+      const attrs = nodeAttributes(node);
+      const ownGroup = tag === 'g' ? sanitizeId(attr(attrs, 'id'), 'group', context.used) : context.groupId;
+      warnUnsupportedTransform(attr(attrs, 'transform'), attr(attrs, 'id') ?? tag, context.warnings);
+      importNodes(nodeChildren(node, tagName(node) ?? tag), {
+        ...context,
+        matrix: multiply(context.matrix, parseTransform(attr(attrs, 'transform'))),
+        groupId: ownGroup,
+      });
+      continue;
+    }
+    if (tag === 'defs' || tag === 'metadata' || tag === 'title' || tag === 'desc') continue;
+    if (!['rect', 'circle', 'ellipse', 'line', 'text'].includes(tag)) {
+      context.warnings.push(`unsupported SVG element <${tag}> skipped`);
+      continue;
+    }
+    const attrs = nodeAttributes(node);
+    const style = parseStyle(attr(attrs, 'style'));
+    const rawElementId = attr(attrs, 'id') ?? tag;
+    warnUnsupportedTransform(attr(attrs, 'transform') ?? style.transform, rawElementId, context.warnings);
+    const matrix = multiply(context.placement, multiply(context.matrix, parseTransform(attr(attrs, 'transform') ?? style.transform)));
+    let frame: ReturnType<typeof transformedFrame>;
+    let element: DesignElement | undefined;
+    const rawId = attr(attrs, 'id') ?? tag;
+    if (tag === 'rect') {
+      if (attr(attrs, 'data-wriven-background') === 'true') continue;
+      frame = transformedFrame(numberAttr(attrs, 'x'), numberAttr(attrs, 'y'), numberAttr(attrs, 'width', 1), numberAttr(attrs, 'height', 1), matrix, context.warnings, rawId);
+      element = shapeBase(tag, attrs, style, frame, matrix, context.placement, context.groupId, context.pageId, context.used, context.warnings);
+    } else if (tag === 'circle' || tag === 'ellipse') {
+      const cx = numberAttr(attrs, 'cx');
+      const cy = numberAttr(attrs, 'cy');
+      const rx = tag === 'circle' ? numberAttr(attrs, 'r', 1) : numberAttr(attrs, 'rx', 1);
+      const ry = tag === 'circle' ? numberAttr(attrs, 'r', 1) : numberAttr(attrs, 'ry', 1);
+      frame = transformedFrame(cx - rx, cy - ry, rx * 2, ry * 2, matrix, context.warnings, rawId);
+      element = shapeBase(tag, attrs, style, frame, matrix, context.placement, context.groupId, context.pageId, context.used, context.warnings);
+    } else if (tag === 'line') {
+      const x1 = numberAttr(attrs, 'x1');
+      const y1 = numberAttr(attrs, 'y1');
+      const x2 = numberAttr(attrs, 'x2');
+      const y2 = numberAttr(attrs, 'y2');
+      if ((x2 - x1) * (y2 - y1) < 0) {
+        context.warnings.push(`${rawId}: negative-slope line skipped because semantic line subset currently supports positive diagonal frames`);
+        continue;
+      }
+      frame = transformedFrame(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1), matrix, context.warnings, rawId);
+      element = shapeBase(tag, attrs, style, frame, matrix, context.placement, context.groupId, context.pageId, context.used, context.warnings);
+    } else {
+      const children = nodeChildren(node, tagName(node) ?? 'text');
+      const content = extractText(children).replace(/\s+$/g, '');
+      if (!content.trim()) continue;
+      const fontSize = Number.parseFloat(style['font-size'] ?? attr(attrs, 'font-size') ?? '48') || 48;
+      const id = sanitizeId(attr(attrs, 'id'), 'text', context.used);
+      if (children.some((child) => tagName(child) && tagName(child) !== '#text')) {
+        context.warnings.push(`${id}: styled/positioned text spans are flattened into one semantic text layer`);
+      }
+      unsupportedAttrs(tag, attrs, context.warnings, id);
+      const width = numberAttr(attrs, 'data-wriven-width', Math.max(20, content.length * fontSize * 0.58));
+      const height = numberAttr(attrs, 'data-wriven-height', fontSize * 1.2);
+      const sourceX = attr(attrs, 'data-wriven-x') !== undefined ? numberAttr(attrs, 'data-wriven-x') : numberAttr(attrs, 'x');
+      const sourceY = attr(attrs, 'data-wriven-y') !== undefined ? numberAttr(attrs, 'data-wriven-y') : numberAttr(attrs, 'y') - fontSize;
+      frame = transformedFrame(sourceX, sourceY, width, height, matrix, context.warnings, rawId);
+      const anchor = style['text-anchor'] ?? attr(attrs, 'text-anchor');
+      const decoration = style['text-decoration'] ?? attr(attrs, 'text-decoration') ?? '';
+      const weight = Number.parseFloat(style['font-weight'] ?? attr(attrs, 'font-weight') ?? '400');
+      element = {
+        id,
+        type: 'text',
+        x: frame.x,
+        y: frame.y,
+        width: frame.width,
+        height: frame.height,
+        rotation: frame.rotation,
+        flipX: false,
+        flipY: false,
+        opacity: opacityFrom(attrs, style, context.warnings, id),
+        locked: false,
+        visible: visibilityFrom(attrs, style),
+        groupId: context.groupId,
+        pageId: context.pageId,
+        content,
+        fontFamily: (style['font-family'] ?? attr(attrs, 'font-family') ?? 'Inter').replace(/['"]/g, '').split(',')[0].trim() || 'Inter',
+        fontSize,
+        fontWeight: Number.isFinite(weight) ? weight : 400,
+        color: parseColor(style.fill ?? attr(attrs, 'fill'), '#111827', context.warnings, id),
+        align: anchor === 'middle' ? 'center' : anchor === 'end' ? 'right' : 'left',
+        lineHeight: numberAttr(attrs, 'data-wriven-line-height', 1.2),
+        fontStyle: (style['font-style'] ?? attr(attrs, 'font-style')) === 'italic' ? 'italic' : 'normal',
+        underline: decoration.includes('underline'),
+        letterSpacing: 0,
+        styleRanges: [],
+        tags: ['svg-import'],
+      } as TextElement;
+    }
+    if (element) context.output.push(element);
+  }
+}
+
+export function importSvgToElements(svg: string, options: { pageId: string; existingIds?: string[]; x?: number; y?: number; scale?: number }): SvgImportResult {
+  if (/<!doctype|<!entity/i.test(svg)) throw new Error('SVG import blocked doctype/entity declarations');
+  if (/<\s*script[\s>]/i.test(svg)) throw new Error('SVG import blocked unsafe element: script');
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    preserveOrder: true,
+    trimValues: false,
+    parseTagValue: false,
+    parseAttributeValue: false,
+  });
+  const parsed = parser.parse(svg) as XmlNode[];
+  scanSecurity(parsed);
+  const root = parsed.find((node) => tagName(node)?.toLowerCase() === 'svg');
+  if (!root) throw new Error('SVG import requires an <svg> root element');
+  const used = new Set(options.existingIds ?? []);
+  const scale = options.scale ?? 1;
+  const placement: Matrix = [scale, 0, 0, scale, options.x ?? 0, options.y ?? 0];
+  const output: DesignElement[] = [];
+  const warnings: string[] = [];
+  const rootAttrs = nodeAttributes(root);
+  let rootMatrix = IDENTITY;
+  const viewBoxParts = parseNumbers(attr(rootAttrs, 'viewBox') ?? '');
+  if (viewBoxParts.length === 4) {
+    const [minX, minY, viewWidth, viewHeight] = viewBoxParts;
+    const viewportWidth = Number.parseFloat(attr(rootAttrs, 'width') ?? '') || viewWidth;
+    const viewportHeight = Number.parseFloat(attr(rootAttrs, 'height') ?? '') || viewHeight;
+    if (viewWidth > 0 && viewHeight > 0) {
+      const scaleX = viewportWidth / viewWidth;
+      const scaleY = viewportHeight / viewHeight;
+      rootMatrix = [scaleX, 0, 0, scaleY, -minX * scaleX, -minY * scaleY];
+      if (Math.abs(scaleX / scaleY - 1) > 0.001) warnings.push('SVG viewBox aspect-ratio preservation is approximated by non-uniform scaling');
+    }
+  } else if (attr(rootAttrs, 'viewBox')) {
+    warnings.push('SVG viewBox could not be parsed and was ignored');
+  }
+  let background: string | undefined;
+  for (const child of nodeChildren(root, 'svg')) {
+    if (tagName(child)?.toLowerCase() === 'rect' && attr(nodeAttributes(child), 'data-wriven-background') === 'true') {
+      background = attr(nodeAttributes(child), 'fill');
+    }
+  }
+  importNodes(nodeChildren(root, 'svg'), {
+    matrix: rootMatrix,
+    placement,
+    pageId: options.pageId,
+    used,
+    warnings,
+    output,
+  });
+  if (!output.length) throw new Error('SVG import did not contain any supported editable layers');
+  return { elements: output, warnings: [...new Set(warnings)], ...(background ? { background } : {}) };
+}

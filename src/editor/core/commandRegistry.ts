@@ -157,6 +157,20 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     gui: guiMapping('adapter', 'src/editor/services/StorageService.ts', 'GUI persistence uses autosave/cloud/file adapters; this core command is a read/serialize operation', 'save\\(document'), testEvidence: ['tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
+    type: 'svg.export', description: 'Export the active or requested page as SVG using the published editable subset and report unsupported semantics as warnings.', mutating: false,
+    payloadSchema: z.looseObject({ pageId: stringValue.optional() }),
+    examplePayload: {},
+    gui: directGui('src/stores/editorStore.ts', 'TopBar SVG export downloads the active page through the canonical command', 'exportSvg'),
+    testEvidence: ['tests/unit/svgDocument.test.ts', 'tests/unit/commandCoverage.test.ts'],
+  }),
+  defineCommand({
+    type: 'svg.import', description: 'Securely import supported SVG layers as editable semantic elements on the active or requested page.',
+    payloadSchema: z.looseObject({ svg: stringValue, pageId: stringValue.optional(), x: numberValue.optional(), y: numberValue.optional(), scale: z.number().positive().optional() }),
+    examplePayload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="100" height="60" fill="#6366F1"/></svg>' },
+    gui: directGui('src/stores/editorStore.ts', 'Sidebar SVG import reads a .svg file and inserts editable layers through the canonical command', 'importSvg'),
+    testEvidence: ['tests/unit/svgDocument.test.ts', 'tests/unit/commandCoverage.test.ts'],
+  }),
+  defineCommand({
     type: 'document.rename', description: 'Rename the current design document.',
     payloadSchema: z.looseObject({ name: stringValue.optional() }), examplePayload: { name: 'Tết poster' }, gui: directGui('src/components/TopBar.tsx'),
   }),

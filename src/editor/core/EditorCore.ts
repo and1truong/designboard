@@ -16,6 +16,7 @@ import { createTemplateDocument, type TemplateId, type TemplateVariables } from 
 import { validatePayloadForCommand } from './commandRegistry';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
 import { normalizeShapeGradient } from '../models/paint';
+import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
 
 export type CommandPayload = Record<string, unknown>;
 
@@ -88,6 +89,7 @@ const READ_ONLY_COMMANDS = new Set([
   'query.find',
   'query.get',
   'query.list',
+  'svg.export',
   'validate.document',
   'validate.layout',
   'validate.overflow',
@@ -500,6 +502,29 @@ export class EditorCore {
       }
       case 'document.save':
         return this.getDocument();
+      case 'svg.export': {
+        const pageId = payload.pageId === undefined ? undefined : String(payload.pageId);
+        if (pageId && !this.document.pages.some((page) => page.id === pageId)) throw new Error(`Page not found: ${pageId}`);
+        return exportDocumentToSvg(this.document, pageId);
+      }
+      case 'svg.import': {
+        const pageId = String(payload.pageId ?? getActivePageId(this.document));
+        if (!this.document.pages.some((page) => page.id === pageId)) throw new Error(`Page not found: ${pageId}`);
+        const imported = importSvgToElements(String(payload.svg ?? ''), {
+          pageId,
+          existingIds: this.document.elements.map((element) => element.id),
+          x: payload.x === undefined ? 0 : Number(payload.x),
+          y: payload.y === undefined ? 0 : Number(payload.y),
+          scale: payload.scale === undefined ? 1 : Number(payload.scale),
+        });
+        if (imported.background) this.document.background = imported.background;
+        this.document.elements.push(...imported.elements);
+        return {
+          elementIds: imported.elements.map((element) => element.id),
+          elements: imported.elements.map(cloneElement),
+          warnings: imported.warnings,
+        };
+      }
       case 'document.rename': {
         this.document.name = String(payload.name ?? this.document.name);
         return { name: this.document.name };

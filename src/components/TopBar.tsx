@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileJson, FilePlus2, FolderOpen, ImageDown, LayoutTemplate, Redo2, Save, Undo2 } from 'lucide-react';
+import { Download, FileDown, FileJson, FilePlus2, FolderOpen, ImageDown, LayoutTemplate, Redo2, Save, Undo2 } from 'lucide-react';
 import { templateLabels, type TemplateId } from '../editor/templates';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -19,6 +19,7 @@ export function TopBar() {
   const downloadDocument = useEditorStore((state) => state.downloadDocument);
   const saveLocal = useEditorStore((state) => state.saveLocal);
   const exportDesign = useEditorStore((state) => state.exportDesign);
+  const exportSvg = useEditorStore((state) => state.exportSvg);
   const fileInput = useRef<HTMLInputElement>(null);
   const [exportScale, setExportScale] = useState(1);
 
@@ -100,6 +101,7 @@ export function TopBar() {
           <option value={2}>2x</option>
           <option value={3}>3x</option>
         </select>
+        <button className="tool-button" onClick={() => exportSvg()} title="Export editable SVG subset"><FileDown size={16} /> SVG</button>
         <button className="tool-button" onClick={() => void exportDesign('png', exportScale)} title="Export PNG"><ImageDown size={16} /> PNG</button>
         <button className="tool-button" onClick={() => void exportDesign('jpeg', exportScale)} title="Export JPEG"><Download size={16} /> JPEG</button>
       </div>
