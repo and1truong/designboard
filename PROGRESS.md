@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084` và production final hiện là App v50 port `4223` recording pass. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-ups còn lại là browser active-page/contrast parity #54 và external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
+**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production final hiện là App v51 port `4224` recording pass. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
 
 **C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
 
@@ -37,7 +37,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `59bf084 Release critique selection persistence alpha` (alpha.26), production App v50 port `4223`; v49 port `4222` đã stop sau traffic switch
+- Commit production đang chạy: `4cc9d1f Release alpha.27 multi-page visual critique` (alpha.27), production App v51 port `4224`; v50 port `4223` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -54,7 +54,7 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 
 - `design.critique` là canonical read-only core command trong registry số **79**. Nó không mutation, trả structural findings có `elementId`/`otherElementId`, severity, evidence và suggestions dùng command types canonical như `element.update`, `transform.move`, `transform.resize`; viewer share cũng được phép execute read-only command này.
 - `src/editor/visualCritique.ts` là service ngoài core với `DesignVisualCritiqueProvider` và `VisualCritiqueEnvironment`. Offline provider mặc định merge structural/raster findings; provider commands được sanitize xuống whitelist `element.update`/`transform.move`/`transform.resize`, dry-run trước transaction thật trong cloned `EditorCore`, retest tối đa 3 rounds và trả original document + `rolledBack:true` khi failure.
-- Node environment dùng shared headless Fabric raster evaluator đầy đủ cho overflow/off-artboard/overlap/contrast; browser environment render active page trong production editor và đo raster overflow/overlap nhưng chưa contrast/multi-page (#54).
+- Node environment dùng shared headless Fabric raster evaluator đầy đủ cho overflow/off-artboard/overlap/contrast; browser environment từ alpha.27 evaluate mọi page với per-page dimensions, expanded analysis margin và contrast trên uniform local backing.
 - GUI AI critique panel có `Critique design` read-only và `Repair visually`; findings click được để select layer và controls vẫn hiện. Browser regression bắt được bug panel ban đầu biến mất sau selection và đã fix trong `1c4c2cf`.
 - CLI thêm `npm run design -- critique <design> [--output] [--preview-output] [--max-rounds] [--dry-run] [--structural]`; output JSON là summary compact không nhúng megabyte preview data URL, có thể ghi PNG preview artifact.
 - MCP thêm tool `critique_design(documentPath,maxRounds,apply,outputPath,previewPath)`; persist chỉ khi repair pass và `apply=true`, ghi preview PNG khi được yêu cầu.
@@ -64,8 +64,8 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 
 - `npm run lint` — PASS.
 - `npm run build` — PASS.
-- `npm run check:bundle` — PASS; initial JS gzip **299,584/300,000 bytes** cho alpha.25 và **299,581/300,000 bytes** cho alpha.26.
-- `npm test` — PASS **25/25 files, 214/214 tests** trong **171.84s** cho alpha.25; sau #56/alpha.26 PASS **25/25 files, 214/214 tests** trong **161.84s**.
+- `npm run check:bundle` — PASS; initial JS gzip **299,584/300,000 bytes** cho alpha.25, **299,581/300,000 bytes** cho alpha.26 và **299,589/300,000 bytes** cho alpha.27.
+- `npm test` — PASS **25/25 files, 214/214 tests** trong **171.84s** cho alpha.25; sau #56/alpha.26 PASS **25/25 files, 214/214 tests** trong **161.84s**; sau #54/alpha.27 PASS **25/25 files, 216/216 tests** trong **162.23s**.
 - Focused C8 regression PASS: `designCritique`, `visualCritique`, CLI visual repair và MCP visual repair; browser e2e `critiques and repairs raster text overflow through the GUI with one undo` PASS trong 2.762s.
 - Unit rollback coverage chứng minh commands đã apply trong isolated working copy không leak vào original khi không hội tụ; unsafe provider command `document.create` bị reject.
 - CLI fixture `WWWWWW` width 100/font 40 repair thành fontSize 15 sau 2 rounds; MCP regression cùng fixture pass và preview artifact là PNG hợp lệ.
@@ -94,9 +94,19 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 - Composite `/home/ubuntu/screenshots/wriven_v50_critique_regression_composite.png`, SHA256 `4a5aeb9e5233f09128011b10ec756f93d4047daa04535c425dfeacad1176b120`.
 - Issue [#56](https://github.com/and1truong/designboard/issues/56) đã đóng kèm evidence.
 
+### Production follow-up evidence App v51 · issue #54
+
+- Implementation `79709d2` mở browser raster critique khỏi active-page-only: evaluator loop qua mọi page, resolve `getPageFrame` cho mixed sizes, render expanded transparent full-page canvas riêng theo page, đo overflow/overlap/contrast và attach `pageId` vào metrics/details. Fix convergence trong cùng commit: khi raster contrast đã evaluate cho một text, structural artboard-only `LOW_CONTRAST` không còn override kết quả raster, tránh oscillation light/dark trên backing không phải role `background`.
+- Regression mới: browser e2e repair low-contrast text trên non-active mixed-size page PASS trong 2.581s; unit regression chứng minh evaluated raster contrast supersede structural false positive. Release/deploy `4cc9d1f`, alpha.27, production App v51 port `4224`; v50 port `4223` stopped sau traffic switch.
+- Focused production recording trên `http://127.0.0.1:4224` pass: SDK `1.0.0-alpha.27`, registry 79 commands; GUI fixture 300×200 page 1 + mixed-size 400×300 page 2, full-page dark decoration rectangle và low-contrast text trên page 2 trong khi page 1 active. `Repair visually` pass trong 2 rounds/1 command; inactive-page text đổi exact `#202020 → #F8FAFC`, active page vẫn `page_1`.
+- Undo/redo pass: Ctrl+Z khôi phục `#202020`, Ctrl+Y reapply `#F8FAFC`; GUI save/reload giữ repaired editable text. Console errors/warnings/page errors **0/0/0**; `/api/health` HTTP 200.
+- Controlled production render parity explicit `page_contrast`: production browser export `/home/ubuntu/wriven-v51-controlled-browser.png` và shared headless CLI `/home/ubuntu/wriven-v51-controlled-headless.png` byte-identical (`cmp exit 0`), cùng SHA256 `3333fbdae726d6a40fa6741ef5b80194c599281244143cc4dd1647570b937d03`.
+- Recording `/home/ubuntu/screencasts/rec-679842c5-c50e-4312-8ae0-ec6ffc5e1689/rec-679842c5-c50e-4312-8ae0-ec6ffc5e1689-edited.mp4`, SHA256 `15a6c7c23200e73d489178fe4348f00eca4ecacb6da23dd623e4a6468f4a3c48`.
+- Machine results `/home/ubuntu/wriven-v51-multipage-critique-results.json`, SHA256 `c3ad136cd3bbde984bcf7d5bc3bd197f31c3eaa5c7aabf3659916e1f9247ec63`; composite `/home/ubuntu/screenshots/wriven_v51_multipage_contrast_composite.png`, SHA256 `d932848b28237a2e37ad990959b5ebd9f3f678718a7e68a8d7c9b90d074d54b4`.
+- Issue [#54](https://github.com/and1truong/designboard/issues/54) đã đóng kèm evidence. Non-blocking `OVERLAPPING_ELEMENTS` warning vẫn hiện khi full-page backing cố ý overlap text; warnings không fail visual critique.
+
 ### Giới hạn/chưa nghiệm thu trong phạm vi này
 
-- Browser visual critique chỉ active page và chưa raster contrast; Node CLI/MCP dùng evaluator đầy đủ hơn (#54).
 - Chưa có external multimodal/LLM critique vì chưa có provider decision/credentials (#55); offline provider là mock/deterministic theo đúng scope C8.
 - Critique hiện tập trung text overflow/contrast/overlap/bounds/asset/validation; chưa phải full aesthetic/composition scoring.
 - Production recording không exercise public preview auth hay cloud collaboration.
