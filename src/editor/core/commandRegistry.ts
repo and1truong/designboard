@@ -381,7 +381,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     type: 'vector.deleteNode', description: 'Delete one vector node while enforcing the minimum node count for open or closed paths.',
     payloadSchema: vectorNodeMutationPayload,
     examplePayload: { id: 'vector_1', index: 1 },
-    gui: directGui('src/components/VectorEditingOverlay.tsx', 'Delete/Backspace removes the selected canvas vector node through this canonical command when node count allows; numeric dialog remains the precision fallback', 'vector.deleteNode'),
+    gui: directGui('src/components/Viewport.tsx', 'Delete/Backspace removes the selected canvas vector node through this canonical command when node count allows; numeric dialog remains the precision fallback', 'vector.deleteNode'),
     testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
@@ -395,7 +395,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     type: 'vector.setClosed', description: 'Open or close a vector path; closing requires at least three nodes.',
     payloadSchema: z.looseObject({ id, closed: z.boolean() }),
     examplePayload: { id: 'vector_1', closed: true },
-    gui: directGui('src/components/VectorEditingOverlay.tsx', 'C toggles open/closed for the selected canvas vector through this canonical command; properties checkbox and numeric dialog remain available', 'vector.setClosed'),
+    gui: directGui('src/components/Viewport.tsx', 'C toggles open/closed for the selected canvas vector through this canonical command; properties checkbox and numeric dialog remain available', 'vector.setClosed'),
     testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
