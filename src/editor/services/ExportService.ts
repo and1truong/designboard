@@ -1,23 +1,24 @@
 import { StaticCanvas } from 'fabric';
-import { getPageElements, type DesignDocument } from '../models/document';
+import { getActivePageId, getPageElements, getPageFrame, type DesignDocument } from '../models/document';
 import { createFabricObject } from '../renderer/fabricObjects';
 
 export type ExportFormat = 'png' | 'jpeg';
 
 export class ExportService {
-  async render(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1): Promise<string> {
+  async render(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageId = getActivePageId(document)): Promise<string> {
+    const frame = getPageFrame(document, pageId);
     const host = window.document.createElement('canvas');
-    host.width = document.width;
-    host.height = document.height;
+    host.width = frame.width;
+    host.height = frame.height;
     const canvas = new StaticCanvas(host, {
-      width: document.width,
-      height: document.height,
-      backgroundColor: document.background,
+      width: frame.width,
+      height: frame.height,
+      backgroundColor: frame.background,
       enableRetinaScaling: false,
       renderOnAddRemove: false,
     });
 
-    for (const element of getPageElements(document)) {
+    for (const element of getPageElements(document, pageId)) {
       if (!element.visible) continue;
       canvas.add(await createFabricObject(element, document));
     }

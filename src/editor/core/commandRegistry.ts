@@ -201,11 +201,11 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
       width: z.union([z.number().positive().max(4096), z.null()]).optional(),
       height: z.union([z.number().positive().max(4096), z.null()]).optional(),
       background: z.union([stringValue, z.null()]).optional(),
-    }), examplePayload: { id: 'page_1', width: 1080, height: 1350, background: '#111827' }, gui: compositionGui('GUI currently edits inherited document canvas dimensions/background; per-page overrides remain an agent/API surface', 'Document'),
+    }), examplePayload: { id: 'page_1', width: 1080, height: 1350, background: '#111827' }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'Active page'),
   }),
   defineCommand({
     type: 'page.reorder', description: 'Move a page to an arbitrary index using its stable page ID.',
-    payloadSchema: z.looseObject({ id, index: z.number().int().min(0) }), examplePayload: { id: 'page_1', index: 1 }, gui: agentFacing('No GUI arbitrary page reorder control yet; command remains an agent/API surface', 'page.reorder'),
+    payloadSchema: z.looseObject({ id, index: z.number().int().min(0) }), examplePayload: { id: 'page_1', index: 1 }, gui: directGui('src/components/PageStrip.tsx', 'Page thumbnail cards are drag-reordered into this canonical command', 'page.reorder'),
   }),
   defineCommand({
     type: 'page.duplicate', description: 'Duplicate a page and its elements with remapped ids.',

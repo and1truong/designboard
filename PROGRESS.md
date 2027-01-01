@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C4a · IN PROGRESS** — Multi-page frames/thumbnails/reorder. Increment core đang làm: schema page có optional `width`/`height`/`background` override, legacy pages inherit document defaults, canonical `page.update`/`page.reorder` qua registry/CLI/MCP generic, duplicate page copy overrides và bulk pages inherit source page overrides. GUI thumbnails/drag/settings, renderer/export effective-frame hardening và browser regression chưa hoàn tất.
+**C4a · IN PROGRESS** — Multi-page frames/thumbnails/reorder. Increment core đang làm: schema page có optional `width`/`height`/`background` override, legacy pages inherit document defaults, canonical `page.update`/`page.reorder` qua registry/CLI/MCP generic, duplicate page copy overrides và bulk pages inherit source page overrides. GUI thumbnails/drag/settings và renderer/export effective-frame hardening đã implement; browser regression mixed-size đã pass targeted, còn full validation/deploy chưa chạy.
 
 **C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
 
@@ -46,6 +46,11 @@ Phạm vi đợt này: optional per-page width/height/background overrides với
 - `page.duplicate` copy page overrides, remap element/group IDs độc lập; bulk generated pages inherit source page overrides.
 - Validation out-of-bounds/low-contrast, `layout.center`, single-element `layout.align`, `query.bounds` và default `element.create` đã chuyển sang effective frame của element/active page.
 - SVG exported metadata background giờ restore vào target page override thay vì mutate document default; unit/CLI/MCP generic coverage pass targeted.
+- `PageStrip` bottom strip render raster thumbnails thật qua shared Fabric export pipeline theo effective aspect/background, click select page, HTML5 drag/drop reorder vào canonical `page.reorder`; statusbar/fit dùng effective active frame.
+- Properties panel tách Document defaults khỏi Active page; GUI chỉnh Page width/height/background và inherit size/background qua `page.update`.
+- Fabric artboard/snapping/guides/dirty-render area, browser export/headless render, MCP preview, SVG export và WebM export đều dùng `getPageFrame` cho active/target page.
+- Browser regression targeted pass: mixed-size thumbnails đúng aspect/background/layers, click page đổi statusbar/fit zoom, Validate bắt `OUT_OF_BOUNDS` theo 400px page thay vì document 800px, GUI center trong page frame, edit 500×650/background, drag reorder + undo/redo, save/reload mixed document, browser export vs headless exact `0/325000` pixels khác.
+- Regression hiện có cần cập nhật selector exact cho Width/Height vì page settings thêm `Page width`/`Page height`; targeted legacy page tests đã pass sau cập nhật.
 
 ## C4 — SVG import/export
 

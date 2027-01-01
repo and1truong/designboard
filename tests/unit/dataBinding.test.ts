@@ -35,6 +35,7 @@ describe('data binding and bulk generation', () => {
       { type: 'element.create', payload: { id: 'cta_bg', type: 'rectangle', x: 100, y: 140, width: 240, height: 64, fill: '#111111', role: 'cta' } },
       { type: 'element.create', payload: { id: 'cta_text', type: 'text', content: '{{cta}}', x: 100, y: 150, width: 240, height: 40, role: 'cta' } },
       { type: 'element.group', payload: { ids: ['cta_bg', 'cta_text'], groupId: 'cta_group' } },
+      { type: 'page.update', payload: { id: 'page_1', width: 500, height: 700, background: '#102030' } },
     ]).ok).toBe(true);
 
     const csv = 'headline,cta,page\nFirst Product,BUY FIRST,First\nSecond Product,BUY SECOND,Second\nThird Product,BUY THIRD,Third';
@@ -44,6 +45,7 @@ describe('data binding and bulk generation', () => {
 
     const document = core.getDocument();
     expect(document.pages.map((page) => page.name)).toEqual(['First', 'Second', 'Third']);
+    expect(document.pages.every((page) => page.width === 500 && page.height === 700 && page.background === '#102030')).toBe(true);
     expect(document.activePageId).toBe('page_1');
     expect(document.elements).toHaveLength(9);
     expect(new Set(document.elements.map((element) => element.id)).size).toBe(9);

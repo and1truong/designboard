@@ -1,6 +1,6 @@
 import { Rect, StaticCanvas, util, type FabricObject } from 'fabric';
 import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
-import { getPageElements, type DesignDocument } from '../models/document';
+import { getPageElements, getPageFrame, type DesignDocument } from '../models/document';
 import { createFabricObject, elementIdOf, type WrivenFabricObject } from '../renderer/fabricObjects';
 
 export interface AnimationExportResult {
@@ -33,17 +33,18 @@ export async function exportAnimationWebm(designDocument: DesignDocument): Promi
   const mimeType = supportedMimeType();
   if (!mimeType) throw new Error('This browser does not support WebM MediaRecorder export');
 
+  const frame = getPageFrame(designDocument);
   const canvasElement = window.document.createElement('canvas');
-  canvasElement.width = Math.round(designDocument.width);
-  canvasElement.height = Math.round(designDocument.height);
+  canvasElement.width = Math.round(frame.width);
+  canvasElement.height = Math.round(frame.height);
   const canvas = new StaticCanvas(canvasElement, { enableRetinaScaling: false });
-  canvas.setDimensions({ width: designDocument.width, height: designDocument.height });
+  canvas.setDimensions({ width: frame.width, height: frame.height });
   canvas.add(new Rect({
     left: 0,
     top: 0,
-    width: designDocument.width,
-    height: designDocument.height,
-    fill: designDocument.background,
+    width: frame.width,
+    height: frame.height,
+    fill: frame.background,
     selectable: false,
     evented: false,
   }));

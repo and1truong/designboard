@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Page } from 'playwright';
 import type { EditorCommand } from '../core/EditorCore';
-import { parseDocument, serializeDocument, validateDocument, type DesignDocument } from '../models/document';
+import { getPageFrame, parseDocument, serializeDocument, validateDocument, type DesignDocument } from '../models/document';
 import type { EditorCore } from '../core/EditorCore';
 
 export type HeadlessImageFormat = 'png' | 'jpeg';
@@ -139,7 +139,8 @@ export async function renderDocumentImage(
   scale = 1,
   outputPath?: string,
 ): Promise<Buffer> {
-  const session = await createHeadlessRenderSession(document.width, document.height, scale);
+  const frame = getPageFrame(document);
+  const session = await createHeadlessRenderSession(frame.width, frame.height, scale);
   try {
     const dataUrl = await session.page.evaluate(async ({ document: designDocument, format: imageFormat, scale: multiplier }) => {
       const render = (window as unknown as {

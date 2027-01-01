@@ -1,5 +1,5 @@
 import { ActiveSelection, Canvas, Point, Rect, util, type FabricObject, type TPointerEventInfo } from 'fabric';
-import { getPageElements, type DesignDocument } from '../models/document';
+import { getPageElements, getPageFrame, type DesignDocument } from '../models/document';
 import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, type TextStyleRange } from '../models/textStyles';
 import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
@@ -288,12 +288,13 @@ export class FabricRenderer {
   }
 
   private ensureArtboard(document: DesignDocument): FabricObject {
+    const frame = getPageFrame(document);
     const options = {
       left: 0,
       top: 0,
-      width: document.width,
-      height: document.height,
-      fill: document.background,
+      width: frame.width,
+      height: frame.height,
+      fill: frame.background,
       stroke: '#CBD5E1',
       strokeWidth: 1 / this.getZoom(),
       selectable: false,
@@ -321,7 +322,8 @@ export class FabricRenderer {
     this.hideGuides();
     const beforeObjects = this.canvas.getObjects().filter((object) => !isViewportOnly(object));
     const beforeObjectSet = new Set(beforeObjects);
-    const nextArtboardKey = stableSerialize({ width: document.width, height: document.height, background: document.background, zoom: this.getZoom() });
+    const frame = getPageFrame(document);
+    const nextArtboardKey = stableSerialize({ width: frame.width, height: frame.height, background: frame.background, zoom: this.getZoom() });
     const artboardChanged = this.artboardKey !== nextArtboardKey;
     this.ensureArtboard(document);
     this.artboardKey = nextArtboardKey;
@@ -422,7 +424,8 @@ export class FabricRenderer {
   private renderDirtyObjects(dirtyObjects: FabricObject[], document: DesignDocument): boolean {
     const sceneRect = unionRects(dirtyObjects.map((object) => this.objectSceneRect(object)));
     if (!sceneRect) return false;
-    const sceneArea = Math.max(1, document.width * document.height);
+    const frame = getPageFrame(document);
+    const sceneArea = Math.max(1, frame.width * frame.height);
     if ((sceneRect.width * sceneRect.height) / sceneArea > 0.3) return false;
     return this.renderDirtyRect(sceneRect);
   }
@@ -491,8 +494,9 @@ export class FabricRenderer {
     const token = ++this.syncToken;
     this.document = document;
     this.hideGuides();
-    this.verticalSnapTargets = [0, document.width / 2, document.width].map((position) => ({ position }));
-    this.horizontalSnapTargets = [0, document.height / 2, document.height].map((position) => ({ position }));
+    const frame = getPageFrame(document);
+    this.verticalSnapTargets = [0, frame.width / 2, frame.width].map((position) => ({ position }));
+    this.horizontalSnapTargets = [0, frame.height / 2, frame.height].map((position) => ({ position }));
     const pageElements = getPageElements(document);
     for (const element of pageElements) {
       if (!element.visible || element.role === 'background') continue;
@@ -876,7 +880,7 @@ export class FabricRenderer {
       guide.style.left = `${x * viewport[0] + viewport[4] - thickness / 2}px`;
       guide.style.top = `${viewport[5]}px`;
       guide.style.width = `${thickness}px`;
-      guide.style.height = `${document.height * viewport[3]}px`;
+      guide.style.height = `${getPageFrame(document).height * viewport[3]}px`;
       guide.style.display = 'block';
     }
 
@@ -886,7 +890,7 @@ export class FabricRenderer {
       const guide = this.ensureGuideElement(false);
       guide.style.left = `${viewport[4]}px`;
       guide.style.top = `${y * viewport[3] + viewport[5] - thickness / 2}px`;
-      guide.style.width = `${document.width * viewport[0]}px`;
+      guide.style.width = `${getPageFrame(document).width * viewport[0]}px`;
       guide.style.height = `${thickness}px`;
       guide.style.display = 'block';
     }
