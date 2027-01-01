@@ -227,6 +227,10 @@ export class EditorCore {
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
   private listeners = new Set<Listener>();
+  private applyingRemote = false;
+  // #62: fired after every successful local mutating execute; used by the realtime
+  // collaboration client to forward operations. executeRemote never fires it.
+  localOpListener?: (command: EditorCommand) => void;
   private readonly designProvider?: DesignGenerationProvider;
   private readonly generationMaxRounds?: number;
 
@@ -266,9 +270,14 @@ export class EditorCore {
       return { ok: false, command: command.type, error: 'Remote history operations are not supported' };
     }
     const depthBefore = this.undoStack.length;
-    const result = this.execute<T>(command);
-    if (this.undoStack.length > depthBefore) this.undoStack.pop();
-    return result;
+    this.applyingRemote = true;
+    try {
+      const result = this.execute<T>(command);
+      if (this.undoStack.length > depthBefore) this.undoStack.pop();
+      return result;
+    } finally {
+      this.applyingRemote = false;
+    }
   }
 
   execute<T = unknown>(command: EditorCommand): CommandResult<T> {
@@ -300,6 +309,7 @@ export class EditorCore {
       this.bumpRevision();
       this.redoStack = [];
       this.emit();
+      if (!this.applyingRemote && !isReadOnlyCommand(command.type)) this.localOpListener?.(command);
       return { ok: true, command: command.type, data };
     } catch (error) {
       this.document = before;

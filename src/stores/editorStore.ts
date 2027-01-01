@@ -20,7 +20,6 @@ import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import type { RichTextStyle } from '../editor/models/textStyles';
 import type { ExportFormat } from '../editor/services/ExportService';
 import { getActivePresenceClient } from '../editor/services/presenceClient';
-import { getCommandDefinition } from '../editor/core/commandRegistry';
 import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
 import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } from '../editor/services/cloudSync';
 import { storageService } from '../editor/services/StorageService';
@@ -151,6 +150,14 @@ interface EditorState {
 }
 
 const core = new EditorCore(createStarterDocument());
+// #62: every successful local mutating execution — including GUI paths that call
+// core.execute directly — is forwarded to the realtime room for cloud designs.
+core.localOpListener = (command) => {
+  const state = useEditorStore.getState();
+  if (!state.cloudUser) return;
+  if (!state.cloudDesigns.some((design) => design.id === state.document.id)) return;
+  getActivePresenceClient()?.reportOp(command);
+};
 let renderer: FabricRenderer | undefined;
 let autosaveTimer: number | undefined;
 let initializationStarted = false;
@@ -589,12 +596,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   execute: (command) => {
     if (isSharedViewer() && !VIEWER_ALLOWED_COMMANDS.has(command.type)) return readOnlyCommand(command);
     const result = core.execute(command);
-    if (result.ok && getCommandDefinition(command.type)?.mutating !== false && command.type !== 'history.undo' && command.type !== 'history.redo') {
-      const state = get();
-      if (state.cloudUser && state.cloudDesigns.some((design) => design.id === state.document.id)) {
-        getActivePresenceClient()?.reportOp(command);
-      }
-    }
     if (result.ok && ['document.open', 'document.create', 'preset.createDocument', 'preset.addPage', 'preset.duplicatePage'].includes(command.type)) {
       const document = get().document;
       fitActivePage(document);
