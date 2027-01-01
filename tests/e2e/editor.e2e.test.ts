@@ -782,7 +782,7 @@ describe('Wriven Studio browser regression', () => {
     await ownerPage.getByRole('button', { name: 'Create account' }).click();
     await ownerPage.waitForSelector('text=Scope for new saves');
 
-    await ownerPage.getByPlaceholder('New team workspace').fill('Launch Team');
+    await ownerPage.getByPlaceholder('New team workspace').fill('Launch Team With A Very Long Workspace Name');
     await ownerPage.getByRole('button', { name: 'Create', exact: true }).click();
     await ownerPage.waitForSelector('.workspace-member-row:has-text("workspace-owner")');
     expect(await ownerPage.locator('.workspace-member-row').count()).toBe(1);
@@ -804,7 +804,10 @@ describe('Wriven Studio browser regression', () => {
 
     await ownerPage.evaluate(() => (window as any).wrivenStudio.execute({ type: 'document.rename', payload: { name: 'Workspace Shared Design' } }));
     await ownerPage.getByRole('button', { name: 'Save current to cloud' }).click();
-    await ownerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team · owner'));
+    await ownerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team With A Very Long Workspace Name · owner'));
+    const metadataTitle = await ownerPage.locator('.cloud-design-row small').first().getAttribute('title');
+    expect(metadataTitle).toContain('Launch Team With A Very Long Workspace Name · owner');
+    expect(metadataTitle).toContain('r1');
     await ownerPage.close();
 
     const editorPage = await createEditorPage(editorInvite);
@@ -813,7 +816,7 @@ describe('Wriven Studio browser regression', () => {
     await editorPage.getByLabel('Name', { exact: true }).fill('Workspace Editor');
     await editorPage.getByLabel('Password').fill('password123');
     await editorPage.getByRole('button', { name: 'Create account' }).click();
-    await editorPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team · editor'));
+    await editorPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team With A Very Long Workspace Name · editor'));
     await editorPage.locator('.cloud-design-row button').first().click();
     await editorPage.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Workspace Shared Design');
     expect(await editorPage.getByRole('button', { name: 'Save current to cloud' }).isDisabled()).toBe(false);
@@ -830,7 +833,7 @@ describe('Wriven Studio browser regression', () => {
     await viewerPage.getByLabel('Name', { exact: true }).fill('Workspace Viewer');
     await viewerPage.getByLabel('Password').fill('password123');
     await viewerPage.getByRole('button', { name: 'Create account' }).click();
-    await viewerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team · viewer'));
+    await viewerPage.waitForFunction(() => document.querySelector('.cloud-design-row')?.textContent?.includes('Launch Team With A Very Long Workspace Name · viewer'));
     await viewerPage.locator('.cloud-design-row button').first().click();
     await viewerPage.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'Edited in workspace');
     expect(await viewerPage.getByRole('button', { name: 'Save current to cloud' }).isDisabled()).toBe(true);

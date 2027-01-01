@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
-import { cloudService, type CloudWorkspaceDetails, type CloudWorkspaceMember } from '../editor/services/CloudService';
+import { cloudService, type CloudDesignSummary, type CloudWorkspaceDetails, type CloudWorkspaceMember } from '../editor/services/CloudService';
 import { useEditorStore } from '../stores/editorStore';
+
+function cloudDesignMetadata(design: CloudDesignSummary): string {
+  return `${design.workspaceName ? `${design.workspaceName} · ${design.workspaceRole}` : 'Personal'} · r${design.revision} · ${new Date(design.updatedAt).toLocaleString()}`;
+}
 
 function WorkspaceRenameControl({ workspaceId, name, onDone }: { workspaceId: string; name: string; onDone: () => void }) {
   const renameWorkspace = useEditorStore((state) => state.renameWorkspace);
@@ -377,8 +381,8 @@ export function CloudSection() {
           <div className="cloud-design-row" key={design.id}>
             <div>
               <strong title={design.name}>{design.name}</strong>
-              <small>
-                {design.workspaceName ? `${design.workspaceName} · ${design.workspaceRole}` : 'Personal'} · r{design.revision} · {new Date(design.updatedAt).toLocaleString()}
+              <small title={cloudDesignMetadata(design)}>
+                {cloudDesignMetadata(design)}
               </small>
             </div>
             <button className="mini-button" onClick={() => void loadCloudDesign(design.id)}>Load</button>
