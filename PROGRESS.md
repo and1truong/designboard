@@ -2,6 +2,16 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #53 component lifecycle + nested component instances — DONE
+
+- Status: **DONE**. Production **App v76 / alpha.48 / port 4248**.
+- Lifecycle: `component.update` rename + `component.delete` (instances detach safely, nested nodes flatten, undo restores exact linkage); GUI ✎/× controls in component list.
+- Nested semantics (defined + implemented): a definition may contain instances of other components; nested linkage lives inside master definitions only — outer instances see flattened content. Topological propagation cascades inner master updates through outer definitions into every instance. Customizing a nested node inside the outer master = override against inner master, preserved across inner updates. Cyclic containment schema-rejected (invariant for imported/hand-edited docs; impossible by construction otherwise).
+- Evidence: GUI rename/delete/undo exact; cascade fill into outer def + both instances; nested strokeWidth override survives while fill cascades; inner delete flattens nested node preserving visual values; console 0/0/0. Cycle rejection covered by unit test.
+- Tests: 26 files / 246 tests pass. Registry now 82 commands. Commits: lifecycle + nested impl, type fixes, alpha.48.
+- Recording: rec-495cb5bd.
+
+
 ## 2027-01-02 — #45 nested auto-layout containers — DONE
 
 - Status: **DONE**. Production **App v75 / alpha.47 / port 4247**.
