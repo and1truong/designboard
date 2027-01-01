@@ -1,5 +1,18 @@
 # Hiệu năng và độ chính xác
 
+## Rich-text normalization benchmark hiện hành
+
+Nguồn đo: implementation #19 commit `443c438`, release `c3da3e3`; lệnh lặp lại `npm run bench:richtext`. Fixture cố định 20.000 UTF-16 characters và 500 input style ranges — đúng complexity ceiling hiện hành (`DOCUMENT_COMPLEXITY_LIMITS.textLength`/`styleRangesPerText`). Môi trường cùng Linux VM Node `v24.22.3`; median của 7 iterations. Baseline before/after được đo cùng fixture bằng một script tạm trước khi thay implementation; baseline không còn nằm trong repo vì thuật toán cũ đã bị thay.
+
+| Phép đo | Before per-character expansion | After interval sweep | Kết luận |
+|---|---:|---:|---|
+| Normalize 20k chars, 500 overlapping full-text ranges | median 7.622,03ms | median 1,40ms | PASS; khoảng 5.444× nhanh hơn |
+| Apply full-text style 20k chars, 500 overlapping ranges | median 7.246,00ms | median 30,07ms | PASS; khoảng 241× nhanh hơn |
+| Normalize 20k chars, 500 fragmented ranges | chưa đo baseline riêng | median 1,06ms | PASS ngưỡng regression 500ms |
+| Adjust edit 20k chars, 500 overlapping ranges | chưa đo baseline riêng | median 4,75ms | PASS ngưỡng regression 250ms |
+
+`bench:richtext` fail nếu normalize median vượt 500ms hoặc apply/adjust median vượt 250ms. Ngưỡng cố ý rộng để tránh flake máy CI nhưng vẫn chặn regression quay lại per-character O(content length × range count). Benchmark đo canonical normalization/editing, không đo Fabric glyph layout hay paint cost của 20k glyphs.
+
 ## Kết quả audit/B2 hiện hành
 
 Nguồn đo: `audit/a3/benchmark-results.json` cho increment dirty-region/viewport-preview sau commit `3204dd3` (SHA ghi trong lần đo là `3204dd3-dirty` vì working tree đang chứa chính thay đổi được đo). Fixture cố định: `tests/fixtures/benchmark-1080.design.json` — 1080×1080, 100 shapes, 80 text blocks tiếng Việt, 20 image elements. Lệnh: `npm run build && npx tsx scripts/auditBenchmark.ts`.
