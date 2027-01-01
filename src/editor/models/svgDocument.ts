@@ -2,7 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement, type VectorElement } from './document';
 import { vectorScenePathData, type VectorPoint } from './vector';
 
-export const SVG_SUPPORT_SUMMARY = 'Auto-layout, component-instance and design-token metadata are not exported. Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+export const SVG_SUPPORT_SUMMARY = 'Component-instance and design-token metadata are not exported. Auto-layout containers round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
 export type SvgExportResult = {
   svg: string;
@@ -71,8 +71,10 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
   if (element.componentId) warnings.push(`${element.id}: SVG export subset does not support component-instance metadata; editable layer geometry/style exported without component linkage`);
   if (element.fillTokenId || element.strokeTokenId || element.colorTokenId || element.textStyleTokenId) warnings.push(`${element.id}: SVG export subset does not support design-token references; concrete exported values are used`);
   if (element.type === 'layout') {
-    warnings.push(`${element.id}: SVG export subset does not support persistent auto-layout containers; container frame skipped while children remain editable`);
-    return '';
+    const paint = paintAttributes(element, warnings);
+    const radius = element.radius > 0 ? ` rx="${numberText(element.radius)}" ry="${numberText(element.radius)}"` : '';
+    const layoutMetadata = ` data-wriven-layout="true" data-wriven-direction="${element.direction}" data-wriven-padding="${escapeXml(JSON.stringify(element.padding))}" data-wriven-gap="${numberText(element.gap)}" data-wriven-children="${escapeXml(JSON.stringify(element.children))}"`;
+    return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${radius}${paint}${layoutMetadata}${transformAttribute(element)}/>`;
   }
   if (element.type === 'vector') {
     const fillAttribute = element.closed ? ` fill="${element.gradient ? element.fill : element.fill}"` : ' fill="none"';
@@ -313,7 +315,7 @@ function warnUnsupportedTransform(value: string | undefined, context: string, wa
 
 function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[], id: string): void {
   const supported: Record<string, Set<string>> = {
-    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
+    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-layout', 'data-wriven-direction', 'data-wriven-padding', 'data-wriven-gap', 'data-wriven-children']),
     circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
     ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
     line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility']),
@@ -552,6 +554,31 @@ function importNodes(nodes: XmlNode[], context: {
       if (attr(attrs, 'data-wriven-background') === 'true') continue;
       frame = transformedFrame(numberAttr(attrs, 'x'), numberAttr(attrs, 'y'), numberAttr(attrs, 'width', 1), numberAttr(attrs, 'height', 1), matrix, context.warnings, rawId);
       element = shapeBase(tag, attrs, style, frame, context.groupId, context.pageId, context.used, context.warnings);
+      if (attr(attrs, 'data-wriven-layout') === 'true') {
+        try {
+          const padding = JSON.parse(attr(attrs, 'data-wriven-padding') ?? '{}');
+          const children = JSON.parse(attr(attrs, 'data-wriven-children') ?? '[]');
+          const direction = attr(attrs, 'data-wriven-direction') === 'horizontal' ? 'horizontal' : 'vertical';
+          const validPadding = typeof padding === 'object' && padding !== null
+            && ['top', 'right', 'bottom', 'left'].every((key) => Number.isFinite(Number(padding[key])));
+          const validChildren = Array.isArray(children) && children.every((entry) => entry && typeof entry.id === 'string' && (entry.mainAxis === 'fixed' || entry.mainAxis === 'fill'));
+          if (!validPadding || !validChildren) throw new Error('invalid layout metadata');
+          element = {
+            ...element,
+            type: 'layout',
+            direction,
+            padding: { top: Number(padding.top), right: Number(padding.right), bottom: Number(padding.bottom), left: Number(padding.left) },
+            gap: Math.max(0, numberAttr(attrs, 'data-wriven-gap', 0)),
+            children: children.map((entry) => ({
+              id: entry.id,
+              mainAxis: entry.mainAxis,
+              ...(entry.crossAxis ? { crossAxis: entry.crossAxis } : {}),
+            })),
+          } as DesignElement;
+        } catch {
+          context.warnings.push(`${rawId}: embedded auto-layout metadata is invalid; imported as a plain rectangle`);
+        }
+      }
     } else if (tag === 'circle' || tag === 'ellipse') {
       const cx = numberAttr(attrs, 'cx');
       const cy = numberAttr(attrs, 'cy');
@@ -714,5 +741,32 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
     output,
   });
   if (!output.length) throw new Error('SVG import did not contain any supported editable layers');
+  // Remap auto-layout child references from original SVG ids to sanitized import ids.
+  const outputIds = new Set(output.map((element) => element.id));
+  const importIdFor = (rawId: string): string | undefined => {
+    const base = rawId.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!base) return undefined;
+    const candidate = `svg_${base}`;
+    if (outputIds.has(candidate)) return candidate;
+    for (let suffix = 2; suffix <= output.length + 1; suffix += 1) {
+      const suffixed = `${candidate}_${suffix}`;
+      if (outputIds.has(suffixed)) return suffixed;
+    }
+    return undefined;
+  };
+  for (const element of output) {
+    if (element.type !== 'layout') continue;
+    const remapped: typeof element.children = [];
+    for (const entry of element.children) {
+      const resolved = importIdFor(entry.id);
+      if (resolved) {
+        remapped.push({ ...entry, id: resolved });
+      } else {
+        warnings.push(`${element.id}: auto-layout child ${entry.id} could not be resolved in the imported SVG and was dropped`);
+      }
+    }
+    element.children = remapped;
+    // An empty layout frame is still valid, but children pointing to non-imported elements are not.
+  }
   return { elements: output, warnings: [...new Set(warnings)], ...(background ? { background } : {}) };
 }

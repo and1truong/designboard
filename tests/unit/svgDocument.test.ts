@@ -72,24 +72,49 @@ describe('SVG import/export subset', () => {
     expect(target.getDocument().elements.find((element) => element.id === 'svg_card')).toMatchObject({ fill: '#2563EB' });
   });
 
-  it('skips persistent auto-layout frames with an explicit warning while keeping children editable', () => {
+  it('round-trips auto-layout frames with remapped children through SVG metadata', () => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'SVG auto layout'));
     expect(core.execute({ type: 'element.create', payload: { id: 'title', type: 'text', x: 40, y: 40, width: 180, height: 40, content: 'Editable child' } }).ok).toBe(true);
     expect(core.execute({ type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 40, y: 100, width: 100, height: 42 } }).ok).toBe(true);
     expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'cta'], padding: 16, gap: 10 } }).ok).toBe(true);
+    expect(core.execute({ type: 'layout.setChildren', payload: { id: 'layout_main', children: [
+      { id: 'title', mainAxis: 'fill', crossAxis: 'start' },
+      { id: 'cta', mainAxis: 'fixed', crossAxis: 'center' },
+    ] } }).ok).toBe(true);
 
     const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
     expect(exported.ok).toBe(true);
-    expect(exported.data?.warnings.join('\n')).toContain('persistent auto-layout containers');
-    expect(exported.data?.svg).not.toContain('id="layout_main"');
+    expect(exported.data?.warnings.join('\n')).not.toContain('persistent auto-layout containers');
+    expect(exported.data?.svg).toContain('id="layout_main"');
+    expect(exported.data?.svg).toContain('data-wriven-layout="true"');
     expect(exported.data?.svg).toContain('id="title"');
 
     const target = new EditorCore(createEmptyDocument(400, 300, 'SVG auto layout target'));
-    const imported = target.execute<{ elementIds: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    const imported = target.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
     expect(imported.ok).toBe(true);
-    expect(imported.data?.elementIds).toEqual(['svg_title', 'svg_cta']);
-    expect(target.getDocument().elements.some((element) => element.type === 'layout')).toBe(false);
+    expect(imported.data?.elementIds).toEqual(['svg_layout_main', 'svg_title', 'svg_cta']);
+
+    const layout = target.getDocument().elements.find((element) => element.id === 'svg_layout_main');
+    expect(layout).toBeTruthy();
+    expect(layout?.type).toBe('layout');
+    if (layout?.type === 'layout') {
+      expect(layout.direction).toBe('vertical');
+      expect(layout.gap).toBe(10);
+      expect(layout.padding).toEqual({ top: 16, right: 16, bottom: 16, left: 16 });
+      // Children references remapped to sanitized import ids with constraints intact.
+      expect(layout.children).toEqual([
+        { id: 'svg_title', mainAxis: 'fill', crossAxis: 'start' },
+        { id: 'svg_cta', mainAxis: 'fixed', crossAxis: 'center' },
+      ]);
+    }
+    // Imported document passes strict validation (no dangling child references).
+    expect(() => parseDocument(serializeDocument(target.getDocument()))).not.toThrow();
+    // Imported layout remains fully editable: child updates reflow through the solver.
     expect(target.execute({ type: 'element.update', payload: { id: 'svg_title', content: 'Still editable' } }).ok).toBe(true);
+    expect(target.execute({ type: 'layout.setChildren', payload: { id: 'svg_layout_main', children: [
+      { id: 'svg_cta', mainAxis: 'fixed' },
+      { id: 'svg_title', mainAxis: 'fill' },
+    ] } }).ok).toBe(true);
   });
 
   it('imports generic SVG group transforms into semantic editable geometry', () => {
