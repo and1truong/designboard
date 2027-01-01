@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
+
 **C6 · DONE — auto layout và constraints.** Implementation `53fd192`, reference-remap hardening/deploy `8bd2b14`; production App v47 port `4220` recording pass. Persistent `layout` elements hỗ trợ horizontal/vertical flow, padding/gap, justify và cross-axis start/center/end/stretch; child entries fixed/fill, ordered add/remove/reorder qua canonical commands và GUI. Solver chạy atomic trong cùng mutation/transaction nên resize/content edit + reflow có một undo; overflow validation deterministic. Controlled production headless-browser export vs shared headless CLI byte-identical. Nested auto layout, direct canvas interaction, SVG metadata roundtrip, recursive duplication và grouped atomic semantics là follow-up #45–#49. Mục tiếp theo là C7 components/design tokens.
 
 **C5 · DONE — vector và Bézier editing.** Implementation `7c9b700`, semantic-validation merge fix `34c31c1`, SVG closing-control fix `38cee46`, release/deploy `a3ad770`; production App v46 port `4219` recording pass. Semantic vector elements dùng node positions normalized `0..1` trong frame và Bézier handle offsets normalized theo width/height; GUI Vector tool + numeric node dialog và canonical `vector.addNode/moveNode/deleteNode/setNodeHandles/setClosed` có SDK/CLI/MCP generic parity. SVG export/import giữ exact normalized geometry qua metadata và có fallback parser M/L/C/Z. Controlled production browser/headless render cho vector-only page byte-identical; direct canvas node/handle dragging là follow-up #44.
@@ -33,7 +35,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `a3ad770 chore: release vector editing alpha22` (alpha.22), production App v46 port `4219`; v45 port `4218` đã stop sau traffic switch
+- Commit production đang chạy: `07fead5 Release C7 design system alpha` (alpha.24), production App v48 port `4221`; v47 port `4220` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -41,6 +43,51 @@
 
 
 
+
+## C7 — DONE · components và design tokens
+
+Phạm vi đợt này: reusable design tokens và linked component instances trong khi vẫn giữ flat editable document model; token màu/kiểu chữ, master propagation với per-instance overrides, detach nguyên instance và undo, GUI ↔ SDK/CLI/MCP parity, save/reopen, legacy compatibility và controlled browser/headless render regression.
+
+### Kết quả code/test
+
+- Schema mới có top-level `tokens` (color/textStyle, tối đa 200) và `components` (hidden master definitions, tối đa 100; mỗi definition tối đa 200 nodes). Instance vẫn là flat elements có `componentId`, `componentNodeId`, `componentInstanceId` và optional `componentOverrides`; token references gồm `fillTokenId`, `strokeTokenId`, `colorTokenId`, `textStyleTokenId`.
+- Derived patch order deterministic là design tokens → component propagation → auto-layout solver trong cùng mutation/transaction. Direct concrete edit unlink token reference tương ứng; direct instance edit đánh dấu propagated field trong `componentOverrides`. `x/y` cố ý không propagate vì là placement của instance.
+- Component definitions có thể chứa auto-layout structure khi layout và toàn bộ children được chọn cùng lúc; instantiate/copy/page duplication remap element IDs, group IDs, layout child references và component instance IDs. Nested component instances bị schema reject và là follow-up #53.
+- Registry hiện **78 commands**. Tám canonical commands mới `token.upsert`, `token.apply`, `token.clear`, `token.delete`, `component.create`, `component.instantiate`, `component.updateNode`, `component.detach` có zod/JSON schema/examples, GUI direct evidence, SDK/CLI/MCP generic evidence và regression evidence; `CAPABILITY_MATRIX.md` regenerated.
+- GUI `PropertiesPanel` có Design system section: create/edit/delete color/text-style tokens, apply token theo fill/stroke/color/text style, create/instantiate component, edit master content/paint/typography và detach instance. `Sidebar` được lazy-load cùng `PropertiesPanel` để giữ initial JS gzip dưới budget.
+- SVG export vẫn materialize concrete editable layers và warning khi mất component/token metadata; metadata roundtrip là #50.
+- Hardening `017b43e`: component master nodes giờ được tính vào shared 1000-materialized-element complexity budget, text/style-range limits cũng scan master nodes; hidden master image asset/crop references được validate, master nodes không được gán `pageId`; master bounds refresh sau `component.updateNode` để instantiate/future placement không dùng stale bbox.
+
+### Validation local/CI
+
+- `npm run lint` — PASS.
+- `npm run build` — PASS.
+- `npx tsx scripts/checkBundleBudget.ts` — PASS, initial JS gzip **298,306/300,000 bytes**.
+- `npm test -- --reporter=dot` — PASS **23/23 files, 205/205 tests** trong **162.97s** sau hardening cuối.
+- Focused hardening regression `npx vitest run tests/unit/documentComplexity.test.ts tests/unit/designSystem.test.ts` — PASS **14/14**.
+- Browser C7 regression đã cover token/component GUI, detach undo, save/reload, SDK transaction parity và browser/headless PNG comparison `changed=0` cho document 700×500.
+
+### Production/deploy evidence App v48
+
+- Deploy commit `07fead5`, package/SDK/MCP `1.0.0-alpha.24`; production static `.deploy/v48/dist`, port `4221`; v47 port `4220` stopped sau traffic switch. App URL: https://wriven-studio--owm78puo.preview.devinapps.com
+- Production recording pass trên localhost-backed production server `http://127.0.0.1:4221` dùng đúng production static bundle. Console errors/warnings/page errors/actionable warnings đều **0**.
+- GUI evidence pass: tạo color/text-style tokens, apply Fill/Text style token, create component từ background+label, instantiate second copy; token color propagation `#6366F1 → #ef4444` vào cả hai instances, token font-size propagation `32 → 44px` vào cả hai labels.
+- Override evidence pass: direct copied-background fill edit `#f59e0b` unlink `fillTokenId` và ghi overrides `fill`/`fillTokenId`; master fill propagation `#10b981` đổi first instance nhưng giữ copied override. Master content edit `Giảm giá đặc biệt` propagate vào cả hai labels.
+- Detach/undo evidence pass: detach xóa metadata component khỏi cả copied rectangle/text; Ctrl+Z re-link nguyên instance với cùng component/instance metadata và override vẫn còn.
+- Save/reload evidence pass: tokens, hidden component definition, cả linked instances, overrides, positions và Vietnamese content đều giữ editable; component instance controls/override count vẫn xuất hiện sau reload.
+- Agent parity evidence pass: transaction `token.upsert` tạo `agent_color_token`/`#0EA5E9` và `component.instantiate` tạo third linked instance; generated nodes là editable elements và SDK `element.update` move generated label `x=230 → 235`.
+- Controlled production render evidence: controlled headless-browser export và shared headless CLI render cùng dimensions **500×650**, nonblank, byte-identical; cả hai SHA256 `1c040252cd0ecfcdd235f5a015bc6d0abee1df79241e80d503c2690ac1b9da68`, `cmp exit 0`, ImageMagick AE **0**.
+- Recording `/home/ubuntu/screencasts/rec-de327458-9851-49e6-9e02-c9302e65c27f/rec-de327458-9851-49e6-9e02-c9302e65c27f-edited.mp4`, SHA256 `8d1482abfe99ccbf88798029492969157afcfb3822e56abed863a400172cb3c8`.
+- Machine results `/home/ubuntu/wriven-v48-design-system-results.json`, SHA256 `f124257ebe47d94df93652790be88a883fa6971f593be41a48ae3955591703d6`.
+- Composite `/home/ubuntu/screenshots/wriven_v48_design_system_composite.png`, SHA256 `ac96c537cb027ecd436a59a91e59883b336140f0d56fab0d0c4b911036cae2db`.
+
+### Giới hạn/chưa nghiệm thu trong phạm vi này
+
+- SVG component/token metadata roundtrip chưa implement (#50); export hiện concrete-only có warnings.
+- Override reset/reconcile UX chưa implement (#51); master positional propagation semantics chưa implement (#52); nested component instances/lifecycle management chưa implement (#53).
+- Production recording không test cloud auth/sync; dùng local save/reload trên production server. SVG export warnings không nằm trong workflow recording này, nhưng có unit regression.
+- Native OS color picker interaction không được manually exercise; input change được drive qua real React color controls.
+- Headed Chromium raster vẫn có caveat môi trường #43; controlled production comparison dùng headless-browser export vs shared headless CLI và exact.
 
 ## C6 — DONE · auto layout và constraints
 

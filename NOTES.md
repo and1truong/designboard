@@ -77,6 +77,7 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - `x/y` không propagate vì là placement của instance; positional master layout semantics là #52. `width/height/rotation` và visual/text fields non-positional propagate trừ khi override.
 - Direct concrete edit unlink token reference tương ứng; direct instance edit thêm propagated field names vào `componentOverrides`. Hiện chưa có reset override UX (#51).
 - SVG export materialize concrete layers và warning mất component/token references; metadata roundtrip là #50.
+- Component master nodes được tính vào shared materialized element/text complexity budget và validate image/page metadata; nếu thêm hidden reusable structures khác, phải đếm chúng vào resource budget thay vì chỉ đếm visible `document.elements`.
 
 ## Auto-layout implementation notes từ C6
 
