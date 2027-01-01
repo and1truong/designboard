@@ -85,7 +85,7 @@ function gradientDefinition(gradient: ShapeGradient, id: string): string {
   return `<radialGradient id="${id}" cx="${numberText(gradient.centerX)}" cy="${numberText(gradient.centerY)}" r="${numberText(gradient.radius)}" fx="${numberText(gradient.centerX)}" fy="${numberText(gradient.centerY)}">${stops}</radialGradient>`;
 }
 
-function paintAttributes(element: ShapeElement | VectorElement, warnings: string[]): string {
+function paintAttributes(element: ShapeElement | VectorElement): string {
   const fill = element.gradient ? `url(#wriven-gradient-${element.id})` : element.fill;
   const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
   const strokeOpacity = element.strokeWidth > 0 && element.strokeOpacity < 1 ? ` stroke-opacity="${numberText(element.strokeOpacity)}"` : '';
@@ -111,7 +111,7 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${element.letterSpacing ? ` letter-spacing="${numberText(element.letterSpacing)}"` : ''}${transformAttribute(element)}>${escapeXml(element.content)}</text>`;
   }
   if (element.type === 'layout') {
-    const paint = paintAttributes(element as unknown as ShapeElement, warnings);
+    const paint = paintAttributes(element as unknown as ShapeElement);
     const layoutMetadata = ` data-wriven-layout="true" data-wriven-direction="${element.direction}" data-wriven-padding="${escapeXml(JSON.stringify(element.padding))}" data-wriven-gap="${numberText(element.gap)}" data-wriven-justify="${element.justify}" data-wriven-align="${element.align}" data-wriven-fill-opacity="${numberText(element.fillOpacity)}" data-wriven-children="${escapeXml(JSON.stringify(element.children))}"`;
     return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${paint}${layoutMetadata}${transformAttribute(element)}/>`;
   }
@@ -122,7 +122,7 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     const metadata = ` data-wriven-vector="true" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-fill="${element.fill}" data-wriven-closed="${element.closed ? 'true' : 'false'}" data-wriven-points="${escapeXml(JSON.stringify(element.points))}"${element.gradient ? ` data-wriven-gradient="${escapeXml(JSON.stringify(element.gradient))}"` : ''}`;
     return `${indent}<path${commonAttributes(element)}${hidden} d="${escapeXml(vectorScenePathData(element))}"${fillAttribute}${stroke}${strokeOpacity}${metadata}${transformAttribute(element)}/>`;
   }
-  const paint = paintAttributes(element, warnings);
+  const paint = paintAttributes(element);
   if (element.type === 'rectangle') {
     const radius = element.radius > 0 ? ` rx="${numberText(element.radius)}" ry="${numberText(element.radius)}"` : '';
     return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${radius}${paint}${transformAttribute(element)}/>`;
@@ -842,7 +842,7 @@ function importNodes(nodes: XmlNode[], context: {
       unsupportedAttrs(tag, attrs, context.warnings, id);
       const width = numberAttr(attrs, 'data-wriven-width', Math.max(20, content.length * fontSize * 0.58));
       const height = numberAttr(attrs, 'data-wriven-height', fontSize * 1.2);
-      const sourceX = attr(attrs, 'data-wriven-gradient', 'data-wriven-x') !== undefined ? numberAttr(attrs, 'data-wriven-gradient', 'data-wriven-x') : numberAttr(attrs, 'x');
+      const sourceX = attr(attrs, 'data-wriven-x') !== undefined ? numberAttr(attrs, 'data-wriven-x') : numberAttr(attrs, 'x');
       const sourceY = attr(attrs, 'data-wriven-y') !== undefined ? numberAttr(attrs, 'data-wriven-y') : numberAttr(attrs, 'y') - fontSize;
       frame = transformedFrame(sourceX, sourceY, width, height, matrix, context.warnings, rawId);
       const anchor = style['text-anchor'] ?? attr(attrs, 'text-anchor');
