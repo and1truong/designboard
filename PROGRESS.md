@@ -2,6 +2,15 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #45 nested auto-layout containers — DONE
+
+- Status: **DONE**. Production **App v75 / alpha.47 / port 4247**.
+- Solver outer-first ordering; fill/stretch resize propagation through nesting; cycle prevention (schema invariant + command validation, friendly GUI error); recursive subtree duplication (core + clipboard); GUI: "Add to layout" vs "Wrap in new layout" disambiguation (evidence-driven design fix — first deploy only offered add-into).
+- Evidence: Wrap creates correct 2-level hierarchy; outer +120 resize propagates exact +120 into nested inner frame; cycle rejection atomic with unchanged document; visible Ctrl+C/V duplicates all 5 subtree nodes remapped; undo/redo/save/reload exact; console 0/0/0.
+- Tests: 26 files / 238 tests pass (5 new unit + 1 new e2e). Commits: nested solver + alpha.46, type fixes, Wrap button + e2e + alpha.47.
+- Recordings: rec-4d026028 (FAIL evidence), rec-7bbf731c (PASS).
+
+
 ## 2027-01-02 — #57 object drag ±1px rounding noise — DONE
 
 - Status: **DONE**. Production **App v73 / alpha.45 / port 4245**.
