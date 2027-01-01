@@ -3,6 +3,8 @@
 Curated review notes for decisions, caveats, tech debt và operational gotchas. Không thay thế `GOAL.md`/`PROGRESS.md`: file này giữ những điểm đáng nhớ khi review hoặc tiếp tục phát triển.
 
 ## Hiện trạng cần nhớ
+- 2027-01-01: C4a page-frame inheritance: `document.width/height/background` chỉ là defaults; optional `page.width/height/background` là overrides. Mọi renderer/exporter/validation/layout/page UI phải resolve qua `getPageFrame(document, pageId)`; `null` trong `page.update` xóa override để inherit lại. Không đọc document dimensions trực tiếp cho active artboard.
+- 2027-01-01: C4a page strip làm viewport nhỏ hơn nên fit zoom thường fractional. Browser coordinate regression không được dùng label zoom đã round theo phần trăm; `.zoom-value` expose `data-zoom` exact và drag assertions cho phép sai số tối đa khoảng 2 scene px do fractional CSS/browser input rounding. Page thumbnails render thật qua shared Fabric export service, cache theo page+elements+asset fingerprint và chờ `document.fonts.ready`; nếu đổi font/render pipeline cần review cache key.
 
 - 2026-12-31: Production hiện là single-node `node:sqlite` + in-memory rate limiting. Đây là MVP infrastructure, chưa phải HA/managed cloud; ticket scaling ở issue #7.
 - 2026-12-31: Collaboration là polling/snapshot-based với conflict detection, không phải realtime CRDT; ticket evaluation ở issue #10.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, BringToFront, FlipHorizontal2, FlipVertical2, SendToBack } from 'lucide-react';
 import { animatedElements } from '../editor/animation';
 import { parseDataRows } from '../editor/dataBinding';
-import type { DesignElement, ImageElement, ShapeElement, TextElement } from '../editor/models/document';
+import { getActivePageId, getPage, getPageFrame, type DesignElement, type ImageElement, type ShapeElement, type TextElement } from '../editor/models/document';
 import type { ShapeGradient } from '../editor/models/paint';
 import { cloudService, type CloudWorkspaceDetails, type CloudWorkspaceMember } from '../editor/services/CloudService';
 import { useEditorStore } from '../stores/editorStore';
@@ -1158,14 +1158,30 @@ function DocumentProperties() {
   const showValidation = () => {
     setAgentOutput(JSON.stringify(useEditorStore.getState().validateDesign(), null, 2));
   };
+  const activePageId = getActivePageId(document);
+  const activePage = getPage(document, activePageId);
+  const activeFrame = getPageFrame(document, activePageId);
   return (
     <div className="properties-content">
-      <h2>Document</h2>
+      <h2>Document defaults</h2>
       <div className="field-grid">
         <NumberField label="Width" value={document.width} min={100} onCommit={(width) => execute({ type: 'document.resize', payload: { width, height: document.height } })} />
         <NumberField label="Height" value={document.height} min={100} onCommit={(height) => execute({ type: 'document.resize', payload: { width: document.width, height } })} />
       </div>
       <ColorField label="Background" value={document.background} onCommit={(color) => execute({ type: 'document.background', payload: { color } })} />
+      <section className="page-settings">
+        <h3>Active page</h3>
+        <p className="helper-text"><strong>{activePage.name}</strong> · effective {activeFrame.width} × {activeFrame.height}px{activePage.width === undefined && activePage.height === undefined && activePage.background === undefined ? ' · inheriting document defaults' : ' · custom override'}</p>
+        <div className="field-grid">
+          <NumberField label="Page width" value={activeFrame.width} min={100} onCommit={(width) => execute({ type: 'page.update', payload: { id: activePageId, width } })} />
+          <NumberField label="Page height" value={activeFrame.height} min={100} onCommit={(height) => execute({ type: 'page.update', payload: { id: activePageId, height } })} />
+        </div>
+        <ColorField label="Page background" value={activeFrame.background} onCommit={(background) => execute({ type: 'page.update', payload: { id: activePageId, background } })} />
+        <div className="quick-row">
+          <button className="mini-button" onClick={() => execute({ type: 'page.update', payload: { id: activePageId, width: null, height: null } })}>Inherit size</button>
+          <button className="mini-button" onClick={() => execute({ type: 'page.update', payload: { id: activePageId, background: null } })}>Inherit background</button>
+        </div>
+      </section>
       <GenerateSection />
       <BulkSection />
       <AnimationPlaybackSection />

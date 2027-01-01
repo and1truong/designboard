@@ -2,6 +2,7 @@ import {
   cloneDocument,
   createEmptyDocument,
   createId,
+  createUniqueId,
   validateDocument,
   getActivePageId,
   getPageElements,
@@ -635,12 +636,19 @@ export class EditorCore {
           name: String(payload.name ?? `${source.name} copy`),
         };
         const groupMap = new Map<string, string>();
+        const takenElementIds = new Set(this.document.elements.map((element) => element.id));
+        const takenGroupIds = new Set(this.document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
         const copies = getPageElements(this.document, sourceId).map((element) => {
           const copy = cloneElement(element);
-          copy.id = createId(element.type);
+          copy.id = createUniqueId(element.type, takenElementIds);
+          takenElementIds.add(copy.id);
           copy.pageId = id;
           if (copy.groupId) {
-            if (!groupMap.has(copy.groupId)) groupMap.set(copy.groupId, createId('group'));
+            if (!groupMap.has(copy.groupId)) {
+              const groupId = createUniqueId('group', takenGroupIds);
+              takenGroupIds.add(groupId);
+              groupMap.set(copy.groupId, groupId);
+            }
             copy.groupId = groupMap.get(copy.groupId);
           }
           return copy;
@@ -785,7 +793,7 @@ export class EditorCore {
         const id = String(payload.id);
         const source = this.requireElement(id);
         const copy = cloneElement(source);
-        copy.id = String(payload.newId ?? createId(source.type));
+        copy.id = String(payload.newId ?? createUniqueId(source.type, new Set(this.document.elements.map((element) => element.id))));
         copy.x += Number(payload.offsetX ?? 24);
         copy.y += Number(payload.offsetY ?? 24);
         copy.name = source.name ? `${source.name} copy` : undefined;
@@ -863,8 +871,9 @@ export class EditorCore {
         const edge = String(payload.edge ?? payload.axis ?? 'centerX');
         const elements = ids.map((id) => this.requireElement(id));
         if (!elements.length) throw new Error('layout.align requires at least one element');
-        const frame = elements.length === 1
-          ? { x: 0, y: 0, ...(() => { const pageFrame = getPageFrame(this.document, elements[0].pageId); return { width: pageFrame.width, height: pageFrame.height }; })() }
+        const singlePageFrame = elements.length === 1 ? getPageFrame(this.document, elements[0].pageId) : undefined;
+        const frame = singlePageFrame
+          ? { x: 0, y: 0, width: singlePageFrame.width, height: singlePageFrame.height }
           : {
               x: Math.min(...elements.map((element) => element.x)),
               y: Math.min(...elements.map((element) => element.y)),

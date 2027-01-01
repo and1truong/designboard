@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
-import { getActivePageId, getPageElements } from '../editor/models/document';
+import { PageStrip } from './PageStrip';
+import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
 import { useEditorStore } from '../stores/editorStore';
 
@@ -54,7 +55,8 @@ export function Viewport() {
       if (!didInitialFit && rect.width > 500) {
         didInitialFit = true;
         const current = useEditorStore.getState().document;
-        requestAnimationFrame(() => renderer.fit(current.width, current.height));
+        const frame = getPageFrame(current);
+        requestAnimationFrame(() => renderer.fit(frame.width, frame.height));
       }
     });
     resizeObserver.observe(host);
@@ -169,8 +171,10 @@ export function Viewport() {
         <canvas ref={canvasRef} />
       </div>
 
+      <PageStrip />
+
       <div className="statusbar">
-        <span>{document.width} × {document.height}px</span>
+        <span>{getPageFrame(document).width} × {getPageFrame(document).height}px</span>
         <select
           className="page-select"
           value={getActivePageId(document)}
@@ -195,9 +199,12 @@ export function Viewport() {
         <button className="status-button" onClick={runValidation} title="Validate document"><ShieldCheck size={14} /> Validate</button>
         <div className="status-spacer" />
         <button className="icon-button small" onClick={() => zoomBy(1 / 1.2)} title="Zoom out"><Minus size={15} /></button>
-        <button className="zoom-value" onClick={() => rendererRef.current?.setZoom(1)}>{Math.round(zoom * 100)}%</button>
+        <button className="zoom-value" data-zoom={zoom} onClick={() => rendererRef.current?.setZoom(1)}>{Math.round(zoom * 100)}%</button>
         <button className="icon-button small" onClick={() => zoomBy(1.2)} title="Zoom in"><Plus size={15} /></button>
-        <button className="icon-button small" onClick={() => rendererRef.current?.fit(document.width, document.height)} title="Fit to screen"><Maximize size={15} /></button>
+        <button className="icon-button small" onClick={() => {
+          const frame = getPageFrame(document);
+          rendererRef.current?.fit(frame.width, frame.height);
+        }} title="Fit to screen"><Maximize size={15} /></button>
       </div>
 
       {validation && (

@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.16.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.17.
 
 The product is built around a shared editor engine for two clients:
 
@@ -37,6 +37,8 @@ npm run build
 PORT=4179 npm run start
 ```
 
+When deploying behind a reverse proxy or CDN, rate limiting uses the direct socket peer by default and ignores client-supplied `X-Forwarded-For`. Set `WRIVEN_TRUSTED_PROXIES` to a comma-separated list of exact proxy IP addresses (for example `127.0.0.1,::1`) only when those proxies are the immediate peer. The proxy/CDN must append or rewrite `X-Forwarded-For` with the real downstream peer; Wriven then strips trusted proxy hops from the right and uses the first untrusted client address. Do not set this variable for a direct internet-facing server.
+
 Run tests and lint:
 
 ```bash
@@ -59,7 +61,11 @@ wrivenStudio.execute({
 wrivenStudio.transaction('Create banner', commands, true) // dry run
 wrivenStudio.execute({
   type: 'page.add',
-  payload: { name: 'Version B' },
+  payload: { name: 'Version B', width: 1080, height: 1350, background: '#111827' },
+})
+wrivenStudio.execute({
+  type: 'page.reorder',
+  payload: { id: 'page_1', index: 1 },
 })
 wrivenStudio.generate('Create a luxury poster for Aurora Coffee launch', 1080, 1080)
 wrivenStudio.dataApply({ headline: 'AURORA LAUNCH', cta: 'SHOP NOW' })
@@ -116,7 +122,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 
 ## Editor capabilities
 
-- Multi-page documents: page add/select/rename/duplicate/delete, backward-compatible JSON migration, and agent commands `page.add`, `page.select`, `page.rename`, `page.duplicate`, `page.delete`. Pages currently share the document artboard size/background.
+- Mixed-size multi-page documents: page add/select/rename/update/reorder/duplicate/delete, backward-compatible JSON inheritance, raster page thumbnails, drag reorder, and agent commands `page.add`, `page.select`, `page.rename`, `page.update`, `page.reorder`, `page.duplicate`, `page.delete`. `document.width/height/background` are defaults; optional per-page overrides control the active artboard, validation/layout, thumbnails, browser export, SVG export, WebM export, MCP preview and headless page rendering.
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
 - Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.
 - Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.

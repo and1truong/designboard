@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
 import { commandRegistrySnapshot } from '../editor/core/commandRegistry';
-import { createEmptyDocument, type DesignAsset, type DesignDocument } from '../editor/models/document';
+import { createEmptyDocument, getPageFrame, type DesignAsset, type DesignDocument } from '../editor/models/document';
 import {
   hydrateAssetPaths,
   loadDocument,
@@ -49,7 +49,7 @@ function documentWithoutAssetPayloads(document: DesignDocument): DocumentWithout
 export function createDesignMcpServer(): McpServer {
   const server = new McpServer({
     name: 'wriven-design',
-    version: '1.0.0-alpha.16',
+    version: '1.0.0-alpha.17',
   });
   const cores = new Map<string, { core: EditorCore; mtimeMs: number }>();
 
@@ -288,11 +288,12 @@ export function createDesignMcpServer(): McpServer {
     },
     async ({ documentPath, width }) => {
       const document = await loadDocument(documentPath);
-      const scale = width / document.width;
+      const frame = getPageFrame(document);
+      const scale = width / frame.width;
       const png = await renderDocumentImage(document, 'png', scale);
       return jsonResult({
         width,
-        height: Math.round(document.height * scale),
+        height: Math.round(frame.height * scale),
         dataUrl: `data:image/png;base64,${png.toString('base64')}`,
       });
     },
