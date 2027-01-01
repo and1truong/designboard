@@ -24,11 +24,6 @@ function assignField(element: DesignElement, key: string, value: unknown): void 
   else target[key] = cloneValue(value);
 }
 
-function masterNode(document: DesignDocument, element: DesignElement): DesignElement | undefined {
-  if (!element.componentId || !element.componentNodeId) return undefined;
-  return document.components.find((component) => component.id === element.componentId)?.elements.find((node) => node.id === element.componentNodeId);
-}
-
 export function normalizeComponentOverrides(input: readonly string[] | undefined): string[] | undefined {
   const values = [...new Set((input ?? []).filter((key) => propagated.has(key)))];
   return values.length ? values : undefined;
