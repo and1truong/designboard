@@ -160,3 +160,6 @@ Các ticket đã đóng gần nhất: #20 rich-text range GUI parity, #21 style.
 - v25/v26: personal cloud design Delete bị disabled do predicate workspace-only; fixed bằng chỉ khóa Delete cho workspace non-owner.
 - v27: sau restore workspace, stale invite/share link UI từ workspace đã delete vẫn hiển thị dù backend rows không restore; fixed bằng derive link visibility từ current pending invites/share rows và scope feedback theo document.
 - v28: ngay sau delete workspace nhưng trước khi load document mới, share UI cũ vẫn còn vì refresh chỉ phụ thuộc document id; fixed bằng refresh share links theo cloud design membership/workspace role changes.
+- Vector direct-edit overlay là DOM/SVG trong `.canvas-host`, cố ý ngoài Fabric canvas objects để không thể pollute document/export rendering; production test assert 0 orange overlay pixels trong PNG export.
+- Space+drag pan trong Fabric clear selection vì click empty canvas; `FabricRenderer` backup active objects ở `mouse:down:before` và restore ở pan end, re-emit selection về store.
+- Vector node drag preview dùng transient shallow-copied Zustand document sync; canonical command chỉ commit một lần ở pointerup nên một drag = một undo entry.
