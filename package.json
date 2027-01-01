@@ -11,6 +11,7 @@
     "design": "tsx src/cli/design.ts",
     "mcp": "tsx src/mcp/designServer.ts",
     "test": "vitest run",
+    "bench:richtext": "tsx scripts/benchmarkRichText.ts",
     "server": "tsx src/server/cloudServer.ts",
     "start": "tsx src/server/cloudServer.ts",
     "generate:capabilities": "tsx scripts/generateCapabilityMatrix.ts",

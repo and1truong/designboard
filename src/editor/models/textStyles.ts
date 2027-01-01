@@ -42,14 +42,135 @@ function styleFromKey(key: string): RichTextStyle {
   return key ? JSON.parse(key) as RichTextStyle : {};
 }
 
+type StyleValue = string | number | boolean;
+
+type KeySegment = {
+  start: number;
+  end: number;
+  value: StyleValue;
+};
+
+type HeapEntry = {
+  index: number;
+  end: number;
+  value: StyleValue;
+};
+
+function heapPush(heap: HeapEntry[], entry: HeapEntry): void {
+  heap.push(entry);
+  let index = heap.length - 1;
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    if (heap[parent].index >= heap[index].index) break;
+    [heap[parent], heap[index]] = [heap[index], heap[parent]];
+    index = parent;
+  }
+}
+
+function heapPop(heap: HeapEntry[]): HeapEntry | undefined {
+  const top = heap[0];
+  const last = heap.pop();
+  if (heap.length && last) {
+    heap[0] = last;
+    let index = 0;
+    for (;;) {
+      const left = index * 2 + 1;
+      const right = left + 1;
+      let largest = index;
+      if (left < heap.length && heap[left].index > heap[largest].index) largest = left;
+      if (right < heap.length && heap[right].index > heap[largest].index) largest = right;
+      if (largest === index) break;
+      [heap[largest], heap[index]] = [heap[index], heap[largest]];
+      index = largest;
+    }
+  }
+  return top;
+}
+
+function clampRange(contentLength: number, range: TextStyleRange): { start: number; end: number } {
+  const start = Math.max(0, Math.min(contentLength, Math.floor(range.start)));
+  const end = Math.max(start, Math.min(contentLength, Math.ceil(range.end)));
+  return { start, end };
+}
+
+function segmentsForStyleKey(contentLength: number, ranges: TextStyleRange[], key: RichTextStyleKey): KeySegment[] {
+  const startEvents = new Map<number, HeapEntry[]>();
+  const positions = new Set<number>();
+  ranges.forEach((range, index) => {
+    const value = canonicalStyle(range.style)[key] as StyleValue | undefined;
+    if (value === undefined) return;
+    const { start, end } = clampRange(contentLength, range);
+    if (start === end) return;
+    const entry = { index, end, value };
+    const existing = startEvents.get(start);
+    if (existing) existing.push(entry);
+    else startEvents.set(start, [entry]);
+    positions.add(start);
+    positions.add(end);
+  });
+  if (!positions.size) return [];
+
+  const sortedPositions = [...positions].sort((left, right) => left - right);
+  const active: HeapEntry[] = [];
+  const segments: KeySegment[] = [];
+  for (let positionIndex = 0; positionIndex < sortedPositions.length; positionIndex += 1) {
+    const position = sortedPositions[positionIndex];
+    while (active.length && active[0].end <= position) heapPop(active);
+    for (const entry of startEvents.get(position) ?? []) heapPush(active, entry);
+    const next = sortedPositions[positionIndex + 1];
+    if (next !== undefined && active.length) {
+      segments.push({ start: position, end: next, value: active[0].value });
+    }
+  }
+  return segments;
+}
+
+function normalizedRangesFromSegments(contentLength: number, segmentsByKey: Map<RichTextStyleKey, KeySegment[]>): TextStyleRange[] {
+  const positions = new Set<number>([0, contentLength]);
+  for (const segments of segmentsByKey.values()) {
+    for (const segment of segments) {
+      positions.add(segment.start);
+      positions.add(segment.end);
+    }
+  }
+  const sortedPositions = [...positions].sort((left, right) => left - right);
+  const pointers = new Map<RichTextStyleKey, number>();
+  const normalized: TextStyleRange[] = [];
+
+  for (let positionIndex = 0; positionIndex + 1 < sortedPositions.length; positionIndex += 1) {
+    const start = sortedPositions[positionIndex];
+    const end = sortedPositions[positionIndex + 1];
+    if (start >= contentLength) break;
+    const style: RichTextStyle = {};
+    for (const key of STYLE_KEYS) {
+      const segments = segmentsByKey.get(key) ?? [];
+      let pointer = pointers.get(key) ?? 0;
+      while (pointer < segments.length && segments[pointer].end <= start) pointer += 1;
+      pointers.set(key, pointer);
+      const segment = segments[pointer];
+      if (segment && segment.start <= start && segment.end > start) {
+        (style as Record<string, unknown>)[key] = segment.value;
+      }
+    }
+    if (!Object.keys(style).length) continue;
+    const canonical = canonicalStyle(style);
+    const previous = normalized[normalized.length - 1];
+    if (previous && previous.end === start && keyForStyle(previous.style) === keyForStyle(canonical)) {
+      previous.end = end;
+    } else {
+      normalized.push({ start, end, style: canonical });
+    }
+  }
+  return normalized;
+}
+
 function expandedStyleKeys(content: string, ranges: TextStyleRange[]): string[] {
   const keys = Array.from({ length: content.length }, () => '');
   for (const range of ranges) {
-    const start = Math.max(0, Math.min(content.length, Math.floor(range.start)));
-    const end = Math.max(start, Math.min(content.length, Math.ceil(range.end)));
-    for (let index = start; index < end; index += 1) {
-      keys[index] = keyForStyle({ ...styleFromKey(keys[index]), ...range.style });
-    }
+    const key = keyForStyle(range.style);
+    if (!key) continue;
+    const { start, end } = clampRange(content.length, range);
+    for (let index = start; index < end; index += 1) keys[index] = key;
   }
   return keys;
 }
@@ -69,7 +190,13 @@ function rangesFromStyleKeys(keys: string[]): TextStyleRange[] {
 }
 
 export function normalizeTextStyleRanges(content: string, ranges: TextStyleRange[] = []): TextStyleRange[] {
-  return rangesFromStyleKeys(expandedStyleKeys(content, ranges));
+  if (!content.length || !ranges.length) return [];
+  const segmentsByKey = new Map<RichTextStyleKey, KeySegment[]>();
+  for (const key of STYLE_KEYS) {
+    const segments = segmentsForStyleKey(content.length, ranges, key);
+    if (segments.length) segmentsByKey.set(key, segments);
+  }
+  return normalizedRangesFromSegments(content.length, segmentsByKey);
 }
 
 export function scaleTextStyleRanges(
