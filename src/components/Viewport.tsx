@@ -291,7 +291,7 @@ export function Viewport() {
         <canvas ref={canvasRef} />
         {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} selectedNodeIndex={vectorNodeSelection?.id === selectedIds[0] ? vectorNodeSelection.index : undefined} onNodeSelectionChange={handleVectorNodeSelection} />}
         {imagePanModeId && <ImagePanOverlay key={imagePanModeId} renderer={rendererInstance} imageId={imagePanModeId} />}
-        {rendererInstance && Object.values(livePresences).filter((person) => person.x !== undefined && person.y !== undefined && (!person.pageId || person.pageId === activePageId)).map((person) => {
+        {rendererInstance && presenceTick >= 0 && Object.values(livePresences).filter((person) => person.x !== undefined && person.y !== undefined && (!person.pageId || person.pageId === activePageId)).map((person) => {
           const point = rendererInstance.sceneToClient({ x: person.x ?? 0, y: person.y ?? 0 });
           return (
             <div key={person.clientId} className="remote-presence-cursor" data-testid="remote-presence" data-user={person.name} style={{ left: point.x, top: point.y, borderColor: person.color }}>
