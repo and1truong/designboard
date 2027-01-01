@@ -40,8 +40,15 @@ describe('EditorCore command coverage audit', () => {
       { type: 'element.create', payload: { id: 'shape_b', type: 'ellipse', x: 280, y: 220, width: 120, height: 90, fill: '#222222', role: 'decoration' } },
       { type: 'element.create', payload: { id: 'shape_c', type: 'line', x: 680, y: 240, width: 140, height: 4, stroke: '#333333', strokeWidth: 4, role: 'decoration' } },
       { type: 'element.create', payload: { id: 'image', type: 'image', assetId: 'asset_coverage', x: 80, y: 380, width: 100, height: 80, cropX: 5, cropY: 5, cropWidth: 80, cropHeight: 60, panX: 12, panY: -6, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 }, role: 'image' } },
+      { type: 'element.create', payload: { id: 'vector_1', type: 'vector', x: 480, y: 380, width: 160, height: 100, closed: true, points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.4 }, { x: 0.4, y: 0.9 }], role: 'decoration' } },
       { type: 'element.update', payload: { id: 'headline', x: 90 } },
       { type: 'text.format', payload: { id: 'headline', start: 0, end: 2, style: { fontWeight: 700, color: '#4F46E5' } } },
+      { type: 'vector.addNode', payload: { id: 'vector_1', index: 1, x: 0.5, y: 0.5, outX: 0.1, outY: -0.1 } },
+      { type: 'vector.moveNode', payload: { id: 'vector_1', index: 0, x: 0.2, y: 0.2 } },
+      { type: 'vector.setNodeHandles', payload: { id: 'vector_1', index: 1, in: { x: -0.2, y: 0.1 }, out: { x: 0.2, y: -0.1 } } },
+      { type: 'vector.setClosed', payload: { id: 'vector_1', closed: false } },
+      { type: 'vector.setClosed', payload: { id: 'vector_1', closed: true } },
+      { type: 'vector.deleteNode', payload: { id: 'vector_1', index: 1 } },
       { type: 'element.style', payload: { id: 'shape_a', fill: '#123456' } },
       { type: 'style.set', payload: { id: 'shape_a', opacity: 0.9 } },
       { type: 'transform.move', payload: { id: 'shape_a', x: 100, y: 230 } },
@@ -91,7 +98,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(60);
+    expect(expected).toHaveLength(65);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

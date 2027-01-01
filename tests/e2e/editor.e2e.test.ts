@@ -305,6 +305,160 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('edits vector nodes and handles through GUI, round-trips SVG, and preserves render parity', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 320, height: 240, name: 'vector-gui-regression' } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.getByTitle('Vector (P)').click();
+    await clickScene(page, 160, 120);
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.type === 'vector'));
+    let doc = await documentState(page);
+    const vector = doc.elements.find((element: any) => element.type === 'vector');
+    expect(vector).toMatchObject({ type: 'vector', closed: true });
+    expect(vector.points).toHaveLength(3);
+    const initialPixelProbe = await page.evaluate(async () => {
+      const dataUrl = await (window as any).wrivenStudio.exportPng(1);
+      const image = new Image();
+      image.src = dataUrl;
+      await image.decode();
+      const canvas = window.document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const sample = (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data);
+      return { inside: sample(160, 150), outside: sample(10, 10), width: canvas.width, height: canvas.height };
+    });
+    expect(initialPixelProbe).toMatchObject({ width: 320, height: 240 });
+    expect(initialPixelProbe.inside.slice(0, 3)).toEqual([139, 92, 246]);
+    expect(initialPixelProbe.outside.slice(0, 3)).toEqual([255, 255, 255]);
+    await page.getByRole('button', { name: 'Edit vector nodes' }).click();
+    const vectorDialog = page.getByRole('dialog', { name: 'Edit vector nodes' });
+    await vectorDialog.getByLabel('Node X', { exact: true }).fill('0.1');
+    await vectorDialog.getByLabel('Node X', { exact: true }).press('Enter');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return Math.abs(element?.points?.[0]?.x - 0.1) < 0.001;
+    }, vector.id);
+    await vectorDialog.getByLabel('Out handle enabled', { exact: true }).click();
+    await vectorDialog.getByLabel('Out handle enabled', { exact: true }).click();
+    await vectorDialog.getByLabel('Out handle Y', { exact: true }).fill('-0.25');
+    await vectorDialog.getByLabel('Out handle Y', { exact: true }).press('Enter');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return Math.abs((element?.points?.[0]?.outY ?? 0) + 0.25) < 0.001;
+    }, vector.id);
+    const negativeHandleProbe = await page.evaluate(async (id) => {
+      const dataUrl = await (window as any).wrivenStudio.exportPng(1);
+      const image = new Image();
+      image.src = dataUrl;
+      await image.decode();
+      const canvas = window.document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let minY = canvas.height;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          const offset = (y * canvas.width + x) * 4;
+          if ((pixels[offset] < 245 || pixels[offset + 1] < 245 || pixels[offset + 2] < 245) && pixels[offset + 3] > 0) {
+            minY = Math.min(minY, y);
+          }
+        }
+      }
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return { minY, frameY: element.y };
+    }, vector.id);
+    expect(negativeHandleProbe.minY).toBeLessThan(negativeHandleProbe.frameY);
+
+    await vectorDialog.getByRole('button', { name: 'Add node' }).click();
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.points?.length === 4;
+    }, vector.id);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.points?.length === 3;
+    }, vector.id);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.points?.length === 4;
+    }, vector.id);
+    await vectorDialog.getByRole('button', { name: 'Delete node' }).click();
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.points?.length === 3;
+    }, vector.id);
+    await vectorDialog.getByLabel('Closed path', { exact: true }).click();
+    doc = await documentState(page);
+    const edited = elementById(doc, vector.id);
+    expect(edited.closed).toBe(false);
+    expect(edited.points[0]).toMatchObject({ x: 0.1, outY: -0.25 });
+    await vectorDialog.getByLabel('Close vector node editor').click();
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTitle('Export editable SVG subset').click(),
+    ]);
+    const exportedPath = await download.path();
+    const exportedSvg = await readFile(exportedPath, 'utf8');
+    expect(exportedSvg).toContain('<path');
+    expect(exportedSvg).toContain('data-wriven-vector="true"');
+    expect(exportedSvg).toContain('&quot;outY&quot;:-0.25');
+
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 320, height: 240, name: 'vector-svg-target' } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.locator('input[accept="image/svg+xml,.svg"]').setInputFiles(exportedPath);
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.type === 'vector'));
+    doc = await documentState(page);
+    const imported = doc.elements.find((element: any) => element.type === 'vector');
+    expect(imported.points).toEqual(edited.points);
+    expect(imported.closed).toBe(false);
+
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(doc, 'png', 1);
+    const comparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = window.document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      let changed = 0;
+      let ink = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+        if (browserImage.data[index] < 245 || browserImage.data[index + 1] < 245 || browserImage.data[index + 2] < 245) ink += 1;
+      }
+      return { width: browserImage.width, height: browserImage.height, changed, ink };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(comparison).toMatchObject({ width: 320, height: 240, changed: 0 });
+    expect(comparison.ink).toBeGreaterThan(100);
+    await page.context().close();
+  }, 40000);
+
   it('dirty-renders overlap delete, undo and drag without ghosts', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {

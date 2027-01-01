@@ -7,15 +7,17 @@ import {
   Group,
   LayoutManager,
   Line,
+  Path,
   Rect,
   Shadow,
   Textbox,
   filters as fabricFilters,
   type FabricObject,
 } from 'fabric';
-import type { DesignDocument, DesignElement, ShapeElement } from '../models/document';
+import type { DesignDocument, DesignElement, ShapeElement, VectorElement } from '../models/document';
 import type { ShapeGradient } from '../models/paint';
 import { normalizeTextStyleRanges, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
+import { vectorFramePathData } from '../models/vector';
 
 const fabricImageElementCache = new Map<string, Promise<HTMLImageElement>>();
 
@@ -97,7 +99,7 @@ function fabricGradientForShape(gradient: ShapeGradient, opacityMultiplier = 1):
   });
 }
 
-function fabricFillForShape(element: ShapeElement): ShapePaint {
+function fabricFillForShape(element: ShapeElement | VectorElement): ShapePaint {
   return element.gradient ? fabricGradientForShape(element.gradient) : element.fill;
 }
 
@@ -166,7 +168,7 @@ function groupImageInFrame(image: FabricImage, element: Extract<DesignElement, {
   return group;
 }
 
-function strokePaintForShape(element: ShapeElement, useGradient = false): ShapePaint {
+function strokePaintForShape(element: ShapeElement | VectorElement, useGradient = false): ShapePaint {
   if (useGradient && element.gradient) return fabricGradientForShape(element.gradient, element.strokeOpacity ?? 1);
   return colorWithOpacity(element.stroke, element.strokeOpacity ?? 1);
 }
@@ -375,6 +377,34 @@ export async function createFabricObject(element: DesignElement, document: Desig
       strokeWidth: element.strokeWidth,
     });
     return mark(object, element);
+  }
+
+  if (element.type === 'vector') {
+    const path = new Path(vectorFramePathData(element), {
+      fill: element.closed ? fabricFillForShape(element) : 'transparent',
+      stroke: element.strokeWidth > 0 ? strokePaintForShape(element) : 'transparent',
+      strokeWidth: element.strokeWidth,
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
+      strokeUniform: true,
+      selectable: false,
+      evented: false,
+    });
+    const pathOffset = (path as unknown as { pathOffset?: { x: number; y: number } }).pathOffset ?? { x: 0, y: 0 };
+    path.set({
+      left: pathOffset.x - element.width / 2,
+      top: pathOffset.y - element.height / 2,
+      originX: 'center',
+      originY: 'center',
+    });
+    const group = new Group([path], {
+      ...commonOptions(element),
+      width: Math.max(1, element.width),
+      height: Math.max(1, element.height),
+      layoutManager: new LayoutManager(new FixedLayout()),
+      subTargetCheck: false,
+    });
+    return mark(group, element);
   }
 
   if (element.type === 'line') {

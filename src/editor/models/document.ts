@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { normalizeTextStyleRanges, textStyleRangeSchema } from './textStyles';
 import { hexColorSchema, normalizeShapeGradient, shapeGradientSchema } from './paint';
 import { imageAdjustmentsSchema, imageMaskSchema } from './imageEdit';
+import { vectorPointSchema } from './vector';
 
 export const DOCUMENT_SCHEMA_VERSION = 1;
 
@@ -101,10 +102,25 @@ export const shapeElementSchema = baseElementSchema.extend({
   radius: z.number().min(0).default(0),
 });
 
+export const vectorElementSchema = baseElementSchema.extend({
+  type: z.literal('vector'),
+  points: z.array(vectorPointSchema).min(2).max(200).default([
+    { x: 0, y: 0.5 },
+    { x: 1, y: 0.5 },
+  ]),
+  closed: z.boolean().default(false),
+  fill: hexColor.default('#6366F1'),
+  gradient: shapeGradientSchema.optional(),
+  stroke: hexColor.default('#111827'),
+  strokeWidth: z.number().min(0).default(0),
+  strokeOpacity: z.number().min(0).max(1).default(1),
+});
+
 export const designElementSchema = z.discriminatedUnion('type', [
   textElementSchema,
   imageElementSchema,
   shapeElementSchema,
+  vectorElementSchema,
 ]);
 
 export const assetSchema = z.object({
@@ -145,6 +161,7 @@ export const designDocumentSchema = z.object({
 export type TextElement = z.infer<typeof textElementSchema>;
 export type ImageElement = z.infer<typeof imageElementSchema>;
 export type ShapeElement = z.infer<typeof shapeElementSchema>;
+export type VectorElement = z.infer<typeof vectorElementSchema>;
 export type DesignElement = z.infer<typeof designElementSchema>;
 export type ElementAnimation = z.infer<typeof animationSchema>;
 export type DesignAsset = z.infer<typeof assetSchema>;
@@ -153,7 +170,8 @@ export type DesignDocument = z.infer<typeof designDocumentSchema>;
 
 export type ElementPatch = Partial<Omit<TextElement, 'type' | 'id'>> &
   Partial<Omit<ImageElement, 'type' | 'id'>> &
-  Partial<Omit<ShapeElement, 'type' | 'id'>>;
+  Partial<Omit<ShapeElement, 'type' | 'id'>> &
+  Partial<Omit<VectorElement, 'type' | 'id'>>;
 
 export function createId(prefix = 'el'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -402,7 +420,7 @@ export function validateDocument(input: unknown): DesignDocument {
   }
   for (const element of parsed.elements) {
     if (element.type === 'text') element.styleRanges = normalizeTextStyleRanges(element.content, element.styleRanges);
-    if ((element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line') && element.gradient) {
+    if ((element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector') && element.gradient) {
       element.gradient = normalizeShapeGradient(element.gradient);
     }
   }

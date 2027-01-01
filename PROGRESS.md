@@ -38,6 +38,16 @@
 
 
 
+## C5 — vector và Bézier
+
+Phạm vi đợt này: semantic vector element có các node normalized trong khung element; mỗi node có incoming/outgoing Bézier handle offsets; commands canonical cho thêm/di chuyển/xóa node, chỉnh handles và đóng/mở đường; GUI numeric node editor trong Properties cùng vector insertion tool; Fabric/SVG render geometry nhất quán; export→import SVG giữ editable vector.
+
+Quyết định thiết kế ban đầu: node positions lưu normalized `0..1` theo width/height để resize object scale hình học nhất quán; handles cũng là offsets normalized theo width/height tương ứng. MVP GUI chỉnh node/handle bằng bảng numeric trong Properties thay vì direct canvas pen/handle editing; giới hạn này sẽ được ghi rõ nếu chưa nâng cấp trong đợt này.
+
+### Kết quả code/test
+
+Đang implement.
+
 ## C4c — multi-format variants và export ZIP
 
 Phạm vi đợt này: từ một source page tạo nhiều format variants trong một mutation/undo step; giữ aspect ratio ảnh và crop editable độc lập; cảnh báo text overflow/outside safe area; preview từng page; export current/selected/all pages thành PNG/JPEG trong ZIP ordered unique names; headless export theo page ID; GUI ↔ SDK/CLI/MCP parity.

@@ -6,6 +6,7 @@ import { SVG_SUPPORT_SUMMARY } from '../../src/editor/models/svgDocument';
 describe('SVG import/export subset', () => {
   it('publishes the initial supported subset and security boundaries', () => {
     expect(SVG_SUPPORT_SUMMARY).toContain('rect, circle, ellipse, line');
+    expect(SVG_SUPPORT_SUMMARY).toContain('M/L/C/Z vector paths');
     expect(SVG_SUPPORT_SUMMARY).toContain('single-style text');
     expect(SVG_SUPPORT_SUMMARY).toContain('groups');
     expect(SVG_SUPPORT_SUMMARY).toContain('translate/scale/rotate');
@@ -96,12 +97,12 @@ describe('SVG import/export subset', () => {
 
   it('warns for unsupported elements and attributes instead of silently pretending support', () => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'Warnings'));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="box" x="1" y="2" width="20" height="10" stroke-dasharray="2 2"/><path d="M0 0L10 10"/><image href="data:image/png;base64,AAAA"/></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="box" x="1" y="2" width="20" height="10" stroke-dasharray="2 2"/><path d="M0 0Q10 10 20 0"/><image href="data:image/png;base64,AAAA"/></svg>`;
     const result = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg } });
     expect(result.ok).toBe(true);
     expect(result.data?.elementIds).toEqual(['svg_box']);
     expect(result.data?.warnings.join('\n')).toContain('unsupported rect attribute "stroke-dasharray" ignored');
-    expect(result.data?.warnings.join('\n')).toContain('unsupported SVG element <path> skipped');
+    expect(result.data?.warnings.join('\n')).toContain('SVG path command Q is outside');
     expect(result.data?.warnings.join('\n')).toContain('unsupported SVG element <image> skipped');
   });
 

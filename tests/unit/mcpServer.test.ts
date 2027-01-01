@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(60);
+    expect(registry).toHaveLength(65);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -86,6 +86,9 @@ describe('Wriven design MCP server', () => {
           { type: 'asset.import', payload: { asset: { id: 'mcp_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
           { type: 'element.create', payload: { id: 'mcp_image', type: 'image', assetId: 'mcp_asset', x: 760, y: 740, width: 160, height: 120, cropX: 8, cropWidth: 72, panX: -12, panY: 9, mask: { type: 'rectangle', radius: 18 }, adjustments: { brightness: -0.2, contrast: 0.3 } } },
           { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'MCP POSTER', x: 140, y: 420, width: 800, height: 110, fontSize: 72, fontWeight: 800, color: '#FFFFFF', align: 'center', role: 'headline' } },
+          { type: 'element.create', payload: { id: 'mcp_vector', type: 'vector', x: 120, y: 120, width: 180, height: 120, points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.4 }, { x: 0.4, y: 0.9 }], closed: true, fill: '#AA44FF', strokeWidth: 4, role: 'decoration' } },
+          { type: 'vector.addNode', payload: { id: 'mcp_vector', index: 1, x: 0.55, y: 0.5, outX: 0.12, outY: -0.12 } },
+          { type: 'vector.setNodeHandles', payload: { id: 'mcp_vector', index: 0, out: { x: 0.18, y: 0.2 } } },
           { type: 'text.format', payload: { id: 'headline', start: 0, end: 3, style: { fontWeight: 700, fontStyle: 'italic' } } },
           { type: 'element.create', payload: { id: 'cta', type: 'rectangle', x: 420, y: 600, width: 240, height: 72, fill: '#6366F1', gradient: { type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7, stops: [{ offset: 0, color: '#FFFFFF' }, { offset: 0.4, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#312E81' }] }, strokeOpacity: 0.75, role: 'cta', shadow: { color: '#000000', opacity: 0.45, blur: 12, offsetX: 0, offsetY: 6 } } },
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
@@ -97,10 +100,10 @@ describe('Wriven design MCP server', () => {
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(13);
+    expect(applied.results).toHaveLength(16);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
-    expect(inspected.elementCount).toBe(4);
+    expect(inspected.elementCount).toBe(5);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements.find((element: { id: string }) => element.id === 'headline')).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
     expect(inspected.pages.find((page: { id: string }) => page.id === 'page_2')).toMatchObject({ width: 900, height: 1200, background: '#0F172A', effectiveWidth: 900, effectiveHeight: 1200, effectiveBackground: '#0F172A' });
@@ -116,20 +119,25 @@ describe('Wriven design MCP server', () => {
     expect(cta.gradient).toMatchObject({ type: 'radial', centerX: 0.5, centerY: 0.5, radius: 0.7 });
     expect(cta.gradient.stops).toHaveLength(3);
     expect(persisted.elements.find((element: { id: string }) => element.id === 'svg_mcp_svg_box')).toMatchObject({ type: 'rectangle', x: 20, y: 20, width: 30, height: 20, fill: '#00AAFF' });
+    const vector = persisted.elements.find((element: { id: string }) => element.id === 'mcp_vector');
+    expect(vector).toMatchObject({ type: 'vector', closed: true, fill: '#AA44FF' });
+    expect(vector.points).toHaveLength(4);
+    expect(vector.points[0]).toMatchObject({ outX: 0.18, outY: 0.2 });
+    expect(vector.points[1]).toMatchObject({ x: 0.55, y: 0.5, outX: 0.12, outY: -0.12 });
 
     const found = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, role: 'headline' } }));
     expect(found).toHaveLength(1);
     const foundGroup = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, groupId: 'hero_group' } }));
     expect(foundGroup).toHaveLength(2);
     const foundPage = payload(await client.callTool({ name: 'find_elements', arguments: { documentPath, pageId: 'page_2' } }));
-    expect(foundPage).toHaveLength(4);
+    expect(foundPage).toHaveLength(5);
 
     const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
     expect(undone.changed).toBe(true);
     expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(0);
     const redone = payload(await client.callTool({ name: 'redo', arguments: { documentPath } }));
     expect(redone.changed).toBe(true);
-    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(4);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } })).elementCount).toBe(5);
 
     const validated = payload(await client.callTool({ name: 'validate_design', arguments: { documentPath } }));
     expect(validated.valid).toBe(true);

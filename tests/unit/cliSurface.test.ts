@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(60);
+    expect(registry).toHaveLength(65);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -44,6 +44,11 @@ describe('design CLI audit surface', () => {
         { type: 'element.create', payload: { id: 'headline', type: 'text', content: 'CLI rich text', x: 100, y: 20, width: 300, height: 60, fontSize: 28 } },
         { type: 'asset.import', payload: { asset: { id: 'cli_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
         { type: 'element.create', payload: { id: 'cli_image', type: 'image', assetId: 'cli_asset', x: 500, y: 200, width: 120, height: 90, cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } } },
+        { type: 'element.create', payload: { id: 'cli_vector', type: 'vector', x: 620, y: 320, width: 160, height: 100, points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.4 }, { x: 0.4, y: 0.9 }], closed: true, fill: '#8855FF', strokeWidth: 3 } },
+        { type: 'vector.addNode', payload: { id: 'cli_vector', index: 1, x: 0.5, y: 0.55, outX: 0.1, outY: -0.1 } },
+        { type: 'vector.moveNode', payload: { id: 'cli_vector', index: 0, x: 0.15, y: 0.2 } },
+        { type: 'vector.setNodeHandles', payload: { id: 'cli_vector', index: 1, in: { x: -0.2, y: 0.1 }, out: null } },
+        { type: 'vector.setClosed', payload: { id: 'cli_vector', closed: false } },
         { type: 'text.format', payload: { id: 'headline', start: 4, end: 8, style: { fontWeight: 700, color: '#FF00FF' } } },
         { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111', gradient: { type: 'linear', angle: 30, stops: [{ offset: 0, color: '#111111' }, { offset: 0.5, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#EC4899' }] }, strokeOpacity: 0.6, shadow: { color: '#000000', opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 } } },
         { type: 'element.create', payload: { id: 'b', type: 'rectangle', x: 250, y: 100, width: 100, height: 80, fill: '#222222' } },
@@ -69,10 +74,16 @@ describe('design CLI audit surface', () => {
     const applied = await runCli(['apply', input, commandsPath]);
     const result = JSON.parse(applied.stdout);
     expect(result.ok).toBe(true);
-    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(result.results.map((item: { commandIndex?: number }) => item.commandIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
     const output = JSON.parse(await readFile(input, 'utf8'));
     const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
     expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
+    const cliVector = output.elements.find((element: { id: string }) => element.id === 'cli_vector');
+    expect(cliVector).toMatchObject({ type: 'vector', closed: false, fill: '#8855FF' });
+    expect(cliVector.points).toHaveLength(4);
+    expect(cliVector.points[0]).toMatchObject({ x: 0.15, y: 0.2 });
+    expect(cliVector.points[1]).toMatchObject({ inX: -0.2, inY: 0.1 });
+    expect(cliVector.points[1].outX).toBeUndefined();
     const cliSvgBox = output.elements.find((element: { id: string }) => element.id === 'svg_cli_svg_box');
     expect(cliSvgBox).toMatchObject({ type: 'rectangle', x: 30, y: 20, width: 40, height: 30, fill: '#00AAFF' });
     expect(cliSvgBox.groupId).toBeTruthy();

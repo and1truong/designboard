@@ -73,6 +73,10 @@ wrivenStudio.execute({
   payload: { id: 'page_1', presetIds: ['x-post', 'facebook-cover'] },
 })
 wrivenStudio.execute({
+  type: 'vector.setNodeHandles',
+  payload: { id: 'vector_1', index: 0, out: { x: 0.2, y: -0.2 } },
+})
+wrivenStudio.execute({
   type: 'page.reorder',
   payload: { id: 'page_1', index: 1 },
 })
@@ -137,11 +141,11 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 - Mixed-size multi-page documents: page add/select/rename/update/reorder/duplicate/delete, backward-compatible JSON inheritance, raster page thumbnails, drag reorder, and agent commands `page.add`, `page.select`, `page.rename`, `page.update`, `page.reorder`, `page.duplicate`, `page.delete`. `document.width/height/background` are defaults; optional per-page overrides control the active artboard, validation/layout, thumbnails, browser export, SVG export, WebM export, MCP preview and headless page rendering.
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
 - Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.
-- Rectangle, ellipse, line, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete.
+- Rectangle, ellipse, line, editable vector paths, text, PNG/JPEG/WebP image assets, layer ordering, lock/hide, copy/paste/duplicate/delete. Vector geometry uses normalized frame coordinates `0..1`; GUI node editing is numeric in the vector dialog, while agents use canonical `vector.addNode`, `vector.moveNode`, `vector.deleteNode`, `vector.setNodeHandles` and `vector.setClosed` commands. SVG export/import preserves vector points and cubic handles for the published M/L/C/Z subset.
 - Persistent flat grouping: Ctrl+G/Ctrl+Shift+G or sidebar buttons; selecting one member transforms the whole group and agents can use `element.group`/`element.ungroup`.
 - Image cropping through source-space crop fields (`cropX`, `cropY`, `cropWidth`, `cropHeight`), geometric rectangle/ellipse masks, frame-space pan (`panX`, `panY`), and brightness/contrast adjustments (`adjustments`), all editable by GUI and Agent API. Removing a mask or resetting adjustments preserves the saved crop and original image treatment. Shadow effects (`shadow.color`, `shadow.opacity`, `blur`, `offsetX`, `offsetY`) are also editable by GUI and Agent API.
 - Semantic linear/radial shape fill gradients (and gradient line strokes) with 2–16 stops, stop opacity, angle-in-degrees direction, rotation-aware object paint, independent stroke width/opacity and element opacity. GUI controls and the same `element.create`/`element.update` payloads are available through SDK/CLI/MCP; solid `fill` remains the fallback when `gradient` is absent.
-- Keyboard shortcuts: `V/T/R/O/L`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
+- Keyboard shortcuts: `V/T/R/O/L/P`, arrows to nudge, Shift+arrows for 10px, Ctrl+A, Ctrl+G, Ctrl+Shift+G, Escape, Ctrl+Z/Y, Ctrl+C/V/D, Ctrl+S, Delete.
 - Semantic properties, edge alignment/distribution, copy/paste style, centering commands, border radius, stroke, opacity, validation and agent inspection output.
 - Starter templates with variable substitution (`{{headline}}`, `{{cta}}`, etc.): blank canvas, promo poster, quote card, product showcase.
 - Asset manager: imported image assets can be inspected in Document properties and inserted again into any active page without re-uploading.

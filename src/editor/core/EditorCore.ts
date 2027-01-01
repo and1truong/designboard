@@ -20,6 +20,7 @@ import { createTemplateDocument, type TemplateId, type TemplateVariables } from 
 import { validatePayloadForCommand } from './commandRegistry';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
 import { normalizeShapeGradient } from '../models/paint';
+import { deleteVectorPoint, insertVectorPoint, moveVectorPoint, setVectorPointHandles } from '../models/vector';
 import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
 import { createPresetDocument, createPresetPagePayload, findFormatPreset, getFormatPreset, instantiateTemplateElements, listFormatPresets, safeAreaForPage, scaleElementsToFrame } from '../presets';
 
@@ -865,6 +866,38 @@ export class EditorCore {
         );
         return this.updateElement(id, { styleRanges });
       }
+      case 'vector.addNode':
+      case 'vector.moveNode':
+      case 'vector.deleteNode':
+      case 'vector.setNodeHandles':
+      case 'vector.setClosed': {
+        const id = String(payload.id);
+        const element = this.requireElement(id);
+        if (element.type !== 'vector') throw new Error(`${command.type} requires a vector element: ${id}`);
+        if (command.type === 'vector.addNode') {
+          const updated = insertVectorPoint(element, payload, payload.index === undefined ? undefined : Number(payload.index));
+          return this.updateElement(id, { points: updated.points });
+        }
+        const index = Number(payload.index);
+        if (command.type === 'vector.moveNode') {
+          const updated = moveVectorPoint(element, index, Number(payload.x), Number(payload.y));
+          return this.updateElement(id, { points: updated.points });
+        }
+        if (command.type === 'vector.deleteNode') {
+          const updated = deleteVectorPoint(element, index);
+          return this.updateElement(id, { points: updated.points });
+        }
+        if (command.type === 'vector.setNodeHandles') {
+          const updated = setVectorPointHandles(element, index, {
+            in: payload.in === null ? null : payload.in as { x?: number; y?: number } | undefined,
+            out: payload.out === null ? null : payload.out as { x?: number; y?: number } | undefined,
+          });
+          return this.updateElement(id, { points: updated.points });
+        }
+        const closed = Boolean(payload.closed);
+        if (closed && element.points.length < 3) throw new Error('Closing a vector path requires at least three nodes');
+        return this.updateElement(id, { closed });
+      }
       case 'style.apply': {
         const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [String(payload.id)];
         const style = structuredClone((payload.style ?? payload.patch ?? {}) as ElementPatch);
@@ -908,10 +941,10 @@ export class EditorCore {
               fill: source.fill,
               stroke: source.stroke,
               strokeWidth: source.strokeWidth,
-              radius: source.radius,
               gradient: source.gradient ? structuredClone(source.gradient) : undefined,
               strokeOpacity: source.strokeOpacity,
             });
+            if (source.type !== 'vector' && target.type !== 'vector') patch.radius = source.radius;
           }
           return this.updateElement(id, patch);
         });
@@ -1164,6 +1197,24 @@ export class EditorCore {
         panY: Number(payload.panY ?? 0),
         mask: payload.mask === undefined ? undefined : structuredClone(payload.mask) as Extract<DesignElement, { type: 'image' }>['mask'],
         adjustments: payload.adjustments === undefined ? undefined : structuredClone(payload.adjustments) as Extract<DesignElement, { type: 'image' }>['adjustments'],
+      };
+    }
+    if (type === 'vector') {
+      const vectorPoints = Array.isArray(payload.points) ? structuredClone(payload.points) as Extract<DesignElement, { type: 'vector' }>['points'] : undefined;
+      return {
+        ...base,
+        type: 'vector',
+        points: vectorPoints ?? [
+          { x: 0.5, y: 0, outX: 0.16, outY: 0 },
+          { x: 1, y: 1, inX: 0.12, inY: -0.28 },
+          { x: 0, y: 1, inX: -0.12, inY: -0.28 },
+        ],
+        closed: Boolean(payload.closed ?? true),
+        fill: String(payload.fill ?? '#6366F1'),
+        stroke: String(payload.stroke ?? '#4F46E5'),
+        strokeWidth: Number(payload.strokeWidth ?? 2),
+        strokeOpacity: Number(payload.strokeOpacity ?? 1),
+        gradient: payload.gradient === undefined ? undefined : structuredClone(payload.gradient) as Extract<DesignElement, { type: 'vector' }>['gradient'],
       };
     }
     if (type === 'rectangle' || type === 'ellipse' || type === 'line') {

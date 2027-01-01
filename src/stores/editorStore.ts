@@ -21,7 +21,7 @@ import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } fro
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
-export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line';
+export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line' | 'vector';
 
 type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 
@@ -554,6 +554,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       rectangle: { width: 260, height: 180, fill: '#6366F1', stroke: '#4F46E5', strokeWidth: 0, radius: 12, role: 'decoration' },
       ellipse: { width: 220, height: 220, fill: '#F59E0B', stroke: '#D97706', strokeWidth: 0, role: 'decoration' },
       line: { width: 260, height: 1, fill: '#111827', stroke: '#111827', strokeWidth: 5, role: 'decoration' },
+      vector: { width: 240, height: 180, fill: '#8B5CF6', stroke: '#4F46E5', strokeWidth: 3, closed: true, role: 'decoration' },
     };
     const size = defaults[tool];
     const width = Number(size.width);

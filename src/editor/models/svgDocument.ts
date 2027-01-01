@@ -1,7 +1,8 @@
 import { XMLParser } from 'fast-xml-parser';
-import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement } from './document';
+import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement, type VectorElement } from './document';
+import { vectorScenePathData, type VectorPoint } from './vector';
 
-export const SVG_SUPPORT_SUMMARY = 'Supported SVG subset: rect, circle, ellipse, line, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+export const SVG_SUPPORT_SUMMARY = 'Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
 export type SvgExportResult = {
   svg: string;
@@ -42,7 +43,7 @@ function commonAttributes(element: DesignElement): string {
   return ` id="${escapeXml(element.id)}"${opacity}`;
 }
 
-function paintAttributes(element: ShapeElement, warnings: string[]): string {
+function paintAttributes(element: ShapeElement | VectorElement, warnings: string[]): string {
   const fill = element.gradient ? element.fill : element.fill;
   if (element.gradient) warnings.push(`${element.id}: SVG export subset does not support gradients; solid fill fallback used`);
   const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
@@ -66,6 +67,14 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     const anchor = element.align === 'center' ? 'middle' : element.align === 'right' ? 'end' : 'start';
     const x = element.align === 'center' ? element.x + element.width / 2 : element.align === 'right' ? element.x + element.width : element.x;
     return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${element.letterSpacing ? ` letter-spacing="${numberText(element.letterSpacing)}"` : ''}${transformAttribute(element)}>${escapeXml(element.content)}</text>`;
+  }
+  if (element.type === 'vector') {
+    const fillAttribute = element.closed ? ` fill="${element.gradient ? element.fill : element.fill}"` : ' fill="none"';
+    if (element.gradient) warnings.push(`${element.id}: SVG export subset does not support gradients; solid fill fallback used`);
+    const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
+    const strokeOpacity = element.strokeWidth > 0 && element.strokeOpacity < 1 ? ` stroke-opacity="${numberText(element.strokeOpacity)}"` : '';
+    const metadata = ` data-wriven-vector="true" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-fill="${element.fill}" data-wriven-closed="${element.closed ? 'true' : 'false'}" data-wriven-points="${escapeXml(JSON.stringify(element.points))}"`;
+    return `${indent}<path${commonAttributes(element)}${hidden} d="${escapeXml(vectorScenePathData(element))}"${fillAttribute}${stroke}${strokeOpacity}${metadata}${transformAttribute(element)}/>`;
   }
   const paint = paintAttributes(element, warnings);
   if (element.type === 'rectangle') {
@@ -302,6 +311,7 @@ function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[],
     circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
     ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
     line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility']),
+    path: new Set(['id', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-vector', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-fill', 'data-wriven-closed', 'data-wriven-points']),
     text: new Set(['id', 'x', 'y', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'text-decoration', 'letter-spacing', 'fill', 'opacity', 'transform', 'style', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-line-height', 'visibility']),
   };
   for (const key of Object.keys(attrs)) {
@@ -358,6 +368,141 @@ function shapeBase(tag: string, attrs: XmlAttributes, style: Record<string, stri
   } as ShapeElement;
 }
 
+type AbsoluteVectorNode = {
+  x: number;
+  y: number;
+  inControl?: { x: number; y: number };
+  outControl?: { x: number; y: number };
+};
+
+function transformVectorControl(point: { x: number; y: number } | undefined, matrix: Matrix): { x: number; y: number } | undefined {
+  return point ? applyPoint(matrix, point.x, point.y) : undefined;
+}
+
+function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: string): { points: VectorPoint[]; closed: boolean; x: number; y: number; width: number; height: number } | undefined {
+  const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|-?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi);
+  if (!tokens?.length) return undefined;
+  const unsupported = tokens.find((token) => /^[AaHhQqSsTtVv]$/.test(token));
+  if (unsupported) {
+    warnings.push(`${id}: SVG path command ${unsupported.toUpperCase()} is outside the initial M/L/C/Z vector subset; path skipped`);
+    return undefined;
+  }
+  const nodes: AbsoluteVectorNode[] = [];
+  let cursor = { x: 0, y: 0 };
+  let start = { x: 0, y: 0 };
+  let index = 0;
+  let command = '';
+  let closed = false;
+  const number = () => Number.parseFloat(tokens[index++]);
+  const hasNumber = () => index < tokens.length && !/^[A-Za-z]$/.test(tokens[index]);
+  while (index < tokens.length) {
+    if (/^[A-Za-z]$/.test(tokens[index])) command = tokens[index++];
+    if (!command) return undefined;
+    const relative = command === command.toLowerCase();
+    const upper = command.toUpperCase();
+    if (upper === 'Z') {
+      closed = true;
+      command = '';
+      continue;
+    }
+    if (!hasNumber()) break;
+    if (upper === 'M') {
+      if (nodes.length) {
+        warnings.push(`${id}: multiple SVG subpaths are outside the initial vector subset; path skipped`);
+        return undefined;
+      }
+      const x = number();
+      const y = number();
+      cursor = { x: relative ? cursor.x + x : x, y: relative ? cursor.y + y : y };
+      start = { ...cursor };
+      nodes.push({ ...cursor });
+      command = relative ? 'l' : 'L';
+      continue;
+    }
+    if (upper === 'L') {
+      const x = number();
+      const y = number();
+      cursor = { x: relative ? cursor.x + x : x, y: relative ? cursor.y + y : y };
+      nodes.push({ ...cursor });
+      continue;
+    }
+    if (upper === 'C') {
+      const c1 = { x: number(), y: number() };
+      const c2 = { x: number(), y: number() };
+      const end = { x: number(), y: number() };
+      if (relative) {
+        c1.x += cursor.x; c1.y += cursor.y;
+        c2.x += cursor.x; c2.y += cursor.y;
+        end.x += cursor.x; end.y += cursor.y;
+      }
+      nodes[nodes.length - 1].outControl = c1;
+      nodes.push({ ...end, inControl: c2 });
+      cursor = end;
+      continue;
+    }
+    return undefined;
+  }
+  if (closed && nodes.length > 1) {
+    const last = nodes[nodes.length - 1];
+    if (Math.hypot(last.x - start.x, last.y - start.y) < 0.001) nodes.pop();
+  }
+  if (nodes.length < 2) return undefined;
+  for (const node of nodes) {
+    const transformed = applyPoint(matrix, node.x, node.y);
+    node.x = transformed.x;
+    node.y = transformed.y;
+    node.inControl = transformVectorControl(node.inControl, matrix);
+    node.outControl = transformVectorControl(node.outControl, matrix);
+  }
+  const minX = Math.min(...nodes.map((node) => node.x));
+  const minY = Math.min(...nodes.map((node) => node.y));
+  const maxX = Math.max(...nodes.map((node) => node.x));
+  const maxY = Math.max(...nodes.map((node) => node.y));
+  const width = Math.max(1, maxX - minX);
+  const height = Math.max(1, maxY - minY);
+  const points = nodes.map((node) => ({
+    x: Math.max(0, Math.min(1, (node.x - minX) / width)),
+    y: Math.max(0, Math.min(1, (node.y - minY) / height)),
+    ...(node.inControl ? { inX: (node.inControl.x - node.x) / width, inY: (node.inControl.y - node.y) / height } : {}),
+    ...(node.outControl ? { outX: (node.outControl.x - node.x) / width, outY: (node.outControl.y - node.y) / height } : {}),
+  }));
+  return { points, closed, x: minX, y: minY, width, height };
+}
+
+function vectorBase(attrs: XmlAttributes, style: Record<string, string>, frame: ReturnType<typeof transformedFrame> | { x: number; y: number; width: number; height: number; rotation: number }, points: VectorPoint[], closed: boolean, groupId: string | undefined, pageId: string, used: Set<string>, warnings: string[]): VectorElement {
+  const id = sanitizeId(attr(attrs, 'id'), 'path', used);
+  unsupportedAttrs('path', attrs, warnings, id);
+  const fillValue = style.fill ?? attr(attrs, 'data-wriven-fill') ?? attr(attrs, 'fill');
+  const fillFallback = fillValue === 'none' ? '#FFFFFF' : '#000000';
+  if (fillValue === 'none' && attr(attrs, 'data-wriven-fill') === undefined) warnings.push(`${id}: transparent fill="none" is outside the initial solid-fill subset; white fallback used`);
+  const strokeValue = style.stroke ?? attr(attrs, 'stroke');
+  const strokeWidthRaw = Number.parseFloat(style['stroke-width'] ?? attr(attrs, 'stroke-width') ?? (strokeValue && strokeValue !== 'none' ? '1' : '0'));
+  const strokeOpacityRaw = Number.parseFloat(style['stroke-opacity'] ?? attr(attrs, 'stroke-opacity') ?? '1');
+  return {
+    id,
+    type: 'vector',
+    x: frame.x,
+    y: frame.y,
+    width: frame.width,
+    height: frame.height,
+    rotation: frame.rotation,
+    flipX: false,
+    flipY: false,
+    opacity: opacityFrom(attrs, style, warnings, id),
+    locked: false,
+    visible: visibilityFrom(attrs, style),
+    groupId,
+    pageId,
+    points,
+    closed,
+    fill: parseColor(fillValue, fillFallback, warnings, id),
+    stroke: parseColor(strokeValue, '#111827', warnings, id),
+    strokeWidth: Math.max(0, Number.isFinite(strokeWidthRaw) ? strokeWidthRaw : 0),
+    strokeOpacity: Math.max(0, Math.min(1, Number.isFinite(strokeOpacityRaw) ? strokeOpacityRaw : 1)),
+    tags: ['svg-import'],
+  };
+}
+
 function importNodes(nodes: XmlNode[], context: {
   matrix: Matrix;
   placement: Matrix;
@@ -382,7 +527,7 @@ function importNodes(nodes: XmlNode[], context: {
       continue;
     }
     if (tag === 'defs' || tag === 'metadata' || tag === 'title' || tag === 'desc') continue;
-    if (!['rect', 'circle', 'ellipse', 'line', 'text'].includes(tag)) {
+    if (!['rect', 'circle', 'ellipse', 'line', 'path', 'text'].includes(tag)) {
       context.warnings.push(`unsupported SVG element <${tag}> skipped`);
       continue;
     }
@@ -417,6 +562,37 @@ function importNodes(nodes: XmlNode[], context: {
         element.flipY = true;
         if (Math.abs(frame.rotation) > 0.001) context.warnings.push(`${rawId}: transformed negative-slope line reflection is approximated`);
       }
+    } else if (tag === 'path') {
+      const data = attr(attrs, 'd') ?? '';
+      let points: VectorPoint[] | undefined;
+      let closed = attr(attrs, 'data-wriven-closed') === 'true';
+      const metadataPoints = attr(attrs, 'data-wriven-points');
+      if (attr(attrs, 'data-wriven-vector') === 'true' && metadataPoints) {
+        try {
+          const parsed = JSON.parse(metadataPoints) as VectorPoint[];
+          if (Array.isArray(parsed) && parsed.length >= 2) points = parsed;
+        } catch {
+          context.warnings.push(`${rawId}: embedded vector point metadata is invalid; path data fallback used`);
+        }
+      }
+      if (points) {
+        frame = transformedFrame(
+          numberAttr(attrs, 'data-wriven-x'),
+          numberAttr(attrs, 'data-wriven-y'),
+          numberAttr(attrs, 'data-wriven-width', 1),
+          numberAttr(attrs, 'data-wriven-height', 1),
+          matrix,
+          context.warnings,
+          rawId,
+        );
+      } else {
+        const parsedPath = parseSvgPathData(data, matrix, context.warnings, rawId);
+        if (!parsedPath) continue;
+        points = parsedPath.points;
+        closed = parsedPath.closed;
+        frame = { x: parsedPath.x, y: parsedPath.y, width: parsedPath.width, height: parsedPath.height, rotation: 0 };
+      }
+      element = vectorBase(attrs, style, frame, points, closed, context.groupId, context.pageId, context.used, context.warnings);
     } else {
       const children = nodeChildren(node, tagName(node) ?? 'text');
       const content = extractText(children).replace(/\s+$/g, '');

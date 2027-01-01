@@ -250,7 +250,7 @@ export function scaleElementsToFrame(elements: readonly DesignElement[], source:
     }
     if (copy.type !== 'text' && copy.type !== 'image') {
       copy.strokeWidth = Math.round(copy.strokeWidth * scale * 100) / 100;
-      copy.radius = Math.round(copy.radius * scale * 100) / 100;
+      if (copy.type !== 'vector') copy.radius = Math.round(copy.radius * scale * 100) / 100;
     }
     return copy;
   });

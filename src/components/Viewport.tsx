@@ -150,6 +150,7 @@ export function Viewport() {
         if (key === 'r') state.setActiveTool('rectangle');
         if (key === 'o') state.setActiveTool('ellipse');
         if (key === 'l') state.setActiveTool('line');
+        if (key === 'p') state.setActiveTool('vector');
       }
     };
     window.addEventListener('keydown', onKeyDown);

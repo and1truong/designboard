@@ -3,6 +3,7 @@ import { assetSchema, designDocumentSchema, shadowSchema } from '../models/docum
 import { shapeGradientSchema } from '../models/paint';
 import { imageAdjustmentsSchema, imageMaskSchema } from '../models/imageEdit';
 import { richTextStyleSchema } from '../models/textStyles';
+import { vectorPointSchema } from '../models/vector';
 
 const id = z.string().min(1);
 const optionalId = id.optional();
@@ -41,7 +42,7 @@ const elementPatchPayload = z.looseObject({
 });
 const queryPayload = z.looseObject({
   id: optionalId,
-  type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
+  type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line', 'vector']).optional(),
   role: stringValue.optional(),
   groupId: stringValue.optional(),
   pageId: stringValue.optional(),
@@ -67,6 +68,9 @@ function requireFormatTarget(value: { presetId?: string; width?: number; height?
 const presetMutationPayload = z.looseObject(formatTargetFields).superRefine(requireFormatTarget);
 const presetPageMutationPayload = z.looseObject({ ...formatTargetFields, id: optionalId }).superRefine(requireFormatTarget);
 const presetDuplicateMutationPayload = z.looseObject({ ...formatTargetFields, id: optionalId, newId: optionalId }).superRefine(requireFormatTarget);
+const vectorNodeIndex = z.number().int().min(0).max(199);
+const vectorNodeMutationPayload = z.looseObject({ id, index: vectorNodeIndex });
+const vectorHandleSideSchema = z.union([z.looseObject({ x: z.number().min(-2).max(2).optional(), y: z.number().min(-2).max(2).optional() }), z.null()]);
 
 export type GuiSupport = 'direct' | 'composition' | 'agent-facing' | 'adapter';
 export type SurfaceSupport = 'generic' | 'convenience' | 'direct';
@@ -262,10 +266,11 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     type: 'element.create', description: 'Create a text, image, rectangle, ellipse, or line element.',
     payloadSchema: z.looseObject({
       id: optionalId,
-      type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line']).optional(),
+      type: z.enum(['text', 'image', 'rectangle', 'ellipse', 'line', 'vector']).optional(),
       x: numberValue.optional(), y: numberValue.optional(), width: numberValue.optional(), height: numberValue.optional(),
       pageId: stringValue.optional(), assetId: stringValue.optional(), content: stringValue.optional(),
       fill: stringValue.optional(), gradient: shapeGradientSchema.optional(), stroke: stringValue.optional(), strokeWidth: numberValue.optional(), strokeOpacity: numberValue.optional(), radius: numberValue.optional(), shadow: shadowSchema.optional(),
+      points: z.array(vectorPointSchema).min(2).max(200).optional(), closed: booleanValue.optional(),
       cropX: numberValue.optional(), cropY: numberValue.optional(), cropWidth: numberValue.optional(), cropHeight: numberValue.optional(), panX: numberValue.optional(), panY: numberValue.optional(), mask: imageMaskSchema.optional(), adjustments: imageAdjustmentsSchema.optional(),
     }),
     examplePayload: { type: 'rectangle', x: 100, y: 100, width: 240, height: 120, gradient: { type: 'linear', angle: 25, stops: [{ offset: 0, color: '#6366F1' }, { offset: 1, color: '#EC4899' }] } }, gui: directGui('src/stores/editorStore.ts'),
@@ -288,6 +293,41 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     examplePayload: { id: 'headline', start: 0, end: 8, style: { fontWeight: 700, color: '#4F46E5' } },
     gui: directGui('src/editor/renderer/FabricRenderer.ts', 'Inline text selection supports Ctrl/Cmd+B/I/U rich formatting', 'setSelectionStyles'),
     testEvidence: ['tests/unit/typography.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'vector.addNode', description: 'Insert a normalized vector node at an index; node x/y are 0..1 frame coordinates and handles are normalized offsets.',
+    payloadSchema: z.looseObject({ id, index: vectorNodeIndex.optional(), x: z.number().min(0).max(1), y: z.number().min(0).max(1), inX: z.number().min(-2).max(2).optional(), inY: z.number().min(-2).max(2).optional(), outX: z.number().min(-2).max(2).optional(), outY: z.number().min(-2).max(2).optional() }),
+    examplePayload: { id: 'vector_1', index: 1, x: 0.5, y: 0.5, outX: 0.12, outY: -0.2 },
+    gui: directGui('src/components/VectorNodeDialog.tsx', 'Vector node editor inserts nodes through this canonical command', 'vector.addNode'),
+    testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'vector.moveNode', description: 'Move one normalized vector node within its element frame.',
+    payloadSchema: vectorNodeMutationPayload.extend({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+    examplePayload: { id: 'vector_1', index: 0, x: 0.2, y: 0.4 },
+    gui: directGui('src/components/VectorNodeDialog.tsx', 'Vector node editor moves nodes through this canonical command', 'vector.moveNode'),
+    testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'vector.deleteNode', description: 'Delete one vector node while enforcing the minimum node count for open or closed paths.',
+    payloadSchema: vectorNodeMutationPayload,
+    examplePayload: { id: 'vector_1', index: 1 },
+    gui: directGui('src/components/VectorNodeDialog.tsx', 'Vector node editor deletes nodes through this canonical command', 'vector.deleteNode'),
+    testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'vector.setNodeHandles', description: 'Set or clear incoming/outgoing Bézier handle offsets for one vector node; null clears a side.',
+    payloadSchema: vectorNodeMutationPayload.extend({ in: vectorHandleSideSchema.optional(), out: vectorHandleSideSchema.optional() }),
+    examplePayload: { id: 'vector_1', index: 1, in: { x: -0.2, y: 0.1 }, out: { x: 0.2, y: -0.1 } },
+    gui: directGui('src/components/VectorNodeDialog.tsx', 'Vector node editor adjusts Bézier handles through this canonical command', 'vector.setNodeHandles'),
+    testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
+    type: 'vector.setClosed', description: 'Open or close a vector path; closing requires at least three nodes.',
+    payloadSchema: z.looseObject({ id, closed: z.boolean() }),
+    examplePayload: { id: 'vector_1', closed: true },
+    gui: directGui('src/components/VectorNodeDialog.tsx', 'Vector node editor toggles open/closed through this canonical command', 'vector.setClosed'),
+    testEvidence: ['tests/unit/vector.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
     type: 'element.style', description: 'Compatibility alias for patching style fields on one element.',
