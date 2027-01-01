@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { stat, writeFile } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -12,6 +12,8 @@ import {
   renderDocumentImage,
   saveDocument,
 } from '../editor/services/HeadlessDesignService';
+import { nodeVisualCritiqueEnvironment } from '../editor/services/NodeVisualCritiqueService';
+import { repairDesignVisually, summarizeVisualCritiqueRepair } from '../editor/visualCritique';
 
 const commandSchema = z.object({
   type: z.string().min(1).describe('Editor command type, for example element.create or transform.move'),
@@ -118,6 +120,31 @@ export function createDesignMcpServer(): McpServer {
       if (!result.ok) return jsonResult(result);
       await persistCore(outputPath, core);
       return jsonResult({ ...result, outputPath });
+    },
+  );
+
+  server.registerTool(
+    'critique_design',
+    {
+      title: 'Critique and repair design visually',
+      description: 'Render a preview, run offline raster/structural visual critique, apply safe repair commands in at most three rounds, and leave the document untouched if repair does not converge.',
+      inputSchema: {
+        documentPath: z.string().min(1),
+        maxRounds: z.number().int().min(1).max(3).default(3),
+        apply: z.boolean().default(true),
+        outputPath: z.string().optional().describe('Defaults to overwriting documentPath when apply is true'),
+        previewPath: z.string().optional().describe('Optional PNG path for the final analyzed preview'),
+      },
+    },
+    async ({ documentPath, maxRounds, apply, outputPath, previewPath }) => {
+      const document = await loadDocument(documentPath);
+      const result = await repairDesignVisually(document, nodeVisualCritiqueEnvironment, { maxRounds });
+      if (previewPath && result.finalAnalysis?.previewDataUrl) {
+        await writeFile(previewPath, Buffer.from(result.finalAnalysis.previewDataUrl.split(',')[1], 'base64'));
+      }
+      const writtenPath = apply && result.ok ? outputPath ?? documentPath : undefined;
+      if (writtenPath) await persistCore(writtenPath, new EditorCore(result.document));
+      return jsonResult({ ...summarizeVisualCritiqueRepair(result), outputPath: writtenPath, previewPath });
     },
   );
 

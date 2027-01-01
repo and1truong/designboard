@@ -195,6 +195,30 @@ export async function analyzeDesignVisually(
   };
 }
 
+
+export function summarizeVisualCritiqueRepair(result: VisualCritiqueRepairResult): Record<string, unknown> {
+  const finalAnalysis = result.finalAnalysis;
+  return {
+    ok: result.ok,
+    provider: result.provider,
+    changed: result.changed,
+    rolledBack: result.rolledBack,
+    rounds: result.rounds,
+    maxRounds: result.maxRounds,
+    attempts: result.attempts,
+    appliedCommands: result.appliedCommands,
+    error: result.error,
+    finalCritique: finalAnalysis?.critique,
+    structuralCritique: finalAnalysis?.structural,
+    rasterMetrics: finalAnalysis?.raster.metrics,
+    rasterPassed: finalAnalysis?.raster.passed,
+    preview: finalAnalysis ? {
+      dataUrlLength: finalAnalysis.previewDataUrl.length,
+      prefix: finalAnalysis.previewDataUrl.slice(0, 22),
+    } : undefined,
+  };
+}
+
 const REPAIR_COMMAND_TYPES = new Set(['element.update', 'transform.move', 'transform.resize']);
 
 function commandSignature(command: EditorCommand): string {

@@ -43,6 +43,7 @@ describe('Wriven design MCP server', () => {
       'list_commands',
       'generate_design',
       'bulk_generate',
+      'critique_design',
       'apply_transaction',
       'inspect_document',
       'validate_design',
@@ -192,6 +193,36 @@ describe('Wriven design MCP server', () => {
     expect(bulked.data.rowCount).toBe(2);
     const bulkDocument = JSON.parse(await readFile(documentPath, 'utf8'));
     expect(bulkDocument.pages).toHaveLength(2);
+  }, 30000);
+
+  it('critiques and repairs raster overflow atomically with a preview artifact', async () => {
+    const documentPath = join(directory, 'visual-critique.design.json');
+    const outputPath = join(directory, 'visual-critique-fixed.design.json');
+    const previewPath = join(directory, 'visual-critique-preview.png');
+    await client.callTool({ name: 'create_document', arguments: { outputPath: documentPath, width: 300, height: 200, name: 'MCP visual critique' } });
+    const seeded = payload(await client.callTool({
+      name: 'apply_transaction',
+      arguments: {
+        documentPath,
+        commands: [
+          { type: 'element.create', payload: { id: 'background', type: 'rectangle', x: 0, y: 0, width: 300, height: 200, fill: '#FFFFFF', stroke: '#FFFFFF', role: 'background', locked: true } },
+          { type: 'element.create', payload: { id: 'headline', type: 'text', x: 30, y: 40, width: 100, height: 60, content: 'WWWWWW', fontSize: 40, fontWeight: 700, color: '#111827', role: 'headline' } },
+        ],
+      },
+    }));
+    expect(seeded.ok).toBe(true);
+
+    const result = payload(await client.callTool({
+      name: 'critique_design',
+      arguments: { documentPath, outputPath, previewPath, maxRounds: 3, apply: true },
+    }));
+    expect(result).toMatchObject({ ok: true, provider: 'offline-visual-critique-v1', changed: true, rolledBack: false, rounds: 2, maxRounds: 3, outputPath, previewPath, rasterPassed: true });
+    expect(result.preview).toMatchObject({ prefix: 'data:image/png;base64,' });
+    expect(result.appliedCommands[0]).toMatchObject({ type: 'element.update', payload: { id: 'headline' } });
+    const fixed = JSON.parse(await readFile(outputPath, 'utf8'));
+    expect(fixed.elements.find((element: { id: string }) => element.id === 'headline').fontSize).toBeLessThan(40);
+    const preview = await readFile(previewPath);
+    expect(preview.subarray(1, 4).toString()).toBe('PNG');
   }, 30000);
 
   it('dry-runs transactions without writing them to disk', async () => {

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EditorCore, type EditorCommand } from '../editor/core/EditorCore';
 import { commandRegistrySnapshot } from '../editor/core/commandRegistry';
 import { createEmptyDocument } from '../editor/models/document';
 import { hydrateAssetPaths, loadDocument, renderDocumentFile, renderDocumentImage, saveDocument } from '../editor/services/HeadlessDesignService';
 import { generateVisuallyCheckedDesign } from '../editor/services/VisualGenerationQualityService';
+import { nodeVisualCritiqueEnvironment } from '../editor/services/NodeVisualCritiqueService';
+import { repairDesignVisually, summarizeVisualCritiqueRepair } from '../editor/visualCritique';
 
 interface CliOptions {
   [key: string]: string | boolean | undefined;
@@ -40,6 +42,7 @@ Usage:
   design generate --prompt "Luxury coffee launch poster" --output poster.design.json [--visual] [--max-rounds 3]
   design inspect poster.design.json
   design validate poster.design.json
+  design critique poster.design.json [--output repaired.design.json] [--preview-output preview.png] [--max-rounds 3] [--dry-run] [--structural]
   design apply poster.design.json commands.json --output poster.design.json
   design bulk poster.design.json rows.csv --output bulk.design.json
   design bind poster.design.json rows.csv --output bound.design.json
@@ -157,6 +160,30 @@ async function main(): Promise<void> {
     const result = core.validate(checks);
     console.log(JSON.stringify(result, null, 2));
     if (!result.valid) process.exitCode = 2;
+    return;
+  }
+
+  if (command === 'critique') {
+    if (options.structural) {
+      const result = core.execute({ type: 'design.critique', payload: {} });
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.ok) process.exitCode = 2;
+      return;
+    }
+    const maxRounds = numberOption(options, 'max-rounds', 3);
+    const result = await repairDesignVisually(document, nodeVisualCritiqueEnvironment, { maxRounds });
+    if (typeof options['preview-output'] === 'string' && result.finalAnalysis?.previewDataUrl) {
+      await writeFile(String(options['preview-output']), Buffer.from(result.finalAnalysis.previewDataUrl.split(',')[1], 'base64'));
+    }
+    const output = result.ok && !options['dry-run'] ? String(options.output ?? input) : undefined;
+    if (output) await saveDocument(output, new EditorCore(result.document));
+    console.log(JSON.stringify({
+      ...summarizeVisualCritiqueRepair(result),
+      command: 'design.critique',
+      output,
+      previewOutput: typeof options['preview-output'] === 'string' ? String(options['preview-output']) : undefined,
+    }, null, 2));
+    if (!result.ok) process.exitCode = 2;
     return;
   }
 

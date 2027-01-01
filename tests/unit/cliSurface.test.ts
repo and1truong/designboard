@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEmptyDocument, serializeDocument } from '../../src/editor/models/document';
+import { createEmptyDocument, serializeDocument, validateDocument } from '../../src/editor/models/document';
 
 const execFileAsync = promisify(execFile);
 let directory: string;
@@ -129,6 +129,28 @@ describe('design CLI audit surface', () => {
     expect(output.pages.find((page: { id: string }) => page.id === 'page_tall')).toMatchObject({ width: 500, height: 700, background: '#111827' });
     expect(output.pages[0].id).toBe('page_tall');
     expect(output.revision).toBe(1);
+  }, 30000);
+
+  it('repairs raster visual overflow through the critique command with preview output', async () => {
+    const input = join(directory, 'visual-critique.design.json');
+    const output = join(directory, 'visual-critique-fixed.design.json');
+    const preview = join(directory, 'visual-critique-preview.png');
+    const document = createEmptyDocument(300, 200, 'CLI visual critique');
+    document.elements = [
+      { id: 'background', type: 'rectangle', x: 0, y: 0, width: 300, height: 200, fill: '#FFFFFF', stroke: '#FFFFFF', strokeWidth: 0, role: 'background', locked: true },
+      { id: 'headline', type: 'text', x: 30, y: 40, width: 100, height: 60, content: 'WWWWWW', fontSize: 40, fontWeight: 700, color: '#111827', role: 'headline' },
+    ];
+    await writeFile(input, serializeDocument(validateDocument(document)), 'utf8');
+
+    const result = await runCli(['critique', input, '--output', output, '--preview-output', preview, '--max-rounds', '3']);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed).toMatchObject({ ok: true, provider: 'offline-visual-critique-v1', changed: true, rolledBack: false, rounds: 2, maxRounds: 3, output, previewOutput: preview, rasterPassed: true });
+    expect(parsed.preview).toMatchObject({ prefix: 'data:image/png;base64,' });
+    expect(parsed.appliedCommands[0]).toMatchObject({ type: 'element.update', payload: { id: 'headline' } });
+    const fixed = JSON.parse(await readFile(output, 'utf8'));
+    expect(fixed.elements.find((element: { id: string }) => element.id === 'headline').fontSize).toBeLessThan(40);
+    const previewBytes = await readFile(preview);
+    expect(previewBytes.subarray(1, 4).toString()).toBe('PNG');
   }, 30000);
 
   it('returns structured failure position and leaves the input unchanged after rollback', async () => {
