@@ -32,6 +32,24 @@ export function layoutForChild(document: Pick<DesignDocument, 'elements'>, child
   return document.elements.find((element): element is LayoutElement => element.type === 'layout' && element.children.some((child) => child.id === childId));
 }
 
+export function layoutContainsDeep(document: Pick<DesignDocument, 'elements'>, rootLayoutId: string, targetId: string): boolean {
+  const byId = new Map(document.elements.map((element) => [element.id, element]));
+  const queue = [rootLayoutId];
+  const seen = new Set<string>();
+  while (queue.length) {
+    const current = queue.shift() as string;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    const element = byId.get(current);
+    if (!element || element.type !== 'layout') continue;
+    for (const child of element.children) {
+      if (child.id === targetId) return true;
+      queue.push(child.id);
+    }
+  }
+  return false;
+}
+
 export function validateLayoutChildSelection(document: Pick<DesignDocument, 'elements'>, childIds: readonly string[], pageId?: string, existingLayoutId?: string): DesignElement[] {
   const unique = [...new Set(childIds.map(String))];
   if (!unique.length) throw new Error('Auto layout requires at least one child element');
@@ -39,8 +57,13 @@ export function validateLayoutChildSelection(document: Pick<DesignDocument, 'ele
   const children = unique.map((childId) => {
     const child = byId.get(childId);
     if (!child) throw new Error(`Element not found: ${childId}`);
-    if (child.type === 'layout') throw new Error('Nested auto layout containers are not supported yet');
     if (child.groupId) throw new Error(`Element ${childId} belongs to group ${child.groupId}; ungroup it before adding it to an auto layout`);
+    if (child.type === 'layout' && existingLayoutId) {
+      if (childId === existingLayoutId) throw new Error(`Auto layout ${existingLayoutId} cannot contain itself`);
+      if (layoutContainsDeep(document, childId, existingLayoutId)) {
+        throw new Error(`Auto layout ${existingLayoutId} is already nested inside ${childId}; adding it would create a cycle`);
+      }
+    }
     const owner = layoutForChild(document, childId);
     if (owner && owner.id !== existingLayoutId) throw new Error(`Element ${childId} already belongs to auto layout ${owner.id}`);
     if (pageId && child.pageId !== pageId) throw new Error(`Auto layout child ${childId} must be on the same page as its container`);
@@ -66,7 +89,7 @@ export function solveAutoLayout(document: Pick<DesignDocument, 'elements'>, layo
   const byId = new Map(document.elements.map((element) => [element.id, element]));
   const children = layout.children
     .map((entry) => ({ entry, element: byId.get(entry.id) }))
-    .filter((item): item is { entry: LayoutChild; element: DesignElement } => Boolean(item.element) && item.element?.type !== 'layout');
+    .filter((item): item is { entry: LayoutChild; element: DesignElement } => Boolean(item.element));
   const patches = new Map<string, LayoutPatch>();
   if (!children.length) return patches;
 
@@ -106,9 +129,28 @@ export function solveAutoLayout(document: Pick<DesignDocument, 'elements'>, layo
   return patches;
 }
 
+function layoutDepth(document: Pick<DesignDocument, 'elements'>, layoutId: string): number {
+  let depth = 0;
+  let current = layoutId;
+  const seen = new Set<string>();
+  while (true) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    const owner = layoutForChild(document, current);
+    if (!owner) break;
+    depth += 1;
+    current = owner.id;
+  }
+  return depth;
+}
+
 export function applyAutoLayoutPatches(document: DesignDocument): boolean {
   let changed = false;
-  const layouts = document.elements.filter((element): element is LayoutElement => element.type === 'layout');
+  // Nested containers must be solved outer-first: the parent solve positions/sizes the
+  // nested frame, and the inner solve arranges its children relative to that frame.
+  const layouts = document.elements
+    .filter((element): element is LayoutElement => element.type === 'layout')
+    .sort((a, b) => layoutDepth(document, a.id) - layoutDepth(document, b.id));
   for (const layout of layouts) {
     const patches = solveAutoLayout(document, layout);
     for (const [id, patch] of patches) {

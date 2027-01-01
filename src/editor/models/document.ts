@@ -523,13 +523,24 @@ export function validateDocument(input: unknown): DesignDocument {
       childIds.add(child.id);
       const target = parsed.elements.find((candidate) => candidate.id === child.id);
       if (!target) throw new Error(`Auto layout ${element.id} references missing child ${child.id}`);
-      if (target.type === 'layout') throw new Error(`Nested auto layout child ${child.id} is not supported`);
       // Legacy migration: grouped elements cannot be layout children; ungroup deterministically.
       if (target.groupId) delete target.groupId;
       if (target.pageId !== element.pageId) throw new Error(`Auto layout child ${child.id} must be on the same page as ${element.id}`);
       const owner = layoutOwners.get(child.id);
       if (owner) throw new Error(`Auto layout child ${child.id} belongs to both ${owner} and ${element.id}`);
       layoutOwners.set(child.id, element.id);
+    }
+  }
+  // Nested layout containment must be acyclic — owners are unique, so walking up
+  // ancestors either terminates or revisits a node.
+  for (const element of parsed.elements) {
+    if (element.type !== 'layout') continue;
+    const chain = new Set<string>([element.id]);
+    let current = element.id;
+    while (layoutOwners.has(current)) {
+      current = layoutOwners.get(current) as string;
+      if (chain.has(current)) throw new Error(`Cyclic nested auto layout containment involving ${current}`);
+      chain.add(current);
     }
   }
   const validateImageElement = (element: DesignElement) => {
@@ -599,10 +610,18 @@ export function validateDocument(input: unknown): DesignDocument {
         childIds.add(child.id);
         if (!nodeIds.has(child.id)) throw new Error(`Component layout ${node.id} references child ${child.id} outside component ${component.id}`);
         const target = component.elements.find((candidate) => candidate.id === child.id);
-        if (target?.type === 'layout') throw new Error(`Nested component auto layout child ${child.id} is not supported`);
         const owner = componentLayoutOwners.get(child.id);
         if (owner) throw new Error(`Component layout child ${child.id} belongs to both ${owner} and ${node.id}`);
         componentLayoutOwners.set(child.id, node.id);
+      }
+    }
+    for (const layoutId of new Set(componentLayoutOwners.values())) {
+      const chain = new Set<string>([layoutId]);
+      let current = layoutId;
+      while (componentLayoutOwners.has(current)) {
+        current = componentLayoutOwners.get(current) as string;
+        if (chain.has(current)) throw new Error(`Cyclic nested component auto layout containment involving ${current}`);
+        chain.add(current);
       }
     }
   }

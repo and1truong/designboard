@@ -1153,23 +1153,40 @@ export class EditorCore {
         if (copy.componentInstanceId) copy.componentInstanceId = createId('component_instance');
         this.document.elements.push(copy);
         if (copy.type === 'layout' && source.type === 'layout') {
-          // Nested layout containers are not yet supported (#45), so children are flat elements.
+          // Children may themselves be nested layouts — clone the subtree recursively,
+          // remapping child references level by level.
           const taken = new Set(this.document.elements.map((element) => element.id));
-          const remappedChildren: typeof copy.children = [];
+          const offsetX = Number(payload.offsetX ?? 24);
+          const offsetY = Number(payload.offsetY ?? 24);
           const spawned: DesignElement[] = [];
+          const cloneSubtree = (sourceElement: DesignElement): typeof copy.children[number] | undefined => {
+            const childCopy = cloneElement(sourceElement);
+            childCopy.id = createUniqueId(sourceElement.type, taken);
+            taken.add(childCopy.id);
+            childCopy.x += offsetX;
+            childCopy.y += offsetY;
+            if (childCopy.componentOriginX !== undefined) childCopy.componentOriginX += offsetX;
+            if (childCopy.componentOriginY !== undefined) childCopy.componentOriginY += offsetY;
+            if (childCopy.componentInstanceId) childCopy.componentInstanceId = createId('component_instance');
+            if (childCopy.type === 'layout' && sourceElement.type === 'layout') {
+              const nestedEntries: typeof childCopy.children = [];
+              for (const nestedEntry of sourceElement.children) {
+                const nestedSource = this.document.elements.find((element) => element.id === nestedEntry.id);
+                if (!nestedSource) continue;
+                const nestedCopyEntry = cloneSubtree(nestedSource);
+                if (nestedCopyEntry) nestedEntries.push({ ...nestedEntry, id: nestedCopyEntry.id });
+              }
+              childCopy.children = nestedEntries;
+            }
+            spawned.push(childCopy);
+            return { id: childCopy.id };
+          };
+          const remappedChildren: typeof copy.children = [];
           for (const entry of source.children) {
             const childSource = this.document.elements.find((element) => element.id === entry.id);
             if (!childSource) continue;
-            const childCopy = cloneElement(childSource);
-            childCopy.id = createUniqueId(childSource.type, taken);
-            taken.add(childCopy.id);
-            childCopy.x += Number(payload.offsetX ?? 24);
-            childCopy.y += Number(payload.offsetY ?? 24);
-            if (childCopy.componentOriginX !== undefined) childCopy.componentOriginX += Number(payload.offsetX ?? 24);
-            if (childCopy.componentOriginY !== undefined) childCopy.componentOriginY += Number(payload.offsetY ?? 24);
-            if (childCopy.componentInstanceId) childCopy.componentInstanceId = createId('component_instance');
-            spawned.push(childCopy);
-            remappedChildren.push({ ...entry, id: childCopy.id });
+            const childCopyEntry = cloneSubtree(childSource);
+            if (childCopyEntry) remappedChildren.push({ ...entry, id: childCopyEntry.id });
           }
           copy.children = remappedChildren;
           for (const child of spawned) this.document.elements.push(child);

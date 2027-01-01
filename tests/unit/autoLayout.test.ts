@@ -124,13 +124,18 @@ describe('auto layout semantic model and commands', () => {
     expect(layout(core).children[2].crossAxis).toBeUndefined();
   });
 
-  it('rejects duplicate ownership and nested layout atomically', () => {
+  it('rejects duplicate ownership atomically while allowing layout nesting', () => {
     const core = seedCore();
     expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title'] } }).ok).toBe(true);
     const before = serializeDocument(core.getDocument());
-    const nested = core.execute({ type: 'layout.apply', payload: { id: 'layout_nested', childIds: ['title', 'layout_main'] } });
-    expect(nested.ok).toBe(false);
+    // title already belongs to layout_main — duplicate ownership rejected atomically
+    const duplicate = core.execute({ type: 'layout.apply', payload: { id: 'layout_nested', childIds: ['title', 'layout_main'] } });
+    expect(duplicate.ok).toBe(false);
     expect(serializeDocument(core.getDocument())).toBe(before);
+    // nesting layout_main itself with an unowned sibling is supported (#45)
+    const nested = core.execute({ type: 'layout.apply', payload: { id: 'layout_nested', childIds: ['body', 'layout_main'] } });
+    expect(nested.ok).toBe(true);
+    expect(core.validate().valid).toBe(true);
   });
 
   it('remaps ordered child references when copied elements receive new ids', () => {
@@ -218,5 +223,122 @@ describe('auto layout semantic model and commands', () => {
     const invalid = structuredClone(roundtrip);
     invalid.elements = invalid.elements.filter((item) => item.id !== 'title');
     expect(() => validateDocument(invalid)).toThrow(/missing child/);
+  });
+});
+
+describe('nested auto layout containers (#45)', () => {
+  function buildNested() {
+    const core = new EditorCore(createEmptyDocument(900, 700, 'Nested auto layout test'));
+    for (const [id, x, y] of [['in_a', 100, 100], ['in_b', 100, 200], ['out_c', 500, 100]] as const) {
+      const result = core.execute({ type: 'element.create', payload: { id, type: 'rectangle', x, y, width: 80, height: 40 } });
+      expect(result.ok).toBe(true);
+    }
+    const inner = core.execute({
+      type: 'layout.apply',
+      payload: { id: 'inner_layout', children: ['in_a', 'in_b'], direction: 'vertical', gap: 10, padding: 8 },
+    });
+    expect(inner.ok).toBe(true);
+    const outer = core.execute({
+      type: 'layout.apply',
+      payload: { id: 'outer_layout', children: [{ id: 'inner_layout' }, { id: 'out_c' }], direction: 'horizontal', gap: 20, padding: 10 },
+    });
+    expect(outer.ok).toBe(true);
+    return core;
+  }
+
+  it('creates nested layouts and solves outer-first then inner', () => {
+    const core = buildNested();
+    const document = core.getDocument();
+    const inner = document.elements.find((element) => element.id === 'inner_layout');
+    const outer = document.elements.find((element) => element.id === 'outer_layout');
+    const inA = document.elements.find((element) => element.id === 'in_a');
+    const inB = document.elements.find((element) => element.id === 'in_b');
+    expect(inner && outer && inA && inB).toBeTruthy();
+    // inner is a child of outer: positioned inside outer padding
+    expect(inner?.x).toBeCloseTo((outer?.x ?? 0) + 10, 1);
+    // inner children positioned relative to inner frame
+    expect(inA?.x).toBeCloseTo((inner?.x ?? 0) + 8, 1);
+    expect(inB?.y).toBeGreaterThan(inA?.y ?? 0);
+    // vertical stack inside inner: gap 10
+    expect(inB?.y).toBeCloseTo((inA?.y ?? 0) + 40 + 10, 1);
+  });
+
+  it('propagates outer resize through fill nested layout into inner children', () => {
+    const core = buildNested();
+    const result = core.execute({
+      type: 'layout.updateChild',
+      payload: { id: 'outer_layout', childId: 'inner_layout', mainAxis: 'fill' },
+    });
+    expect(result.ok).toBe(true);
+    const before = core.getDocument().elements.find((element) => element.id === 'inner_layout');
+    const beforeWidth = before?.width ?? 0;
+    const resize = core.execute({ type: 'element.update', payload: { id: 'outer_layout', width: (core.getDocument().elements.find((element) => element.id === 'outer_layout')?.width ?? 0) + 200 } });
+    expect(resize.ok).toBe(true);
+    const document = core.getDocument();
+    const inner = document.elements.find((element) => element.id === 'inner_layout');
+    expect(inner?.width).toBeCloseTo(beforeWidth + 200, 1);
+    // inner children keep their geometry consistent inside the resized frame
+    const inA = document.elements.find((element) => element.id === 'in_a');
+    expect(inA?.x).toBeCloseTo((inner?.x ?? 0) + 8, 1);
+    expect(core.validate().valid).toBe(true);
+  });
+
+  it('rejects cycles when nesting layouts', () => {
+    const core = buildNested();
+    // inner cannot contain outer — outer already contains inner
+    const result = core.execute({
+      type: 'layout.addChild',
+      payload: { id: 'inner_layout', childId: 'outer_layout' },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/cycle/);
+    // self-containment rejected
+    const selfResult = core.execute({
+      type: 'layout.addChild',
+      payload: { id: 'inner_layout', childId: 'inner_layout' },
+    });
+    expect(selfResult.ok).toBe(false);
+  });
+
+  it('duplicates nested layout subtrees recursively with remapped ids', () => {
+    const core = buildNested();
+    const result = core.execute({ type: 'element.duplicate', payload: { id: 'outer_layout', offsetX: 300, offsetY: 0 } });
+    expect(result.ok).toBe(true);
+    const document = core.getDocument();
+    const layouts = document.elements.filter((element) => element.type === 'layout');
+    expect(layouts.length).toBe(4); // outer+inner originals plus copies
+    const copyOuter = layouts.find((element) => element.id !== 'outer_layout' && element.children.some((child) => {
+      const target = document.elements.find((candidate) => candidate.id === child.id);
+      return target?.type === 'layout';
+    }));
+    expect(copyOuter).toBeTruthy();
+    // all ids unique and document valid
+    expect(core.validate().valid).toBe(true);
+    // the copied inner layout is not the original inner_layout
+    expect(copyOuter?.children.some((child) => child.id === 'inner_layout')).toBe(false);
+    // copied inner children are copies too (not the original in_a/in_b)
+    const copyInnerId = copyOuter?.children.find((child) => {
+      const target = document.elements.find((candidate) => candidate.id === child.id);
+      return target?.type === 'layout';
+    })?.id;
+    const copyInner = document.elements.find((element) => element.id === copyInnerId);
+    expect(copyInner?.type).toBe('layout');
+    if (copyInner?.type === 'layout') {
+      expect(copyInner.children.some((child) => child.id === 'in_a' || child.id === 'in_b')).toBe(false);
+      expect(copyInner.children.length).toBe(2);
+    }
+    // undo removes the whole subtree
+    core.undo();
+    expect(core.getDocument().elements.filter((element) => element.type === 'layout').length).toBe(2);
+  });
+
+  it('keeps legacy flat-layout documents validating and solving identically', () => {
+    const core = new EditorCore(createEmptyDocument(900, 700, 'Flat regression'));
+    for (const [id, x, y] of [['a', 100, 100], ['b', 100, 200]] as const) {
+      core.execute({ type: 'element.create', payload: { id, type: 'rectangle', x, y, width: 80, height: 40 } });
+    }
+    const result = core.execute({ type: 'layout.apply', payload: { id: 'flat', children: ['a', 'b'], direction: 'vertical', gap: 10, padding: 8 } });
+    expect(result.ok).toBe(true);
+    expect(core.validate().valid).toBe(true);
   });
 });

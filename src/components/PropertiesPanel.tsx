@@ -1265,8 +1265,10 @@ export function PropertiesPanel() {
             const selectedElements = selectedIds.map((id) => document.elements.find((element) => element.id === id)).filter((element): element is DesignElement => Boolean(element));
             const layoutSelections = selectedElements.filter((element) => element.type === 'layout');
             const existingLayout = layoutSelections.length === 1 ? layoutSelections[0] : undefined;
-            const childCandidates = selectedElements.filter((element) => element.type !== 'layout' && element.id !== existingLayout?.id);
-            const canApply = existingLayout ? childCandidates.length > 0 : layoutSelections.length === 0 && childCandidates.length >= 2;
+            // Layout frames are valid candidates too — selecting them nests one auto layout
+            // inside another (#45); cycle prevention is enforced by the command layer.
+            const childCandidates = selectedElements.filter((element) => element.id !== existingLayout?.id);
+            const canApply = existingLayout ? childCandidates.length > 0 : childCandidates.length >= 2;
             return (
               <div className="quick-row">
                 <button
