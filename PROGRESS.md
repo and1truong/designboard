@@ -2,6 +2,14 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #60 SVG tspan rich text round-trip — DONE
+
+- Status: **DONE**. Production **App v81 / alpha.52 / port 4253**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
+- Implementation: export styleRanges thành tspans đúng thứ tự document với per-range fill/weight/size/family/style/decoration; import third-party tspans vào styleRanges với UTF-16 offsets chính xác; positioned spans (x/y/dx/dy) vẫn flatten với warning.
+- Validation: full suite **26 files / 255 tests pass**; build 0 TS errors (sau fix unused vars); gzip 209.87 kB. Console production 0/0/0.
+- Production evidence (rec-c530c563): GUI rich format `beautiful` red/bold/underline → export `<tspan fill="#EF4444" font-weight="700" text-decoration="underline">` → round-trip exact content + offsets 6-15; third-party `blue bold` tspan đúng offsets/color/weight và render xanh đậm.
+- SVG fidelity series hoàn chỉnh (#32→#58→#59→#60); clipPath/preserveAspectRatio defer ở #61 vì cần vector-clipping trong document model trước.
+
 ## 2027-01-02 — #59 SVG shadows + flip/rotation fidelity — DONE
 
 - Status: **DONE**. Production **App v80 / alpha.51 / port 4252**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
