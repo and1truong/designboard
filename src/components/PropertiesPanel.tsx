@@ -1123,7 +1123,13 @@ function ComponentControls({ document, selected, selectedIds, execute, selectEle
           <p className="helper-text">Instance of <strong>{linkedComponent.name}</strong>{selected.componentOverrides?.length ? ` · ${selected.componentOverrides.length} override fields` : ' · no overrides'}</p>
           {selected.componentOverrides?.length ? (
             <div className="override-chip-list" data-testid="override-chip-list">
-              {selected.componentOverrides.map((field) => (
+              {selected.componentOverrides.filter((field) => {
+                // Hide token-companion chips when their concrete parent field is also overridden —
+                // they reset together, so a separate chip would be redundant noise.
+                const companions: Record<string, string> = { fillTokenId: 'fill', strokeTokenId: 'stroke', colorTokenId: 'color' };
+                const parent = companions[field];
+                return !(parent && selected.componentOverrides?.includes(parent));
+              }).map((field) => (
                 <span key={field} className="override-chip" data-testid={`override-chip-${field}`}>
                   {field}
                   <button
