@@ -590,9 +590,6 @@ export function validateDocument(input: unknown): DesignDocument {
     for (const node of component.elements) {
       if (nodeIds.has(node.id)) throw new Error(`Duplicate component node id ${node.id} in ${component.id}`);
       nodeIds.add(node.id);
-      if (node.componentId || node.componentNodeId || node.componentInstanceId || node.componentOverrides?.length) {
-        throw new Error(`Component definition ${component.id} node ${node.id} cannot itself be a component instance`);
-      }
       if (node.pageId) throw new Error(`Component definition ${component.id} node ${node.id} cannot belong to a page`);
       validateImageElement(node);
       if (node.type === 'text') node.styleRanges = normalizeTextStyleRanges(node.content, node.styleRanges);
@@ -625,6 +622,34 @@ export function validateDocument(input: unknown): DesignDocument {
     }
   }
   const componentsById = new Map(parsed.components.map((component) => [component.id, component]));
+  // Nested-instance nodes inside definitions (#53): linkage must be complete, reference a
+  // real node of a DIFFERENT component, and containment must be acyclic. Acyclicity holds by
+  // construction for app-created documents; this invariant guards imported/hand-edited JSON.
+  const containmentEdges = new Map<string, Set<string>>();
+  for (const component of parsed.components) {
+    for (const node of component.elements) {
+      const linkageCount = [node.componentId, node.componentNodeId, node.componentInstanceId].filter(Boolean).length;
+      if (linkageCount !== 0 && linkageCount !== 3) throw new Error(`Component definition ${component.id} node ${node.id} has incomplete nested instance metadata`);
+      if (!node.componentId) continue;
+      if (node.componentId === component.id) throw new Error(`Component definition ${component.id} node ${node.id} cannot nest its own component`);
+      const nested = componentsById.get(node.componentId);
+      if (!nested) throw new Error(`Component definition ${component.id} node ${node.id} references missing nested component ${node.componentId}`);
+      if (!nested.elements.some((candidate) => candidate.id === node.componentNodeId)) throw new Error(`Component definition ${component.id} node ${node.id} references missing nested component node ${node.componentNodeId} in ${node.componentId}`);
+      if (!containmentEdges.has(component.id)) containmentEdges.set(component.id, new Set());
+      containmentEdges.get(component.id)?.add(node.componentId);
+    }
+  }
+  for (const component of parsed.components) {
+    const seen = new Set<string>();
+    const stack = [...(containmentEdges.get(component.id) ?? [])];
+    while (stack.length) {
+      const current = stack.pop() as string;
+      if (current === component.id) throw new Error(`Cyclic nested component containment involving ${component.id}`);
+      if (seen.has(current)) continue;
+      seen.add(current);
+      stack.push(...(containmentEdges.get(current) ?? []));
+    }
+  }
   for (const element of parsed.elements) {
     validateTokenReferences(element);
 

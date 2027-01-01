@@ -1090,6 +1090,7 @@ function TokenApplyControls({ element, tokens, execute }: { element: DesignEleme
 }
 
 function ComponentControls({ document, selected, selectedIds, execute, selectElements }: { document: DesignDocument; selected: DesignElement; selectedIds: string[]; execute: ExecuteCommand; selectElements: (ids: string[]) => void }) {
+  const [renamingComponentId, setRenamingComponentId] = useState<string | undefined>(undefined);
   const [chosenNodeId, setChosenNodeId] = useState('');
   const selectedElements = selectedIds.map((id) => document.elements.find((element) => element.id === id)).filter((element): element is DesignElement => Boolean(element));
   const canCreate = selectedElements.length > 0 && selectedElements.every((element) => !element.componentId);
@@ -1182,6 +1183,36 @@ function ComponentControls({ document, selected, selectedIds, execute, selectEle
               <span title={component.id}>{component.name}</span>
               <small>{component.elements.length} nodes</small>
               <button className="mini-button" onClick={() => instantiate(component)}>Instantiate</button>
+              <button
+                className="mini-button"
+                aria-label={`Rename ${component.name}`}
+                title="Rename this component"
+                onClick={() => setRenamingComponentId(component.id)}
+              >✎</button>
+              <button
+                className="mini-button danger"
+                aria-label={`Delete ${component.name}`}
+                title="Delete this component definition — instances become plain editable elements"
+                onClick={() => execute({ type: 'component.delete', payload: { componentId: component.id } })}
+              >×</button>
+              {renamingComponentId === component.id && (
+                <input
+                  aria-label="Component name"
+                  defaultValue={component.name}
+                  autoFocus
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setRenamingComponentId(undefined);
+                    if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+                  }}
+                  onBlur={(event) => {
+                    const name = event.target.value.trim();
+                    if (name && name !== component.name) {
+                      execute({ type: 'component.update', payload: { componentId: component.id, name } });
+                    }
+                    setRenamingComponentId(undefined);
+                  }}
+                />
+              )}
             </div>
           ))}
         </div>

@@ -307,3 +307,186 @@ describe('design tokens and component instances', () => {
     expect(serializeDocument(core.getDocument())).not.toBe(before);
   });
 });
+
+describe('component lifecycle management (#53)', () => {
+  function lifecycleCore() {
+    const core = new EditorCore(createEmptyDocument(800, 600, 'Lifecycle'));
+    const created = core.execute({ type: 'element.create', payload: { id: 'lc_shape', type: 'rectangle', x: 100, y: 100, width: 120, height: 80, fill: '#6366F1' } });
+    expect(created.ok).toBe(true);
+    const component = core.execute({ type: 'component.create', payload: { elementIds: ['lc_shape'], id: 'lc_component', name: 'Original name' } });
+    expect(component.ok).toBe(true);
+    return core;
+  }
+
+  it('renames a component definition with undo and rejects empty names', () => {
+    const core = lifecycleCore();
+    const result = core.execute({ type: 'component.update', payload: { componentId: 'lc_component', name: 'Renamed card' } });
+    expect(result.ok).toBe(true);
+    expect(core.getDocument().components[0]?.name).toBe('Renamed card');
+    core.undo();
+    expect(core.getDocument().components[0]?.name).toBe('Original name');
+    core.redo();
+    expect(core.getDocument().components[0]?.name).toBe('Renamed card');
+    const empty = core.execute({ type: 'component.update', payload: { componentId: 'lc_component', name: '   ' } });
+    expect(empty.ok).toBe(false);
+  });
+
+  it('deletes a component definition after detaching all instances atomically', () => {
+    const core = lifecycleCore();
+    const inst = core.execute({ type: 'component.instantiate', payload: { componentId: 'lc_component', x: 400, y: 100 } });
+    expect(inst.ok).toBe(true);
+    expect(core.getDocument().elements.filter((element) => element.componentId === 'lc_component').length).toBe(2);
+    const before = serializeDocument(core.getDocument());
+    const result = core.execute({ type: 'component.delete', payload: { componentId: 'lc_component' } });
+    expect(result.ok).toBe(true);
+    const document = core.getDocument();
+    expect(document.components.length).toBe(0);
+    // both instance elements survive as plain editable elements
+    expect(document.elements.length).toBe(2);
+    for (const element of document.elements) {
+      expect(element.componentId).toBeUndefined();
+      expect(element.componentNodeId).toBeUndefined();
+      expect(element.componentInstanceId).toBeUndefined();
+    }
+    expect(core.validate().valid).toBe(true);
+    // undo restores the definition and linkage exactly
+    core.undo();
+    const stripVolatile = (serialized: string) => {
+      const parsed = JSON.parse(serialized) as Record<string, unknown>;
+      delete parsed.revision;
+      delete parsed.updatedAt;
+      return parsed;
+    };
+    expect(stripVolatile(serializeDocument(core.getDocument()))).toEqual(stripVolatile(before));
+    // missing component rejected
+    const missing = core.execute({ type: 'component.delete', payload: { componentId: 'nope' } });
+    expect(missing.ok).toBe(false);
+  });
+
+  it('propagation stops affecting elements after their component is deleted', () => {
+    const core = lifecycleCore();
+    core.execute({ type: 'component.instantiate', payload: { componentId: 'lc_component', x: 400, y: 100 } });
+    core.execute({ type: 'component.delete', payload: { componentId: 'lc_component' } });
+    // elements keep last values and remain editable
+    const shape = core.getDocument().elements.find((element) => element.id === 'lc_shape');
+    expect(shape?.fill).toBe('#6366F1');
+    const edit = core.execute({ type: 'element.update', payload: { id: 'lc_shape', fill: '#FF0000' } });
+    expect(edit.ok).toBe(true);
+    expect(core.validate().valid).toBe(true);
+  });
+});
+
+describe('nested component instances (#53)', () => {
+  function nestedCore() {
+    const core = new EditorCore(createEmptyDocument(900, 700, 'Nested components'));
+    // inner component B: a badge rectangle
+    expect(core.execute({ type: 'element.create', payload: { id: 'badge_rect', type: 'rectangle', x: 100, y: 100, width: 60, height: 30, fill: '#6366F1' } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.create', payload: { elementIds: ['badge_rect'], id: 'inner_badge', name: 'Badge' } }).ok).toBe(true);
+    return core;
+  }
+
+  it('creates a component whose definition nests an instance of another component', () => {
+    const core = nestedCore();
+    // place a fresh instance of the badge, then combine it with a title into a card component
+    const inst = core.execute({ type: 'component.instantiate', payload: { componentId: 'inner_badge', x: 300, y: 300 } });
+    expect(inst.ok).toBe(true);
+    const instElements = (inst.data as { elements: Array<{ id: string }> }).elements;
+    expect(core.execute({ type: 'element.create', payload: { id: 'card_title', type: 'text', content: 'Card', x: 300, y: 250, width: 120, height: 40, fontSize: 24 } }).ok).toBe(true);
+    const created = core.execute({
+      type: 'component.create',
+      payload: { elementIds: ['card_title', ...instElements.map((element) => element.id)], id: 'outer_card', name: 'Card' },
+    });
+    expect(created.ok).toBe(true);
+    const definition = core.getDocument().components.find((component) => component.id === 'outer_card');
+    expect(definition).toBeTruthy();
+    const nestedNode = definition?.elements.find((node) => node.componentId === 'inner_badge');
+    expect(nestedNode).toBeTruthy();
+    expect(core.validate().valid).toBe(true);
+    // the first instance of the card is flattened — elements link to outer_card, not inner_badge
+    for (const element of core.getDocument().elements.filter((item) => item.componentId)) {
+      if (element.id === 'badge_rect') continue; // original inner instance element keeps its own linkage
+    }
+    const cardInstanceElements = core.getDocument().elements.filter((element) => element.componentInstanceId === (created.data as { instanceId: string }).instanceId);
+    expect(cardInstanceElements.length).toBe(2);
+    for (const element of cardInstanceElements) expect(element.componentId).toBe('outer_card');
+  });
+
+  it('cascades inner master updates through the outer definition into outer instances', () => {
+    const core = nestedCore();
+    const inst = core.execute({ type: 'component.instantiate', payload: { componentId: 'inner_badge', x: 300, y: 300 } });
+    const instElements = (inst.data as { elements: Array<{ id: string }> }).elements;
+    expect(core.execute({ type: 'element.create', payload: { id: 'card_title', type: 'text', content: 'Card', x: 300, y: 250, width: 120, height: 40, fontSize: 24 } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.create', payload: { elementIds: ['card_title', ...instElements.map((element) => element.id)], id: 'outer_card', name: 'Card' } }).ok).toBe(true);
+    // instantiate the card elsewhere
+    const cardInst = core.execute({ type: 'component.instantiate', payload: { componentId: 'outer_card', x: 550, y: 400 } });
+    expect(cardInst.ok).toBe(true);
+    // update inner badge master fill
+    const update = core.execute({ type: 'component.updateNode', payload: { componentId: 'inner_badge', nodeId: 'badge_rect', patch: { fill: '#FF0000' } } });
+    expect(update.ok).toBe(true);
+    const document = core.getDocument();
+    // nested node inside outer_card definition updated
+    const outerDef = document.components.find((component) => component.id === 'outer_card');
+    const nestedNode = outerDef?.elements.find((node) => node.componentId === 'inner_badge');
+    expect(nestedNode?.fill).toBe('#FF0000');
+    // first card instance element (flattened) updated
+    const firstCardBadge = document.elements.find((element) => element.componentId === 'outer_card' && element.type === 'rectangle');
+    expect(firstCardBadge?.fill).toBe('#FF0000');
+    // second card instance element updated too
+    const secondInstanceBadges = document.elements.filter((element) => element.componentId === 'outer_card' && element.type === 'rectangle' && element.fill === '#FF0000');
+    expect(secondInstanceBadges.length).toBe(2);
+    expect(core.validate().valid).toBe(true);
+  });
+
+  it('preserves nested-node overrides inside the outer definition when the inner master updates', () => {
+    const core = nestedCore();
+    const inst = core.execute({ type: 'component.instantiate', payload: { componentId: 'inner_badge', x: 300, y: 300 } });
+    const instElements = (inst.data as { elements: Array<{ id: string }> }).elements;
+    expect(core.execute({ type: 'element.create', payload: { id: 'card_title', type: 'text', content: 'Card', x: 300, y: 250, width: 120, height: 40, fontSize: 24 } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.create', payload: { elementIds: ['card_title', ...instElements.map((element) => element.id)], id: 'outer_card', name: 'Card' } }).ok).toBe(true);
+    // customize the nested node inside the outer master — strokeWidth override against inner master
+    const outerDef = core.getDocument().components.find((component) => component.id === 'outer_card');
+    const nestedNode = outerDef?.elements.find((node) => node.componentId === 'inner_badge');
+    expect(nestedNode).toBeTruthy();
+    const customize = core.execute({ type: 'component.updateNode', payload: { componentId: 'outer_card', nodeId: nestedNode?.id, patch: { strokeWidth: 9 } } });
+    expect(customize.ok).toBe(true);
+    const afterCustom = core.getDocument().components.find((component) => component.id === 'outer_card')?.elements.find((node) => node.id === nestedNode?.id);
+    expect(afterCustom?.strokeWidth).toBe(9);
+    expect(afterCustom?.componentOverrides).toContain('strokeWidth');
+    // inner master strokeWidth update does NOT clobber the override, but fill still cascades
+    core.execute({ type: 'component.updateNode', payload: { componentId: 'inner_badge', nodeId: 'badge_rect', patch: { strokeWidth: 2, fill: '#00FF00' } } });
+    const finalNode = core.getDocument().components.find((component) => component.id === 'outer_card')?.elements.find((node) => node.id === nestedNode?.id);
+    expect(finalNode?.strokeWidth).toBe(9);
+    expect(finalNode?.fill).toBe('#00FF00');
+  });
+
+  it('flattens nested nodes when the inner component is deleted', () => {
+    const core = nestedCore();
+    const inst = core.execute({ type: 'component.instantiate', payload: { componentId: 'inner_badge', x: 300, y: 300 } });
+    const instElements = (inst.data as { elements: Array<{ id: string }> }).elements;
+    expect(core.execute({ type: 'element.create', payload: { id: 'card_title', type: 'text', content: 'Card', x: 300, y: 250, width: 120, height: 40, fontSize: 24 } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.create', payload: { elementIds: ['card_title', ...instElements.map((element) => element.id)], id: 'outer_card', name: 'Card' } }).ok).toBe(true);
+    const result = core.execute({ type: 'component.delete', payload: { componentId: 'inner_badge' } });
+    expect(result.ok).toBe(true);
+    expect((result.data as { flattenedNestedNodes: number }).flattenedNestedNodes).toBe(1);
+    const outerDef = core.getDocument().components.find((component) => component.id === 'outer_card');
+    const flattened = outerDef?.elements.find((node) => node.type === 'rectangle');
+    expect(flattened?.componentId).toBeUndefined();
+    expect(flattened?.fill).toBe('#6366F1'); // content survives
+    expect(core.validate().valid).toBe(true);
+  });
+
+  it('rejects hand-edited cyclic nested containment in validateDocument', () => {
+    const core = nestedCore();
+    const document = structuredClone(core.getDocument());
+    // hand-craft a cycle: inner_badge definition contains an instance of itself
+    const badge = document.components.find((component) => component.id === 'inner_badge');
+    badge?.elements.push({
+      ...structuredClone(badge.elements[0]),
+      id: 'evil_node',
+      componentId: 'inner_badge',
+      componentNodeId: 'badge_rect',
+      componentInstanceId: 'evil_instance',
+    } as never);
+    expect(() => validateDocument(document)).toThrow(/own component|Cyclic/);
+  });
+});

@@ -64,31 +64,67 @@ export function markComponentOverrides(element: DesignElement, patch: ElementPat
   element.componentOverrides = normalizeComponentOverrides([...(element.componentOverrides ?? []), ...additions]);
 }
 
+function propagateIntoElement(element: DesignElement, components: readonly ComponentDefinition[]): void {
+  const component = components.find((item) => item.id === element.componentId);
+  const master = component?.elements.find((node) => node.id === element.componentNodeId);
+  if (!component || !master) return;
+  const overrides = new Set(element.componentOverrides ?? []);
+  for (const key of COMPONENT_PROPAGATED_FIELDS) {
+    if (key === 'x' || key === 'y') continue;
+    if (overrides.has(key)) continue;
+    assignField(element, key, (master as unknown as Record<string, unknown>)[key]);
+  }
+  const relX = master.x - component.x;
+  const relY = master.y - component.y;
+  if (element.componentOriginX === undefined) element.componentOriginX = element.x - relX;
+  if (element.componentOriginY === undefined) element.componentOriginY = element.y - relY;
+  if (!overrides.has('x')) assignField(element, 'x', element.componentOriginX + relX);
+  if (!overrides.has('y')) assignField(element, 'y', element.componentOriginY + relY);
+  element.componentOverrides = normalizeComponentOverrides(element.componentOverrides);
+}
+
+function componentContainmentDepth(components: readonly ComponentDefinition[], componentId: string): number {
+  // depth 0 = contains no nested instances; deeper components are processed after their contents
+  const component = components.find((item) => item.id === componentId);
+  if (!component) return 0;
+  let depth = 0;
+  const seen = new Set<string>([componentId]);
+  const walk = (current: ComponentDefinition, level: number): void => {
+    for (const node of current.elements) {
+      if (!node.componentId || seen.has(node.componentId)) continue;
+      seen.add(node.componentId);
+      depth = Math.max(depth, level + 1);
+      const nested = components.find((item) => item.id === node.componentId);
+      if (nested) walk(nested, level + 1);
+    }
+  };
+  walk(component, 0);
+  return depth;
+}
+
 export function applyComponentPatches(document: DesignDocument): void {
   if (!document.components.length) return;
+  // Propagate innermost masters first: nested-instance nodes inside other definitions must
+  // read already-updated master content before outer instances flatten it into the document.
+  const ordered = [...document.components].sort((a, b) => componentContainmentDepth(document.components, a.id) - componentContainmentDepth(document.components, b.id));
+  for (const component of ordered) {
+    for (const holder of document.components) {
+      if (holder.id === component.id) continue;
+      let holderHasNested = false;
+      for (const node of holder.elements) {
+        if (node.componentId === component.id) {
+          propagateIntoElement(node, document.components);
+          holderHasNested = true;
+        }
+      }
+      // Cascaded content can change the holder's bounds origin — keep definition bounds in
+      // sync so arrangement propagation into ITS instances uses correct relative offsets.
+      if (holderHasNested) refreshComponentDefinitionBounds(holder);
+    }
+  }
   for (const element of document.elements) {
     if (!element.componentId || !element.componentNodeId) continue;
-    const component = document.components.find((item) => item.id === element.componentId);
-    const master = component?.elements.find((node) => node.id === element.componentNodeId);
-    if (!component || !master) continue;
-    const overrides = new Set(element.componentOverrides ?? []);
-    for (const key of COMPONENT_PROPAGATED_FIELDS) {
-      if (key === 'x' || key === 'y') continue;
-      if (overrides.has(key)) continue;
-      assignField(element, key, (master as unknown as Record<string, unknown>)[key]);
-    }
-    // Arrangement propagation: master-internal layout offsets propagate relative to the
-    // instance's own placement anchor, so rearranging master nodes never shifts the whole
-    // instance. Uniform movement of every master node is a no-op because component bounds
-    // origin moves with it. Legacy instances without anchors capture their current
-    // arrangement as the anchor on first propagation.
-    const relX = master.x - component.x;
-    const relY = master.y - component.y;
-    if (element.componentOriginX === undefined) element.componentOriginX = element.x - relX;
-    if (element.componentOriginY === undefined) element.componentOriginY = element.y - relY;
-    if (!overrides.has('x')) assignField(element, 'x', element.componentOriginX + relX);
-    if (!overrides.has('y')) assignField(element, 'y', element.componentOriginY + relY);
-    element.componentOverrides = normalizeComponentOverrides(element.componentOverrides);
+    propagateIntoElement(element, document.components);
   }
 }
 
@@ -118,7 +154,6 @@ export function createComponentDefinition(document: DesignDocument, elementIds: 
   const sources = uniqueIds.map((elementId) => {
     const element = document.elements.find((item) => item.id === elementId);
     if (!element) throw new Error(`Element not found: ${elementId}`);
-    if (element.componentId) throw new Error(`Component source element ${elementId} is already linked to component ${element.componentId}`);
     return element;
   });
   const pageIds = new Set(sources.map((element) => element.pageId ?? getActivePageId(document)));
@@ -137,9 +172,14 @@ export function createComponentDefinition(document: DesignDocument, elementIds: 
     if (owner && !selected.has(owner.id)) throw new Error(`Component source element ${element.id} requires its auto-layout container ${owner.id}`);
   }
 
+  // Sources already linked to another component become nested-instance nodes inside this
+  // definition: they keep their linkage to their own master, and instances of THIS component
+  // see them as ordinary flattened nodes. Containment is acyclic by construction because
+  // definitions are immutable in membership — validateDocument still enforces the invariant
+  // for imported/hand-edited documents.
   const nodes = sources.map((source) => {
     const node = structuredClone(source);
-    stripComponentMetadata(node);
+    if (!source.componentId) stripComponentMetadata(node);
     delete node.pageId;
     return node;
   });

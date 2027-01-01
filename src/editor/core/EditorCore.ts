@@ -1355,6 +1355,21 @@ export class EditorCore {
           next.styleRanges = adjustTextStyleRangesForEdit(previous.content, next.content, previous.styleRanges);
         }
         unlinkTokenReferencesForPatch(next, patchInput as Record<string, unknown>, this.document.tokens);
+        // Nested-instance nodes (#53): editing them inside this master is an override against
+        // their own master — only actually-changed fields count, same rule as canvas drags.
+        if (next.componentId) {
+          const previousRecord = previous as unknown as Record<string, unknown>;
+          const changedPatch: Record<string, unknown> = {};
+          for (const [key, value] of Object.entries(patchInput as Record<string, unknown>)) {
+            const current = previousRecord[key];
+            if (typeof value === 'number' && typeof current === 'number') {
+              if (Math.abs(value - current) > 0.51) changedPatch[key] = value;
+            } else if (JSON.stringify(value ?? null) !== JSON.stringify(current ?? null)) {
+              changedPatch[key] = value;
+            }
+          }
+          markComponentOverrides(next, changedPatch);
+        }
         component.elements[nodeIndex] = next;
         refreshComponentDefinitionBounds(component);
         applyDesignTokenPatches(this.document);
@@ -1364,6 +1379,45 @@ export class EditorCore {
           node: cloneElement(next),
           elements: this.document.elements.filter((element) => element.componentId === component.id && element.componentNodeId === nodeId).map(cloneElement),
         };
+      }
+      case 'component.update': {
+        const component = this.requireComponent(String(payload.componentId ?? payload.id ?? ''));
+        if (payload.name !== undefined) {
+          const name = String(payload.name).trim();
+          if (!name) throw new Error('component.update requires a non-empty name');
+          component.name = name;
+        }
+        if (payload.description !== undefined) component.description = String(payload.description);
+        return { component: structuredClone(component) };
+      }
+      case 'component.delete': {
+        const componentId = String(payload.componentId ?? payload.id ?? '');
+        this.requireComponent(componentId);
+        // Detach every linked instance first — deleting the master never destroys user content.
+        const instanceIds = [...new Set(this.document.elements
+          .filter((element) => element.componentId === componentId && element.componentInstanceId)
+          .map((element) => element.componentInstanceId as string))];
+        const detached: string[] = [];
+        for (const instanceId of instanceIds) {
+          detached.push(...detachComponentInstance(this.document, instanceId));
+        }
+        this.document.components = this.document.components.filter((component) => component.id !== componentId);
+        // Nested-instance nodes inside other definitions flatten in place — content survives.
+        let flattenedNestedNodes = 0;
+        for (const component of this.document.components) {
+          for (const node of component.elements) {
+            if (node.componentId === componentId) {
+              delete node.componentId;
+              delete node.componentNodeId;
+              delete node.componentInstanceId;
+              delete node.componentOverrides;
+              delete node.componentOriginX;
+              delete node.componentOriginY;
+              flattenedNestedNodes += 1;
+            }
+          }
+        }
+        return { componentId, detachedInstanceCount: instanceIds.length, detachedElementIds: detached, flattenedNestedNodes };
       }
       case 'component.detach': {
         let instanceId = payload.instanceId === undefined ? '' : String(payload.instanceId);
