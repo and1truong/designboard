@@ -288,6 +288,40 @@ describe('SVG fidelity expansion (#32)', () => {
     if (circ?.type === 'vector') { expect(circ.closed).toBe(true); expect(circ.points.length).toBeGreaterThanOrEqual(4); } // SVG fill semantics implicitly close subpaths returning to start
   });
 
+  it('round-trips flips and rotation exactly with native transform parity (#59)', () => {
+    const core = new EditorCore(createEmptyDocument(300, 200, 'Flips'));
+    expect(core.execute({
+      type: 'element.create',
+      payload: { id: 'shape', type: 'rectangle', x: 40, y: 40, width: 100, height: 80, fill: '#3366FF', flipX: true, rotation: 15 },
+    }).ok).toBe(true);
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported.data?.warnings).toEqual([]);
+    expect(exported.data?.svg).toContain('scale(-1 1)'); // native external-viewer parity
+    const target = new EditorCore(createEmptyDocument(300, 200, 'Flips round-trip'));
+    const reimported = target.execute<{ warnings: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(reimported.data?.warnings).toEqual([]);
+    const copy = target.getDocument().elements.find((element) => element.type === 'rectangle');
+    expect(copy).toMatchObject({ x: 40, y: 40, width: 100, height: 80, flipX: true, rotation: 15 });
+  });
+
+  it('round-trips shadows exactly and exports native feDropShadow filters (#59)', () => {
+    const core = new EditorCore(createEmptyDocument(300, 200, 'Shadows'));
+    expect(core.execute({
+      type: 'element.create',
+      payload: { id: 'box', type: 'rectangle', x: 40, y: 40, width: 100, height: 80, fill: '#3366FF', shadow: { color: '#102030', opacity: 0.5, blur: 10, offsetX: 4, offsetY: 8 } },
+    }).ok).toBe(true);
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported.data?.warnings).toEqual([]);
+    expect(exported.data?.svg).toContain('<feDropShadow');
+    expect(exported.data?.svg).toContain('stdDeviation="5"'); // blur/2 approximation for native viewers
+    const target = new EditorCore(createEmptyDocument(300, 200, 'Shadows round-trip'));
+    const reimported = target.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(reimported.ok).toBe(true);
+    expect(reimported.data?.warnings).toEqual([]);
+    const copy = target.getDocument().elements.find((element) => element.type === 'rectangle');
+    expect(copy?.shadow).toEqual({ color: '#102030', opacity: 0.5, blur: 10, offsetX: 4, offsetY: 8 });
+  });
+
   it('round-trips embedded bitmap images with editable crop/pan metadata (#58)', () => {
     const core = new EditorCore(createEmptyDocument(300, 200, 'Images'));
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
