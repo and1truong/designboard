@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(79);
+    expect(registry).toHaveLength(80);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),

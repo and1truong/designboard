@@ -1121,6 +1121,28 @@ function ComponentControls({ document, selected, selectedIds, execute, selectEle
       {linkedComponent && (
         <div className="component-instance-panel">
           <p className="helper-text">Instance of <strong>{linkedComponent.name}</strong>{selected.componentOverrides?.length ? ` · ${selected.componentOverrides.length} override fields` : ' · no overrides'}</p>
+          {selected.componentOverrides?.length ? (
+            <div className="override-chip-list" data-testid="override-chip-list">
+              {selected.componentOverrides.map((field) => (
+                <span key={field} className="override-chip" data-testid={`override-chip-${field}`}>
+                  {field}
+                  <button
+                    type="button"
+                    className="override-chip-reset"
+                    aria-label={`Reset ${field} override`}
+                    title={`Reset ${field} to the master value`}
+                    onClick={() => execute({ type: 'component.resetOverrides', payload: { elementId: selected.id, fields: [field] } })}
+                  >×</button>
+                </span>
+              ))}
+              <button
+                type="button"
+                className="mini-button"
+                data-testid="reset-all-overrides"
+                onClick={() => execute({ type: 'component.resetOverrides', payload: { elementId: selected.id } })}
+              >Reset all</button>
+            </div>
+          ) : undefined}
           <label className="field">
             <span>Master node</span>
             <select aria-label="Master node" value={masterNodeId} onChange={(event) => setChosenNodeId(event.target.value)}>

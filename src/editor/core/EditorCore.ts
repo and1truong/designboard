@@ -1351,6 +1351,45 @@ export class EditorCore {
         const elementIds = detachComponentInstance(this.document, instanceId);
         return { instanceId, elementIds };
       }
+      case 'component.resetOverrides': {
+        const id = String(payload.id ?? payload.elementId ?? '');
+        const element = this.requireElement(id);
+        if (!element.componentId || !element.componentNodeId) throw new Error(`Element ${id} is not linked to a component`);
+        const component = this.document.components.find((item) => item.id === element.componentId);
+        const master = component?.elements.find((node) => node.id === element.componentNodeId);
+        if (!master) throw new Error(`Component master node not found for ${id}`);
+        const current = element.componentOverrides ?? [];
+        const explicitFields = Array.isArray(payload.fields) ? payload.fields.map(String) : undefined;
+        if (!current.length) {
+          if (explicitFields?.length) throw new Error(`Element ${id} has no matching overridden fields to reset`);
+          return { id, resetFields: [], remainingOverrides: [] };
+        }
+        const requested = explicitFields ?? current;
+        // Token-backed companions reset together with their concrete paint/typography field.
+        const companions: Record<string, string[]> = {
+          fill: ['fillTokenId'], fillTokenId: ['fill'],
+          stroke: ['strokeTokenId'], strokeTokenId: ['stroke'],
+          color: ['colorTokenId'], colorTokenId: ['color'],
+          textStyleTokenId: ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'fontStyle', 'underline', 'letterSpacing'],
+        };
+        const expanded = new Set(requested);
+        for (const key of [...expanded]) {
+          for (const companion of companions[key] ?? []) expanded.add(companion);
+        }
+        const resettable = current.filter((key) => expanded.has(key));
+        if (!resettable.length) throw new Error(`Element ${id} has no matching overridden fields to reset`);
+        const masterRecord = master as unknown as Record<string, unknown>;
+        const target = element as unknown as Record<string, unknown>;
+        for (const key of resettable) {
+          const value = masterRecord[key];
+          if (value === undefined) delete target[key];
+          else target[key] = structuredClone(value);
+        }
+        const remaining = current.filter((key) => !resettable.includes(key));
+        if (remaining.length) element.componentOverrides = remaining;
+        else delete element.componentOverrides;
+        return { id, resetFields: resettable, remainingOverrides: remaining };
+      }
       case 'layout.apply': {
         const entries = normalizeLayoutChildren(layoutChildInputs(payload));
         assertUniqueLayoutEntries(entries);

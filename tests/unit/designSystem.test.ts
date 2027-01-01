@@ -120,6 +120,46 @@ describe('design tokens and component instances', () => {
     expect(element(core, secondCta.id)).toMatchObject({ fill: '#111827' });
   });
 
+  it('resets overridden fields back to master values selectively or fully with undo', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'component.create', payload: { id: 'component_card', name: 'Promo card', elementIds: ['headline'] } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'headline', patch: { content: 'Master copy', fontSize: 40, color: '#7C3AED' } } }).ok).toBe(true);
+
+    // Override three fields on the instance.
+    expect(core.execute({ type: 'element.update', payload: { id: 'headline', content: 'Instance copy', fontSize: 22, color: '#111111' } }).ok).toBe(true);
+    const overridden = element(core, 'headline');
+    expect(overridden.componentOverrides).toEqual(expect.arrayContaining(['content', 'fontSize', 'color']));
+
+    // Selective reset of one field: color returns to master, others stay overridden.
+    const selective = core.execute<{ resetFields: string[]; remainingOverrides: string[] }>({ type: 'component.resetOverrides', payload: { elementId: 'headline', fields: ['color'] } });
+    expect(selective.ok, selective.error).toBe(true);
+    expect(selective.data!.resetFields).toEqual(expect.arrayContaining(['color', 'colorTokenId']));
+    expect(text(element(core, 'headline'))).toMatchObject({ content: 'Instance copy', fontSize: 22, color: '#7C3AED' });
+    expect(element(core, 'headline').componentOverrides).toEqual(expect.arrayContaining(['content', 'fontSize']));
+    expect(element(core, 'headline').componentOverrides).not.toContain('color');
+
+    // Reset-all restores remaining fields and clears override metadata.
+    const all = core.execute<{ resetFields: string[] }>({ type: 'component.resetOverrides', payload: { elementId: 'headline' } });
+    expect(all.ok, all.error).toBe(true);
+    expect(text(element(core, 'headline'))).toMatchObject({ content: 'Master copy', fontSize: 40, color: '#7C3AED' });
+    expect(element(core, 'headline').componentOverrides).toBeUndefined();
+
+    // One undo restores the pre-reset state exactly.
+    expect(core.execute({ type: 'history.undo' }).ok).toBe(true);
+    expect(text(element(core, 'headline'))).toMatchObject({ content: 'Instance copy', fontSize: 22, color: '#7C3AED' });
+
+    // Master edits propagate again into reset fields.
+    expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'headline', patch: { fontSize: 48 } } }).ok).toBe(true);
+    expect(text(element(core, 'headline')).fontSize).toBe(48);
+
+    // Errors: unlinked element and no matching fields.
+    expect(core.execute({ type: 'component.resetOverrides', payload: { elementId: 'cta' } }).ok).toBe(false);
+    const noMatch = core.execute({ type: 'component.resetOverrides', payload: { elementId: 'headline', fields: ['strokeWidth'] } });
+    expect(noMatch.ok).toBe(false);
+    expect(noMatch.error).toMatch(/no matching overridden fields/);
+  });
+
   it('unlinks a master token reference when the master concrete paint is edited', () => {
     const core = seedCore();
     expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#2563EB' } }).ok).toBe(true);

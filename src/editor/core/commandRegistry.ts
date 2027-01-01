@@ -590,6 +590,13 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({
+    type: 'component.resetOverrides', description: 'Reset selected or all overridden fields of a component instance element back to the master node values.',
+    payloadSchema: z.looseObject({ id: optionalId, elementId: optionalId, fields: z.array(z.string()).optional() }),
+    examplePayload: { elementId: 'headline_instance', fields: ['fill'] },
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Override chips and Reset all button execute this canonical command', 'component.resetOverrides'),
+    testEvidence: ['tests/unit/designSystem.test.ts', 'tests/unit/commandCoverage.test.ts', 'tests/e2e/editor.e2e.test.ts'],
+  }),
+  defineCommand({
     type: 'layout.center', description: 'Center an element on the canvas horizontally, vertically, or both.',
     payloadSchema: z.looseObject({ id, axis: z.enum(['horizontal', 'vertical', 'both']).optional() }), examplePayload: { id: 'shape', axis: 'both' }, gui: directGui('src/components/PropertiesPanel.tsx', undefined, 'centerSelected'),
   }),

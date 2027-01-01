@@ -1416,6 +1416,68 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('shows component override chips and resets fields through the GUI', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'C7 override reset regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('component fixture', [
+        { type: 'element.create', payload: { id: 'ov_card', type: 'rectangle', x: 100, y: 100, width: 120, height: 70, fill: '#6366F1' } },
+        { type: 'component.create', payload: { id: 'ov_component', elementIds: ['ov_card'] } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(400);
+
+    // Override the fill through the canonical update path, then verify chips appear in the panel.
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'ov_card', fill: '#EF4444', strokeWidth: 4 } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await clickScene(page, 130, 130);
+    await page.waitForTimeout(400);
+    const chipList = page.locator('[data-testid="override-chip-list"]');
+    await chipList.scrollIntoViewIfNeeded();
+    expect(await chipList.isVisible()).toBe(true);
+    expect(await page.locator('[data-testid="override-chip-fill"]').isVisible()).toBe(true);
+    expect(await page.locator('[data-testid="override-chip-strokeWidth"]').isVisible()).toBe(true);
+
+    // Reset fill only through its chip button: fill returns to master, strokeWidth stays overridden.
+    await page.getByRole('button', { name: 'Reset fill override' }).click();
+    await page.waitForTimeout(300);
+    const afterSelective = await page.evaluate(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'ov_card');
+      return { fill: element.fill, strokeWidth: element.strokeWidth, overrides: element.componentOverrides ?? [] };
+    });
+    expect(afterSelective.fill).toBe('#6366F1');
+    expect(afterSelective.strokeWidth).toBe(4);
+    expect(afterSelective.overrides).toEqual(['strokeWidth']);
+
+    // Reset all clears the remaining overrides.
+    await page.locator('[data-testid="reset-all-overrides"]').click();
+    await page.waitForTimeout(300);
+    const afterAll = await page.evaluate(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'ov_card');
+      return { strokeWidth: element.strokeWidth, overrides: element.componentOverrides ?? [] };
+    });
+    expect(afterAll.strokeWidth).toBe(0);
+    expect(afterAll.overrides).toEqual([]);
+
+    // One undo restores the override state.
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    const afterUndo = await page.evaluate(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'ov_card');
+      return { strokeWidth: element.strokeWidth, overrides: element.componentOverrides ?? [] };
+    });
+    expect(afterUndo.strokeWidth).toBe(4);
+    expect(afterUndo.overrides).toEqual(['strokeWidth']);
+    await page.close();
+  }, 45000);
+
   it('rejects grouped elements in auto layout with a visible error', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(500, 300, 'C6 grouped rejection regression');

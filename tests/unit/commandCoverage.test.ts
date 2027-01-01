@@ -77,6 +77,8 @@ describe('EditorCore command coverage audit', () => {
       { type: 'component.instantiate', payload: { componentId: 'component_coverage', x: 500, y: 500 } },
       { type: 'component.updateNode', payload: { componentId: 'component_coverage', nodeId: 'component_label', patch: { content: 'Master label', fontSize: 30, color: '#7C3AED' } } },
       { type: 'token.clear', payload: { id: 'component_label', target: 'textStyle' } },
+      { type: 'element.update', payload: { id: 'component_bg', fill: '#000000' } },
+      { type: 'component.resetOverrides', payload: { elementId: 'component_bg' } },
       { type: 'component.detach', payload: { elementId: 'component_bg' } },
       { type: 'token.delete', payload: { id: 'color.coverage' } },
       { type: 'layout.apply', payload: { id: 'auto_layout', childIds: ['auto_title', 'auto_cta'], direction: 'vertical', padding: 16, gap: 10 } },
@@ -118,7 +120,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(79);
+    expect(expected).toHaveLength(80);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

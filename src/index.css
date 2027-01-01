@@ -2025,3 +2025,37 @@ code {
 .error-text {
   color: #dc2626;
 }
+
+.override-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 8px;
+  align-items: center;
+}
+
+.override-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 1px 4px 1px 8px;
+  font-size: 10.5px;
+  color: #3730a3;
+}
+
+.override-chip-reset {
+  border: none;
+  background: transparent;
+  color: #6366f1;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.override-chip-reset:hover {
+  color: #dc2626;
+}
