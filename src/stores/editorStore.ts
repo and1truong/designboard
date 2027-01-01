@@ -679,7 +679,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         return;
       }
     }
-    const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
+    if (!changedKeys.length) return;
+    // Fabric drag patches carry rounding noise in width/height/rotation even when the user
+    // only moved the object — write back only the keys that actually changed.
+    const filteredPatch = Object.fromEntries(changedKeys.map((key) => [key, patch[key]]));
+    const result = core.execute({ type: 'element.update', payload: { id, ...filteredPatch } });
     if (!result.ok) console.warn(result.error);
   },
 
@@ -689,7 +693,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       get().commitObject(commits[0].id, commits[0].patch);
       return;
     }
-    const result = core.transaction('Transform selection', commits.map(({ id, patch }) => ({
+    const document = core.getDocument();
+    const filteredCommits = commits.map(({ id, patch }) => {
+      const element = document.elements.find((item) => item.id === id);
+      const changedKeys = element
+        ? Object.keys(patch).filter((key) => {
+          const next = patch[key];
+          const current = (element as unknown as Record<string, unknown>)[key];
+          if (typeof next === 'number' && typeof current === 'number') return Math.abs(next - current) > 0.51;
+          return stableSerializePatchValue(next) !== stableSerializePatchValue(current);
+        })
+        : Object.keys(patch);
+      return { id, patch: Object.fromEntries(changedKeys.map((key) => [key, patch[key]])) };
+    }).filter(({ patch }) => Object.keys(patch).length > 0);
+    if (!filteredCommits.length) return;
+    const result = core.transaction('Transform selection', filteredCommits.map(({ id, patch }) => ({
       type: 'element.update',
       payload: { id, ...patch },
     })));
