@@ -612,8 +612,7 @@ describe('Wriven Studio browser regression', () => {
 
     await ownerPage.getByPlaceholder('New team workspace').fill('Launch Team');
     await ownerPage.getByRole('button', { name: 'Create', exact: true }).click();
-    await ownerPage.waitForSelector('text=Members');
-    await ownerPage.waitForSelector('text=workspace-owner');
+    await ownerPage.waitForSelector('.workspace-member-row:has-text("workspace-owner")');
     expect(await ownerPage.locator('.workspace-member-row').count()).toBe(1);
 
     await ownerPage.locator('.workspace-invite-form input').fill(editorEmail);
