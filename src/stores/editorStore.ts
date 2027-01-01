@@ -17,6 +17,7 @@ import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { exportAnimationWebm, downloadBlob } from '../editor/services/AnimationExportService';
 import { exportService, type ExportFormat } from '../editor/services/ExportService';
 import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
+import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } from '../editor/services/cloudSync';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
 
@@ -308,6 +309,40 @@ function startSharedPolling(): void {
   }, 3000);
 }
 
+
+const cloudAutosaveQueue = new CloudAutosaveQueue();
+
+function applyCloudSaveSuccess(userId: string, document: DesignDocument, summary: CloudDesignSummary): void {
+  const state = useEditorStore.getState();
+  const merged = mergeCloudDesignSummary(state.cloudDesigns, summary);
+  if (!merged.accepted) return;
+  markCloudDocumentSynced(userId, document);
+  useEditorStore.setState({ cloudDesigns: merged.designs, cloudError: undefined });
+}
+
+async function saveCloudSnapshot(userId: string, document: DesignDocument, workspaceId?: string | null): Promise<CloudDesignSummary> {
+  const state = useEditorStore.getState();
+  const existingSummary = state.cloudDesigns.find((design) => design.id === document.id);
+  const baseRevision = existingSummary?.revision;
+  const resolvedWorkspaceId = workspaceId !== undefined
+    ? workspaceId
+    : existingSummary ? existingSummary.workspaceId ?? null : state.cloudWorkspaceId;
+  const summary = await cloudService.saveDesign(document, baseRevision, resolvedWorkspaceId);
+  applyCloudSaveSuccess(userId, document, summary);
+  return summary;
+}
+
+function queueCloudAutosave(userId: string, document: DesignDocument): void {
+  const key = `${userId}:${document.id}`;
+  void cloudAutosaveQueue.enqueue(
+    key,
+    async () => {
+      await saveCloudSnapshot(userId, document);
+    },
+    (error) => useEditorStore.setState({ cloudError: formatCloudSyncError(error, 'Cloud auto-sync') }),
+  );
+}
+
 function scheduleAutosave(document: DesignDocument) {
   useEditorStore.setState({ saveState: 'dirty' });
   if (autosaveTimer !== undefined) window.clearTimeout(autosaveTimer);
@@ -321,10 +356,7 @@ function scheduleAutosave(document: DesignDocument) {
         if (cloudUser && state.cloudAutoSync) {
           const fingerprint = cloudDocumentFingerprint(document);
           if (storedCloudFingerprint(cloudUser.id, document.id) !== fingerprint) {
-            const baseRevision = state.cloudDesigns.find((design) => design.id === document.id)?.revision;
-            void cloudService.saveDesign(document, baseRevision)
-              .then(() => markCloudDocumentSynced(cloudUser.id, document))
-              .catch(() => undefined);
+            queueCloudAutosave(cloudUser.id, document);
           }
         }
         if (state.sharedToken && state.sharedRole === 'editor' && sharedContentFingerprint(document) !== state.sharedBaseFingerprint) {
@@ -1011,16 +1043,15 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const document = get().document;
       const user = get().cloudUser;
       const existingSummary = get().cloudDesigns.find((design) => design.id === document.id);
-      const baseRevision = existingSummary?.revision;
       const workspaceId = existingSummary ? existingSummary.workspaceId ?? null : get().cloudWorkspaceId;
-      await cloudService.saveDesign(document, baseRevision, workspaceId);
-      if (user) markCloudDocumentSynced(user.id, document);
-      await get().refreshCloudDesigns();
+      if (!user) return false;
+      await saveCloudSnapshot(user.id, document, workspaceId);
       set({ cloudError: undefined });
+      void get().refreshBilling();
       return true;
     } catch (error) {
       const payload = (error as { payload?: { billing?: CloudBillingStatus } }).payload;
-      set({ cloudBilling: payload?.billing ?? get().cloudBilling, cloudError: error instanceof Error ? error.message : String(error) });
+      set({ cloudBilling: payload?.billing ?? get().cloudBilling, cloudError: formatCloudSyncError(error, 'Cloud save') });
       return false;
     }
   },
