@@ -1,6 +1,8 @@
 import {
   cloneDocument,
   createEmptyDocument,
+  assertDocumentComplexity,
+  DocumentComplexityError,
   createId,
   createUniqueId,
   validateDocument,
@@ -109,7 +111,9 @@ function errorDetails(error: unknown): { message: string; code: string } {
   else if (message.startsWith('Page not found:')) code = 'PAGE_NOT_FOUND';
   else if (message.startsWith('Asset not found:')) code = 'ASSET_NOT_FOUND';
   else if (message.startsWith('Duplicate page id:')) code = 'DUPLICATE_PAGE_ID';
+  else if (error instanceof DocumentComplexityError) code = error.issues[0]?.code ?? 'DOCUMENT_COMPLEXITY_LIMIT';
   else if (message.startsWith('Invalid command payload')) code = 'INVALID_COMMAND_PAYLOAD';
+
   else if (message.includes('validation') || message.includes('Invalid')) code = 'INVALID_DOCUMENT';
   return { message, code };
 }
@@ -209,6 +213,7 @@ export class EditorCore {
       this.pushHistory(command.type, before);
       const data = this.applyCommand(command) as T;
       this.document = validateDocument(this.document);
+      assertDocumentComplexity(this.document);
       this.bumpRevision();
       this.redoStack = [];
       this.emit();
@@ -263,6 +268,7 @@ export class EditorCore {
     if (!failure) {
       try {
         validateDocument(this.document);
+        assertDocumentComplexity(this.document);
       } catch (error) {
         validationError = errorDetails(error);
       }
@@ -271,6 +277,7 @@ export class EditorCore {
     if (!failure && !validationError) {
       if (hasMutation) {
         this.document = validateDocument(this.document);
+        assertDocumentComplexity(this.document);
         this.bumpRevision();
         this.redoStack = [];
         this.emit();

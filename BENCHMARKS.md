@@ -22,6 +22,28 @@ Môi trường đã đo: Linux VM `6.8.0-1060-aws`, Intel Xeon 8 cores, 31GB RAM
 | Bộ nhớ fixture/interactions | < 300MB | renderer RSS 171.6MB trước fixture → 282.0MB sau fixture → 342.3MB sau interactions; delta tối đa +170.7MB. CDP JS heap 7.2MB → 16.9MB sau fixture → 17.9MB sau interactions | PASS theo delta document workload <300MB; absolute process RSS bao gồm browser overhead |
 | Input-to-frame approximation | < 50ms | median 8.8ms, range 1.0–30.6ms, 24 samples; method `mousemove event.timeStamp → rAF` | PASS cho approximation trong browser automation; true hardware input-to-frame vẫn UNVERIFIED ở issue #13 |
 
+## Bundle splitting và initial JS
+
+Nguồn đo: `audit/a3/initial-js-before.json` và `audit/a3/initial-js-after.json`, fixture chuẩn `tests/fixtures/benchmark-1080.design.json` được preseed vào IndexedDB rồi mở production build trong Chromium headless, cache network tắt, 5 runs. Before là `origin/main` trước split; after là branch lazy export. Phép `initialParseExecuteApproxMs` là approximation `DOMContentLoaded - responseEnd` của initial module, không tách hoàn toàn parse khỏi app bootstrap.
+
+| Metric | Before | After | Delta |
+|---|---:|---:|---:|
+| Initial JS raw | 985.103 bytes | 982.571 bytes | -2.532 bytes |
+| Initial JS gzip theo `checkBundleBudget` | 294.789 bytes | 293.823 bytes | -966 bytes |
+| Initial parse/execute approximation median | 67.7ms | 61.5ms | -6.2ms median; còn noise môi trường |
+| DOMContentLoaded median | 81.7ms | 68.6ms | -13.1ms median; còn noise môi trường |
+| Studio ready với fixture median | 560.5ms | 551.2ms | -9.3ms median; không coi là cải thiện chắc vì variance |
+
+Breakdown sau split:
+
+| Chunk | Vai trò | Raw | Gzip |
+|---|---|---:|---:|
+| `index-CKY_qBDj.js` | initial editor/canvas | 982.571 bytes | 293.823 bytes |
+| `ExportService-5XlYib_p.js` | lazy PNG/JPEG/thumbnail render | 784 bytes | 517 bytes |
+| `AnimationExportService-Dva1OQl9.js` | lazy WebM export | 2.276 bytes | 1.207 bytes |
+
+Budget lặp lại: `npm run check:bundle` build production rồi fail nếu initial JS gzip vượt 300.000 bytes hoặc `ExportService`/`AnimationExportService` không còn lazy chunk riêng. Đo lại initial timing bằng `npm run measure:initial-js -- --runs=5`; script nhận `--dist=<path>` khi cần so build before/after. Lý do delta nhỏ: Fabric/React và core schema vẫn là initial canvas-editing dependencies, nên split hiện tại chủ yếu loại ineffective dynamic-import warning và giữ export/WebM khỏi critical execution path.
+
 ## So sánh hình ảnh browser vs headless
 
 Artifacts:

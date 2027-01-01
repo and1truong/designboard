@@ -5,7 +5,7 @@ import { scryptSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
-import { createEmptyDocument, type DesignDocument } from '../../src/editor/models/document';
+import { DOCUMENT_COMPLEXITY_LIMITS, createEmptyDocument, type DesignDocument } from '../../src/editor/models/document';
 import { cloudDocumentFingerprint } from '../../src/editor/services/CloudService';
 import { startCloudServer, type CloudServerHandle } from '../../src/server/cloudServer';
 
@@ -27,6 +27,20 @@ async function api(path: string, init: RequestInit = {}, cookie = ''): Promise<{
     body: await response.json(),
     cookie: response.headers.get('set-cookie')?.split(';')[0] ?? cookie,
   };
+}
+
+
+function documentWithTooManyElements(): DesignDocument {
+  const document = createEmptyDocument(640, 480, 'Too complex');
+  document.elements = Array.from({ length: DOCUMENT_COMPLEXITY_LIMITS.elements + 1 }, (_, index) => ({
+    id: `shape_${index}`,
+    type: 'rectangle' as const,
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+  }));
+  return document;
 }
 
 beforeEach(async () => {
@@ -219,6 +233,33 @@ describe('cloud server', () => {
     }
     const limited = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'missing-rate@example.com', password: 'wrong-password' }) });
     expect(limited.status).toBe(429);
+  });
+
+
+  it('rejects oversized cloud saves with structured complexity errors', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'complexity-owner@example.com', password: 'password123', name: 'Owner' }) });
+    const response = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document: documentWithTooManyElements() }) }, signup.cookie);
+    expect(response.status).toBe(413);
+    expect(response.body).toMatchObject({ ok: false, code: 'DOCUMENT_TOO_MANY_ELEMENTS' });
+    expect(response.body.issues[0]).toMatchObject({ code: 'DOCUMENT_TOO_MANY_ELEMENTS', limit: DOCUMENT_COMPLEXITY_LIMITS.elements, actual: DOCUMENT_COMPLEXITY_LIMITS.elements + 1 });
+  });
+
+  it('rejects oversized shared-editor saves before persisting public link abuse', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'complexity-share@example.com', password: 'password123', name: 'Owner' }) });
+    const document = createEmptyDocument(640, 480, 'Shared complexity base');
+    const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, signup.cookie);
+    expect(saved.status).toBe(200);
+    const share = await api(`/api/designs/${document.id}/shares`, { method: 'POST', body: JSON.stringify({ role: 'editor' }) }, signup.cookie);
+    expect(share.status).toBe(200);
+
+    const response = await api(`/api/shared/${share.body.share.token}/document`, {
+      method: 'POST',
+      body: JSON.stringify({ document: documentWithTooManyElements(), baseRevision: saved.body.design.revision }),
+    });
+    expect(response.status).toBe(413);
+    expect(response.body).toMatchObject({ ok: false, code: 'DOCUMENT_TOO_MANY_ELEMENTS' });
+    const reloaded = await api(`/api/shared/${share.body.share.token}`);
+    expect(reloaded.body.document.elements).toHaveLength(0);
   });
 
 
@@ -529,7 +570,7 @@ describe('cloud server', () => {
     const document = createEmptyDocument(640, 480, 'Workspace design');
     const ownerSave = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, workspaceId: workspace.id }) }, ownerCookie);
     expect(ownerSave.status).toBe(200);
-    expect(ownerSave.body.design.workspaceId).toBe(workspace.id);
+    expect(ownerSave.body.design).toMatchObject({ workspaceId: workspace.id, workspaceName: 'Launch Team', workspaceRole: 'owner', ownerId: ownerSignup.body.user.id });
 
     const editorList = await api('/api/designs', {}, editorCookie);
     expect(editorList.status).toBe(200);
@@ -839,6 +880,12 @@ describe('cloud server', () => {
     const malformed = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup: malformedDocumentBackup }) }, cookie);
     expect(malformed.status).toBe(400);
     expect(malformed.body.error).toContain('is invalid');
+
+    const oversizedBackup = structuredClone(backup) as any;
+    oversizedBackup.designs[0].document = documentWithTooManyElements();
+    const oversized = await api('/api/workspaces/import', { method: 'POST', body: JSON.stringify({ backup: oversizedBackup }) }, cookie);
+    expect(oversized.status).toBe(413);
+    expect(oversized.body).toMatchObject({ ok: false, code: 'DOCUMENT_TOO_MANY_ELEMENTS' });
     expect((await api('/api/workspaces', {}, cookie)).body.workspaces).toHaveLength(0);
   });
 

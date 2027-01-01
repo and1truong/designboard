@@ -177,6 +177,24 @@ describe('Wriven Studio browser regression', () => {
   }, 30000);
 
 
+  it('exports PNG and JPEG through the lazy export chunk', async () => {
+    const page = await createEditorPage();
+    const [pngDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTitle('Export PNG').click(),
+    ]);
+    expect(pngDownload.suggestedFilename()).toMatch(/@1x\.png$/);
+    expect((await readFile(await pngDownload.path())).subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+    const [jpegDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTitle('Export JPEG').click(),
+    ]);
+    expect(jpegDownload.suggestedFilename()).toMatch(/@1x\.jpg$/);
+    expect((await readFile(await jpegDownload.path())).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    await page.context().close();
+  }, 15000);
+
   it('exports and imports editable SVG through the GUI with visible warnings and security blocking', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {

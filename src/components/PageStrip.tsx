@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignPage } from '../editor/models/document';
-import { exportService } from '../editor/services/ExportService';
 import { useEditorStore } from '../stores/editorStore';
 
 const THUMBNAIL_MAX_WIDTH = 86;
@@ -44,7 +43,8 @@ function PageThumbnail({ document, page }: { document: DesignDocument; page: Des
     if (thumbnailCache.has(key)) return;
     let cancelled = false;
     void (window.document.fonts?.ready ?? Promise.resolve())
-      .then(() => exportService.render(document, 'png', scale, page.id))
+      .then(() => import('../editor/services/ExportService'))
+      .then(({ exportService }) => exportService.render(document, 'png', scale, page.id))
       .then((rendered) => {
         rememberThumbnail(key, rendered);
         if (!cancelled) setRenderedThumbnail({ key, dataUrl: rendered });

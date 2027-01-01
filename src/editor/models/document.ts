@@ -301,6 +301,82 @@ export function cloneDocument(document: DesignDocument): DesignDocument {
   return structuredClone(document);
 }
 
+
+export const DOCUMENT_COMPLEXITY_LIMITS = Object.freeze({
+  elements: 1000,
+  pages: 100,
+  assets: 100,
+  totalAssetBytes: 20 * 1024 * 1024,
+  textLength: 20_000,
+  styleRangesPerText: 500,
+  serializedDocumentBytes: 28 * 1024 * 1024,
+});
+
+export interface DocumentComplexityIssue {
+  code: string;
+  message: string;
+  limit: number;
+  actual: number;
+  elementId?: string;
+}
+
+export class DocumentComplexityError extends Error {
+  readonly issues: DocumentComplexityIssue[];
+
+  constructor(issues: DocumentComplexityIssue[]) {
+    super(`Document complexity limit exceeded: ${issues.map((issue) => issue.message).join('; ')}`);
+    this.name = 'DocumentComplexityError';
+    this.issues = issues;
+  }
+}
+
+function byteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+function assetPayloadBytes(dataUrl: string): number {
+  const base64Match = dataUrl.match(/^data:[^,]*;base64,(.*)$/i);
+  if (!base64Match) return byteLength(dataUrl);
+  const payload = base64Match[1].replace(/\s/g, '');
+  const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor(payload.length * 3 / 4) - padding);
+}
+
+export function inspectDocumentComplexity(document: DesignDocument): DocumentComplexityIssue[] {
+  const issues: DocumentComplexityIssue[] = [];
+  const push = (code: string, message: string, limit: number, actual: number, elementId?: string) => {
+    if (actual > limit) issues.push({ code, message, limit, actual, elementId });
+  };
+
+  push('DOCUMENT_TOO_MANY_ELEMENTS', `document has ${document.elements.length} elements (limit ${DOCUMENT_COMPLEXITY_LIMITS.elements})`, DOCUMENT_COMPLEXITY_LIMITS.elements, document.elements.length);
+  push('DOCUMENT_TOO_MANY_PAGES', `document has ${document.pages.length} pages (limit ${DOCUMENT_COMPLEXITY_LIMITS.pages})`, DOCUMENT_COMPLEXITY_LIMITS.pages, document.pages.length);
+  push('DOCUMENT_TOO_MANY_ASSETS', `document has ${document.assets.length} assets (limit ${DOCUMENT_COMPLEXITY_LIMITS.assets})`, DOCUMENT_COMPLEXITY_LIMITS.assets, document.assets.length);
+
+  const totalAssetBytes = document.assets.reduce((total, asset) => total + assetPayloadBytes(asset.dataUrl), 0);
+  push('DOCUMENT_ASSETS_TOO_LARGE', `assets total ${totalAssetBytes} bytes (limit ${DOCUMENT_COMPLEXITY_LIMITS.totalAssetBytes})`, DOCUMENT_COMPLEXITY_LIMITS.totalAssetBytes, totalAssetBytes);
+
+  for (const element of document.elements) {
+    if (element.type !== 'text') continue;
+    push('DOCUMENT_TEXT_TOO_LONG', `text element ${element.id} has ${element.content.length} characters (limit ${DOCUMENT_COMPLEXITY_LIMITS.textLength})`, DOCUMENT_COMPLEXITY_LIMITS.textLength, element.content.length, element.id);
+    push('DOCUMENT_TOO_MANY_STYLE_RANGES', `text element ${element.id} has ${element.styleRanges.length} style ranges (limit ${DOCUMENT_COMPLEXITY_LIMITS.styleRangesPerText})`, DOCUMENT_COMPLEXITY_LIMITS.styleRangesPerText, element.styleRanges.length, element.id);
+  }
+
+  const serializedBytes = byteLength(JSON.stringify(document));
+  push('DOCUMENT_SERIALIZED_TOO_LARGE', `serialized document is ${serializedBytes} bytes (limit ${DOCUMENT_COMPLEXITY_LIMITS.serializedDocumentBytes})`, DOCUMENT_COMPLEXITY_LIMITS.serializedDocumentBytes, serializedBytes);
+  return issues;
+}
+
+export function assertDocumentComplexity(document: DesignDocument): void {
+  const issues = inspectDocumentComplexity(document);
+  if (issues.length) throw new DocumentComplexityError(issues);
+}
+
+export function validateDocumentForWrite(input: unknown): DesignDocument {
+  const document = validateDocument(input);
+  assertDocumentComplexity(document);
+  return document;
+}
+
 export function validateDocument(input: unknown): DesignDocument {
   const parsed = designDocumentSchema.parse(input);
   if (!parsed.pages.length) {
