@@ -2,6 +2,16 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #62 operation-level realtime sync DONE (App v84 / alpha.54, port 4256)
+
+- DONE: websocket collaboration rooms now relay validated document operations, not just cursors. Server sequences ops per design room through a lazy server-side EditorCore (validated, revision-bumped, persisted to the same designs rows), broadcasts to other room members; clients forward every successful local mutating execution and apply remote ops through `EditorCore.executeRemote` — the canonical command path, preserving agent-first semantics (GUI and agent/SDK edits sync identically).
+- Architecture: `core.localOpListener` hook fires after any successful local mutating `execute` (covers GUI paths that call `core.execute` directly — insertion, canvas edits, property edits); `executeRemote` suppresses both undo-history pollution and re-forwarding (no loops). Undo/redo stay local-only per the collaboration evaluation.
+- Evidence: production recording `rec-78e19323` PASS on backing server localhost:4256 — GUI rectangle create + X-move in tab 1 appeared in tab 2 exactly (`x:705,y:787`) without reload; reverse GUI edit (`x:155→215`) synced tab 2 → tab 1; SDK create/update synced both directions; undo local-only (tab1 `430→260`, tab2 stayed `430`); presence cursor intact; console 0/0/0 both tabs.
+- Evidence-driven fix: first deploy FAILED evidence — GUI paths bypassed store-level forwarding. Moved forwarding into EditorCore hook; verified with unit-level check (local fires / remote does not / undo does not) then full production re-test PASS. First evidence run also caught a missing `invalidateRoomCore` declaration (python edit script never wrote the file) — fixed before deploy.
+- Validation: lint/build pass, bundle budget pass, **27 files / 259 tests pass** (incl. 4 presence unit tests: unauthenticated rejection, cursor relay, op relay + server-side persistence, malformed payload sanitization).
+- v1 limitations, ticketed [#63](https://github.com/and1truong/designboard/issues/63): id-generating commands (duplicate/paste/component instantiation) diverge across clients because id generation is non-deterministic; transactions don't forward inner ops atomically; autosave baseRevision conflicts as server revision advances. Deterministic-payload commands (create/move/style with ids in payload — the normal GUI/agent path) sync exactly. Full OT transformation remains deferred per evaluation.
+- Commits: `9daeca7` implementation, `e4db21b` GUI-forwarding fix. Deploy: App v83 then corrected v84, port 4256 (4254/4255 stopped).
+
 ## 2027-01-02 — #10 realtime presence foundations — DONE (prototype + evaluation)
 
 - Status: **DONE** cho phạm vi prototype/evaluation. Production **App v82 / alpha.53 / port 4254**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
