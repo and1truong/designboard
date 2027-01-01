@@ -153,3 +153,49 @@ export function remapLayoutChildIds(elements: readonly DesignElement[], idMap: R
       .filter((child) => idMap.has(child.id) || elements.some((candidate) => candidate.id === child.id));
   }
 }
+
+export interface LayoutDropSlot {
+  index: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export function layoutDropSlot(
+  document: Pick<DesignDocument, 'elements'>,
+  layout: LayoutElement,
+  childId: string,
+  centerX: number,
+  centerY: number,
+): LayoutDropSlot | undefined {
+  const horizontal = layout.direction === 'horizontal';
+  const siblings = layout.children
+    .filter((entry) => entry.id !== childId)
+    .map((entry) => document.elements.find((element) => element.id === entry.id))
+    .filter((element): element is DesignElement => Boolean(element));
+  if (!siblings.length) return undefined;
+  const centers = siblings.map((element) => horizontal ? element.x + element.width / 2 : element.y + element.height / 2);
+  const dropCenter = horizontal ? centerX : centerY;
+  const index = centers.filter((center) => center < dropCenter).length;
+  const gap = layout.gap;
+  let position: number;
+  if (index === 0) {
+    const first = siblings[0];
+    position = (horizontal ? first.x : first.y) - gap / 2;
+  } else if (index >= siblings.length) {
+    const last = siblings[siblings.length - 1];
+    position = (horizontal ? last.x + last.width : last.y + last.height) + gap / 2;
+  } else {
+    const previous = siblings[index - 1];
+    const next = siblings[index];
+    const previousEnd = horizontal ? previous.x + previous.width : previous.y + previous.height;
+    const nextStart = horizontal ? next.x : next.y;
+    position = (previousEnd + nextStart) / 2;
+  }
+  const inset = 4;
+  if (horizontal) {
+    return { index, x1: position, y1: layout.y + inset, x2: position, y2: layout.y + layout.height - inset };
+  }
+  return { index, x1: layout.x + inset, y1: position, x2: layout.x + layout.width - inset, y2: position };
+}

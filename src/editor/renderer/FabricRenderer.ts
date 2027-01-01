@@ -1,5 +1,6 @@
 import { ActiveSelection, Canvas, Point, Rect, cache as fabricCache, util, type FabricObject, type TPointerEventInfo } from 'fabric';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument } from '../models/document';
+import { layoutDropSlot, layoutForChild } from '../models/autoLayout';
 import { safeAreaForPage, type SafeAreaSpec } from '../presets';
 import { createFabricObject, declarationFromRichStyle, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
@@ -172,6 +173,8 @@ export class FabricRenderer {
   private verticalSnapTargets: Array<{ position: number; elementId?: string }> = [];
   private horizontalSnapTargets: Array<{ position: number; elementId?: string }> = [];
   private verticalGuideEl: HTMLDivElement | undefined;
+  private layoutDropGuideEl: HTMLDivElement | undefined;
+  private layoutDragChildren: { id: string; startX: number; startY: number; children: Array<{ object: FabricObject; left: number; top: number }> } | undefined;
   private horizontalGuideEl: HTMLDivElement | undefined;
   private expandingSelection = false;
   private animationPlaybackToken = 0;
@@ -838,6 +841,8 @@ export class FabricRenderer {
     this.canvas.on('object:moving', (event) => {
       if (!event.target) return;
       this.snapMovingObject(event.target);
+      this.followLayoutChildren(event.target);
+      this.updateLayoutDropIndicator(event.target);
       if (event.target instanceof ActiveSelection) return;
       const currentRect = this.objectSceneRect(event.target, true);
       const dirtyRects = [...(this.movePreviousRect ? [this.movePreviousRect] : []), currentRect];
@@ -849,6 +854,8 @@ export class FabricRenderer {
       const target = event.target;
       this.movePreviousRect = undefined;
       this.hideGuides();
+      this.hideLayoutDropIndicator();
+      this.layoutDragChildren = undefined;
       this.commitTarget(target);
     });
 
@@ -1019,6 +1026,72 @@ export class FabricRenderer {
     }
   }
 
+  private followLayoutChildren(object: FabricObject): void {
+    const id = elementIdOf(object);
+    const element = id ? this.document?.elements.find((item) => item.id === id) : undefined;
+    if (!id || !element || element.type !== 'layout') {
+      this.layoutDragChildren = undefined;
+      return;
+    }
+    if (!this.layoutDragChildren || this.layoutDragChildren.id !== id) {
+      const children = element.children
+        .map((entry) => this.canvas.getObjects().find((candidate) => elementIdOf(candidate) === entry.id))
+        .filter((child): child is FabricObject => Boolean(child))
+        .map((child) => ({ object: child, left: child.left ?? 0, top: child.top ?? 0 }));
+      this.layoutDragChildren = { id, startX: element.x, startY: element.y, children };
+    }
+    const dx = (object.left ?? element.x) - this.layoutDragChildren.startX;
+    const dy = (object.top ?? element.y) - this.layoutDragChildren.startY;
+    for (const child of this.layoutDragChildren.children) {
+      child.object.set({ left: child.left + dx, top: child.top + dy });
+      child.object.setCoords();
+      child.object.dirty = true;
+    }
+  }
+
+  private updateLayoutDropIndicator(object: FabricObject): void {
+    const id = elementIdOf(object);
+    const document = this.document;
+    const layout = id && document ? layoutForChild(document, id) : undefined;
+    if (!id || !document || !layout) {
+      this.hideLayoutDropIndicator();
+      return;
+    }
+    const bounds = object.getBoundingRect();
+    const slot = layoutDropSlot(document, layout, id, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+    if (!slot) {
+      this.hideLayoutDropIndicator();
+      return;
+    }
+    if (!this.layoutDropGuideEl) {
+      const element = window.document.createElement('div');
+      element.style.position = 'absolute';
+      element.style.background = 'rgba(99, 102, 241, 0.9)';
+      element.style.pointerEvents = 'none';
+      element.style.display = 'none';
+      element.style.zIndex = '4';
+      element.style.borderRadius = '2px';
+      this.canvas.wrapperEl.appendChild(element);
+      this.layoutDropGuideEl = element;
+    }
+    const viewport = this.canvas.viewportTransform;
+    const thickness = 3;
+    const x1 = slot.x1 * viewport[0] + viewport[4];
+    const y1 = slot.y1 * viewport[3] + viewport[5];
+    const x2 = slot.x2 * viewport[0] + viewport[4];
+    const y2 = slot.y2 * viewport[3] + viewport[5];
+    const guide = this.layoutDropGuideEl;
+    guide.style.left = `${Math.min(x1, x2) - (x1 === x2 ? thickness / 2 : 0)}px`;
+    guide.style.top = `${Math.min(y1, y2) - (y1 === y2 ? thickness / 2 : 0)}px`;
+    guide.style.width = `${x1 === x2 ? thickness : Math.abs(x2 - x1)}px`;
+    guide.style.height = `${y1 === y2 ? thickness : Math.abs(y2 - y1)}px`;
+    guide.style.display = 'block';
+  }
+
+  private hideLayoutDropIndicator(): void {
+    if (this.layoutDropGuideEl) this.layoutDropGuideEl.style.display = 'none';
+  }
+
   private ensureGuideElement(vertical: boolean): HTMLDivElement {
     const existing = vertical ? this.verticalGuideEl : this.horizontalGuideEl;
     if (existing) return existing;
@@ -1063,6 +1136,7 @@ export class FabricRenderer {
   private hideGuides(): void {
     if (this.verticalGuideEl) this.verticalGuideEl.style.display = 'none';
     if (this.horizontalGuideEl) this.horizontalGuideEl.style.display = 'none';
+    this.hideLayoutDropIndicator();
   }
 
   private handleSelection(objects: FabricObject[]): void {

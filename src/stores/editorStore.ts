@@ -15,6 +15,7 @@ import {
   type DesignElement,
 } from '../editor/models/document';
 import { remapComponentInstanceIds } from '../editor/models/components';
+import { layoutDropSlot, layoutForChild } from '../editor/models/autoLayout';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import type { RichTextStyle } from '../editor/models/textStyles';
 import type { ExportFormat } from '../editor/services/ExportService';
@@ -22,6 +23,11 @@ import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type C
 import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } from '../editor/services/cloudSync';
 import { storageService } from '../editor/services/StorageService';
 import type { TemplateId, TemplateVariables } from '../editor/templates';
+
+
+function stableSerializePatchValue(value: unknown): string {
+  return JSON.stringify(value ?? null);
+}
 
 export type EditorTool = 'select' | 'text' | 'rectangle' | 'ellipse' | 'line' | 'vector' | 'layout';
 
@@ -623,6 +629,36 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   commitObject: (id, patch) => {
     if (isSharedViewer()) return;
+    const document = core.getDocument();
+    const element = document.elements.find((item) => item.id === id);
+    const changedKeys = element
+      ? Object.keys(patch).filter((key) => {
+        const next = patch[key];
+        const current = (element as unknown as Record<string, unknown>)[key];
+        if (typeof next === 'number' && typeof current === 'number') return Math.abs(next - current) > 0.51;
+        return stableSerializePatchValue(next) !== stableSerializePatchValue(current);
+      })
+      : [];
+    const positionOnly = changedKeys.length > 0 && changedKeys.every((key) => key === 'x' || key === 'y');
+    if (positionOnly) {
+      const layout = layoutForChild(document, id);
+      if (layout && element) {
+        const centerX = Number(patch.x ?? element.x) + element.width / 2;
+        const centerY = Number(patch.y ?? element.y) + element.height / 2;
+        const slot = layoutDropSlot(document, layout, id, centerX, centerY);
+        if (slot) {
+          const selfEntry = layout.children.find((entry) => entry.id === id);
+          const entries = layout.children.filter((entry) => entry.id !== id);
+          if (selfEntry) entries.splice(slot.index, 0, selfEntry);
+          const changed = entries.map((entry) => entry.id).join('\u0000') !== layout.children.map((entry) => entry.id).join('\u0000');
+          if (changed) {
+            const result = core.execute({ type: 'layout.setChildren', payload: { id: layout.id, children: entries } });
+            if (!result.ok) console.warn(result.error);
+          }
+        }
+        return;
+      }
+    }
     const result = core.execute({ type: 'element.update', payload: { id, ...patch } });
     if (!result.ok) console.warn(result.error);
   },

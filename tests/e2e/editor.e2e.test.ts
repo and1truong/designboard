@@ -1416,6 +1416,89 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('reorders auto layout children by dragging them on canvas', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'C6 drag reorder regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('layout fixture', [
+        { type: 'element.create', payload: { id: 'lo_a', type: 'rectangle', x: 100, y: 100, width: 60, height: 40, fill: '#EF4444', name: 'Item A' } },
+        { type: 'element.create', payload: { id: 'lo_b', type: 'rectangle', x: 180, y: 100, width: 60, height: 40, fill: '#22C55E', name: 'Item B' } },
+        { type: 'element.create', payload: { id: 'lo_c', type: 'rectangle', x: 260, y: 100, width: 60, height: 40, fill: '#3B82F6', name: 'Item C' } },
+        { type: 'layout.apply', payload: { id: 'lo_frame', childIds: ['lo_a', 'lo_b', 'lo_c'], direction: 'horizontal', padding: 20, gap: 12 } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(500);
+
+    const before = await page.evaluate(() => {
+      const layout = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_frame');
+      return {
+        order: layout.children.map((child: any) => child.id),
+        a: (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_a'),
+      };
+    });
+    expect(before.order).toEqual(['lo_a', 'lo_b', 'lo_c']);
+
+    const aCenterX = before.a.x + before.a.width / 2;
+    const aCenterY = before.a.y + before.a.height / 2;
+    await clickScene(page, aCenterX, aCenterY);
+    await page.waitForTimeout(200);
+    await dragScene(page, { x: aCenterX, y: aCenterY }, { x: 170, y: 4 });
+    await page.waitForFunction(() => {
+      const layout = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_frame');
+      return layout?.children?.map((child: any) => child.id).join(',') === 'lo_b,lo_c,lo_a';
+    }, undefined, { timeout: 8000 });
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => {
+      const layout = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_frame');
+      return layout?.children?.map((child: any) => child.id).join(',') === 'lo_a,lo_b,lo_c';
+    });
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.waitForFunction(() => {
+      const layout = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_frame');
+      return layout?.children?.map((child: any) => child.id).join(',') === 'lo_b,lo_c,lo_a';
+    });
+
+    const constraintKept = await page.evaluate(() => {
+      const layout = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_frame');
+      return layout.children.find((child: any) => child.id === 'lo_a');
+    });
+    expect(constraintKept.mainAxis).toBeDefined();
+
+    const frameState = await page.evaluate(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const layout = doc.elements.find((item: any) => item.id === 'lo_frame');
+      const childB = doc.elements.find((item: any) => item.id === 'lo_b');
+      return { frameX: layout.x, frameY: layout.y, childX: childB.x, childY: childB.y };
+    });
+    const layoutObjectPoint = await page.evaluate(() => {
+      const layout = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'lo_frame');
+      return { x: layout.x + 10, y: layout.y + layout.height / 2 };
+    });
+    await clickScene(page, layoutObjectPoint.x, layoutObjectPoint.y);
+    await page.waitForTimeout(200);
+    const statusText = await page.locator('.statusbar').textContent();
+    if (!statusText?.includes('1 selected')) throw new Error(`Frame was not selected before drag: ${statusText}`);
+    await dragScene(page, layoutObjectPoint, { x: 40, y: 30 });
+    await page.waitForTimeout(400);
+    const afterFrameDrag = await page.evaluate(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const layout = doc.elements.find((item: any) => item.id === 'lo_frame');
+      const childB = doc.elements.find((item: any) => item.id === 'lo_b');
+      return { frameX: layout.x, frameY: layout.y, childX: childB.x, childY: childB.y };
+    });
+    expect(Math.abs((afterFrameDrag.frameX - frameState.frameX) - 40)).toBeLessThan(8);
+    expect(Math.abs((afterFrameDrag.frameY - frameState.frameY) - 30)).toBeLessThan(8);
+    expect(Math.abs((afterFrameDrag.childX - frameState.childX) - 40)).toBeLessThan(8);
+    expect(Math.abs((afterFrameDrag.childY - frameState.childY) - 30)).toBeLessThan(8);
+    expect(true).toBe(true);
+  }, 45000);
+
   it('edits gradient stops visually through the stop bar', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(300, 200, 'C2 visual gradient regression');
