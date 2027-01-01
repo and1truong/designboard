@@ -1102,9 +1102,28 @@ export class EditorCore {
         copy.x += Number(payload.offsetX ?? 24);
         copy.y += Number(payload.offsetY ?? 24);
         copy.name = source.name ? `${source.name} copy` : undefined;
-        if (copy.type === 'layout') copy.children = [];
         if (copy.componentInstanceId) copy.componentInstanceId = createId('component_instance');
         this.document.elements.push(copy);
+        if (copy.type === 'layout' && source.type === 'layout') {
+          // Nested layout containers are not yet supported (#45), so children are flat elements.
+          const taken = new Set(this.document.elements.map((element) => element.id));
+          const remappedChildren: typeof copy.children = [];
+          const spawned: DesignElement[] = [];
+          for (const entry of source.children) {
+            const childSource = this.document.elements.find((element) => element.id === entry.id);
+            if (!childSource) continue;
+            const childCopy = cloneElement(childSource);
+            childCopy.id = createUniqueId(childSource.type, taken);
+            taken.add(childCopy.id);
+            childCopy.x += Number(payload.offsetX ?? 24);
+            childCopy.y += Number(payload.offsetY ?? 24);
+            if (childCopy.componentInstanceId) childCopy.componentInstanceId = createId('component_instance');
+            spawned.push(childCopy);
+            remappedChildren.push({ ...entry, id: childCopy.id });
+          }
+          copy.children = remappedChildren;
+          for (const child of spawned) this.document.elements.push(child);
+        }
         return cloneElement(copy);
       }
       case 'element.group': {

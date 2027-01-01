@@ -1416,6 +1416,85 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('duplicates auto layout frames recursively with remapped children', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'C6 duplicate regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('layout fixture', [
+        { type: 'element.create', payload: { id: 'du_a', type: 'rectangle', x: 100, y: 100, width: 60, height: 40, fill: '#EF4444' } },
+        { type: 'element.create', payload: { id: 'du_b', type: 'rectangle', x: 180, y: 100, width: 60, height: 40, fill: '#22C55E' } },
+        { type: 'layout.apply', payload: { id: 'du_frame', childIds: ['du_a', 'du_b'], direction: 'horizontal', padding: 20, gap: 12 } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(300);
+
+    // Agent API duplicate must recursively clone children with remapped ids.
+    const duplicated = await page.evaluate(() => {
+      const studio = (window as any).wrivenStudio;
+      const result = studio.execute({ type: 'element.duplicate', payload: { id: 'du_frame', newId: 'du_frame_copy' } });
+      if (!result.ok) throw new Error(result.error);
+      const doc = studio.getDocument();
+      const copy = doc.elements.find((item: any) => item.id === 'du_frame_copy');
+      return {
+        childIds: copy.children.map((child: any) => child.id),
+        constraints: copy.children.map((child: any) => child.mainAxis),
+        spawnedCount: copy.children.filter((child: any) => doc.elements.some((item: any) => item.id === child.id)).length,
+        total: doc.elements.length,
+      };
+    });
+    expect(duplicated.childIds).toHaveLength(2);
+    expect(duplicated.childIds).not.toContain('du_a');
+    expect(duplicated.childIds).not.toContain('du_b');
+    expect(duplicated.spawnedCount).toBe(2);
+    expect(duplicated.constraints).toEqual(['fixed', 'fixed']);
+    expect(duplicated.total).toBe(6);
+
+    // One undo removes the copy and its spawned children together.
+    const undone = await page.evaluate(async () => {
+      const studio = (window as any).wrivenStudio;
+      await studio.undo();
+      const doc = studio.getDocument();
+      return { total: doc.elements.length, hasCopy: doc.elements.some((item: any) => item.id === 'du_frame_copy') };
+    });
+    expect(undone.total).toBe(3);
+    expect(undone.hasCopy).toBe(false);
+
+    // GUI copy/paste of the layout frame alone must include children.
+    await page.evaluate(async () => {
+      await (window as any).wrivenStudio.redo();
+    });
+    await page.waitForTimeout(300);
+    const frameGeometry = await page.evaluate(() => {
+      const copy = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'du_frame_copy');
+      return { x: copy.x, y: copy.y, width: copy.width, height: copy.height };
+    });
+    const beforePaste = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.length);
+    // Click the left padding strip of the frame copy so the frame itself is selected.
+    await clickScene(page, frameGeometry.x + 8, frameGeometry.y + frameGeometry.height / 2);
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Control+c');
+    await page.keyboard.press('Control+v');
+    await page.waitForTimeout(400);
+    const pasted = await page.evaluate(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      const layouts = doc.elements.filter((item: any) => item.type === 'layout');
+      const newest = layouts[layouts.length - 1];
+      return {
+        afterCount: doc.elements.length,
+        childIds: newest.children.map((child: any) => child.id),
+        spawned: newest.children.filter((child: any) => doc.elements.some((item: any) => item.id === child.id)).length,
+      };
+    });
+    expect(pasted.afterCount).toBe(beforePaste + 3);
+    expect(pasted.childIds).toHaveLength(2);
+    expect(pasted.spawned).toBe(2);
+  }, 45000);
+
   it('reorders auto layout children by dragging them on canvas', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(500, 300, 'C6 drag reorder regression');

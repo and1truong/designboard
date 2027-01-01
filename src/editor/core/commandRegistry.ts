@@ -443,7 +443,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     payloadSchema: idPayload, examplePayload: { id: 'shape' }, gui: directGui('src/stores/editorStore.ts'),
   }),
   defineCommand({
-    type: 'element.duplicate', description: 'Duplicate one element with a remapped id and positional offset.',
+    type: 'element.duplicate', description: 'Duplicate one element with a remapped id and positional offset; layout frames recursively clone their children with remapped layout entries.',
     payloadSchema: z.looseObject({ id, newId: optionalId, offsetX: numberValue.optional(), offsetY: numberValue.optional() }), examplePayload: { id: 'shape' }, gui: directGui('src/stores/editorStore.ts', undefined, 'duplicateSelected'),
   }),
   defineCommand({

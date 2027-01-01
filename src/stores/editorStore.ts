@@ -429,6 +429,24 @@ function expandIdsToGroups(document: DesignDocument, ids: string[]): string[] {
   return document.elements.filter((element) => expanded.has(element.id)).map((element) => element.id);
 }
 
+function expandWithLayoutChildren(elements: DesignElement[], document: DesignDocument): DesignElement[] {
+  const included = new Set(elements.map((element) => element.id));
+  const expanded = [...elements];
+  const queue = elements.filter((element) => element.type === 'layout');
+  while (queue.length) {
+    const layout = queue.shift()!;
+    for (const child of layout.children) {
+      if (included.has(child.id)) continue;
+      const childElement = document.elements.find((element) => element.id === child.id);
+      if (!childElement) continue;
+      included.add(childElement.id);
+      expanded.push(childElement);
+      if (childElement.type === 'layout') queue.push(childElement);
+    }
+  }
+  return expanded;
+}
+
 function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, offsetY: number, targetPageId?: string, targetDocument?: DesignDocument): Array<{ copy: DesignElement; sourceId: string }> {
   const groupCounts = new Map<string, number>();
   for (const element of elements) {
@@ -704,7 +722,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (isSharedViewer()) return;
     const ids = new Set(get().selectedIds);
     if (!ids.size) return;
-    const sources = get().document.elements.filter((element) => ids.has(element.id));
+    const sources = expandWithLayoutChildren(get().document.elements.filter((element) => ids.has(element.id)), get().document);
     const copies = copiesWithRemappedGroups(sources, 24, 24, undefined, get().document);
     const result = core.transaction('Duplicate selection', copies.map(({ copy }) => ({
       type: 'element.create',
@@ -731,7 +749,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   copySelected: () => {
     const selected = new Set(get().selectedIds);
-    const clipboard = get().document.elements.filter((element) => selected.has(element.id)).map((element) => structuredClone(element));
+    const clipboard = expandWithLayoutChildren(get().document.elements.filter((element) => selected.has(element.id)), get().document).map((element) => structuredClone(element));
     set({ clipboard });
   },
 
