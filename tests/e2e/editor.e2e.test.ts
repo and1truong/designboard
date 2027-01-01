@@ -1305,6 +1305,7 @@ describe('Wriven Studio browser regression', () => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
         setter?.call(input, String(value));
         input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
       }, { label, value });
     };
     await setRange('Brightness', 20);
@@ -3025,6 +3026,180 @@ describe('Wriven Studio browser regression', () => {
     }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
     expect(comparison).toMatchObject({ width: 500, height: 650 });
     expect(comparison.changed).toBe(0);
+    await page.context().close();
+  }, 60000);
+
+  it('links component instances and design tokens through GUI with agent parity, detach undo, save/reopen and render parity', async () => {
+    const page = await createEditorPage();
+    const setColorInput = async (locator: ReturnType<Page['getByLabel']> | ReturnType<Page['locator']>, value: string) => {
+      await locator.evaluate((input: HTMLInputElement, color: string) => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, color);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+    };
+
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      const created = api.execute({ type: 'document.create', payload: { width: 700, height: 500, name: 'c7-design-system-regression' } });
+      if (!created.ok) throw new Error(created.error);
+      for (const command of [
+        { type: 'element.create', payload: { id: 'c7_bg', type: 'rectangle', name: 'C7 card', x: 80, y: 80, width: 240, height: 140, fill: '#FFFFFF', radius: 16, strokeWidth: 0 } },
+        { type: 'element.create', payload: { id: 'c7_label', type: 'text', name: 'C7 label', x: 110, y: 120, width: 180, height: 48, content: 'Token label', fontSize: 24, fontWeight: 700, color: '#111827' } },
+      ]) {
+        const result = api.execute(command);
+        if (!result.ok) throw new Error(result.error);
+      }
+    });
+    await page.waitForTimeout(350);
+
+    const rows = page.locator('.layer-row');
+    await rows.nth(1).locator('.layer-label').click();
+    await page.getByRole('button', { name: 'New color token' }).click();
+    await page.getByRole('button', { name: 'New type token' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().tokens.length === 2);
+    let doc = await documentState(page);
+    const colorToken = doc.tokens.find((token: any) => token.type === 'color');
+    const typeToken = doc.tokens.find((token: any) => token.type === 'textStyle');
+    expect(colorToken).toBeTruthy();
+    expect(typeToken).toBeTruthy();
+
+    await page.getByLabel('Fill token', { exact: true }).selectOption(colorToken.id);
+    await page.waitForFunction((tokenId) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c7_bg')?.fillTokenId === tokenId, colorToken.id);
+    await rows.nth(0).locator('.layer-label').click();
+    await page.getByLabel('Text style token', { exact: true }).selectOption(typeToken.id);
+    await page.waitForFunction((tokenId) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'c7_label')?.textStyleTokenId === tokenId, typeToken.id);
+
+    await rows.nth(1).locator('.layer-label').click();
+    await rows.nth(0).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.getByRole('button', { name: 'Create component' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().components.length === 1);
+    doc = await documentState(page);
+    const componentId = doc.components[0].id;
+    const firstInstanceId = elementById(doc, 'c7_bg').componentInstanceId;
+    expect(elementById(doc, 'c7_bg')).toMatchObject({ componentId, componentNodeId: 'c7_bg', componentInstanceId: firstInstanceId });
+    expect(elementById(doc, 'c7_label')).toMatchObject({ componentId, componentNodeId: 'c7_label', componentInstanceId: firstInstanceId });
+
+    await page.locator('.component-row').first().getByRole('button', { name: 'Instantiate' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.length === 4);
+    doc = await documentState(page);
+    const secondInstanceId = doc.elements.map((element: any) => element.componentInstanceId).find((instanceId: string | undefined) => instanceId && instanceId !== firstInstanceId);
+    expect(secondInstanceId).toBeTruthy();
+    const copiedBg = doc.elements.find((element: any) => element.componentInstanceId === secondInstanceId && element.componentNodeId === 'c7_bg');
+    const copiedLabel = doc.elements.find((element: any) => element.componentInstanceId === secondInstanceId && element.componentNodeId === 'c7_label');
+    expect(copiedBg).toBeTruthy();
+    expect(copiedLabel).toBeTruthy();
+    expect(copiedBg.id).not.toBe('c7_bg');
+
+    await setColorInput(page.locator(`[aria-label="Token color ${colorToken.id}"]`), '#dc2626');
+    await page.waitForFunction(({ firstId, secondId }) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return ['c7_bg', secondId].every((id) => doc.elements.find((item: any) => item.id === id || item.id === firstId)?.fill === '#dc2626');
+    }, { firstId: 'c7_bg', secondId: copiedBg.id });
+    await page.getByLabel(`Token size ${typeToken.id}`, { exact: true }).fill('40');
+    await page.getByLabel(`Token size ${typeToken.id}`, { exact: true }).press('Enter');
+    await page.waitForFunction((copyId) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return ['c7_label', copyId].every((id) => doc.elements.find((item: any) => item.id === id)?.fontSize === 40);
+    }, copiedLabel.id);
+
+    await rows.nth(1).locator('.layer-label').click();
+    await setColorInput(page.getByLabel('Fill', { exact: true }), '#f59e0b');
+    await page.waitForFunction((copyId) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === copyId);
+      return element?.fill === '#f59e0b' && !element.fillTokenId && element.componentOverrides?.includes('fill');
+    }, copiedBg.id);
+
+    await setColorInput(page.getByLabel('Master fill', { exact: true }), '#123456');
+    await page.waitForFunction((copyId) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return doc.elements.find((item: any) => item.id === 'c7_bg')?.fill === '#123456' && doc.elements.find((item: any) => item.id === copyId)?.fill === '#f59e0b';
+    }, copiedBg.id);
+
+    await rows.nth(2).locator('.layer-label').click();
+    await page.getByLabel('Master content', { exact: true }).fill('Master C7');
+    await page.getByLabel('Master content', { exact: true }).press('Enter');
+    await page.waitForFunction((copyId) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return ['c7_label', copyId].every((id) => doc.elements.find((item: any) => item.id === id)?.content === 'Master C7');
+    }, copiedLabel.id);
+
+    await rows.nth(1).locator('.layer-label').click();
+    await page.getByRole('button', { name: 'Detach instance' }).click();
+    await page.waitForFunction((copyId) => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return !doc.elements.find((item: any) => item.id === copyId)?.componentId;
+    }, copiedBg.id);
+    doc = await documentState(page);
+    expect(elementById(doc, copiedBg.id).componentId).toBeUndefined();
+    expect(elementById(doc, copiedLabel.id).componentId).toBeUndefined();
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(({ copyId, instanceId }) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === copyId);
+      return element?.componentInstanceId === instanceId;
+    }, { copyId: copiedBg.id, instanceId: secondInstanceId });
+
+    await page.waitForTimeout(1500);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForTimeout(400);
+    doc = await documentState(page);
+    expect(doc.tokens).toHaveLength(2);
+    expect(doc.components).toHaveLength(1);
+    expect(new Set(doc.elements.map((element: any) => element.componentInstanceId).filter(Boolean)).size).toBe(2);
+    expect(elementById(doc, 'c7_bg')).toMatchObject({ fill: '#123456', componentId });
+    expect(elementById(doc, copiedBg.id)).toMatchObject({ fill: '#f59e0b', componentId });
+    expect(elementById(doc, copiedLabel.id)).toMatchObject({ content: 'Master C7', fontSize: 40, componentId });
+
+    const agentEvidence = await page.evaluate((componentId) => {
+      const api = (window as any).wrivenStudio;
+      const result = api.transaction('agent design system evidence', [
+        { type: 'token.upsert', payload: { id: 'color.agent', type: 'color', name: 'Agent color', value: '#0F766E' } },
+        { type: 'component.instantiate', payload: { componentId, x: 400, y: 260 } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+      const doc = api.getDocument();
+      return {
+        token: doc.tokens.find((item: any) => item.id === 'color.agent'),
+        instances: [...new Set(doc.elements.map((element: any) => element.componentInstanceId).filter(Boolean))],
+      };
+    }, componentId);
+    expect(agentEvidence.token).toMatchObject({ type: 'color', value: '#0F766E' });
+    expect(agentEvidence.instances).toHaveLength(3);
+
+    doc = await documentState(page);
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(doc, 'png', 1);
+    const comparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = window.document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      let changed = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+      }
+      return { width: browserImage.width, height: browserImage.height, changed };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(comparison).toMatchObject({ width: 700, height: 500, changed: 0 });
     await page.context().close();
   }, 60000);
 

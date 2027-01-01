@@ -51,6 +51,27 @@ describe('SVG import/export subset', () => {
     expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
   });
 
+  it('warns that component and token metadata is concrete-only in exported SVG', () => {
+    const core = new EditorCore(createEmptyDocument(300, 200, 'SVG design system'));
+    expect(core.execute({ type: 'element.create', payload: { id: 'card', type: 'rectangle', x: 20, y: 20, width: 100, height: 70, fill: '#FFFFFF' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#2563EB' } }).ok).toBe(true);
+    expect(core.execute({ type: 'token.apply', payload: { id: 'card', tokenId: 'color.brand', target: 'fill' } }).ok).toBe(true);
+    expect(core.execute({ type: 'component.create', payload: { id: 'component_card', elementIds: ['card'] } }).ok).toBe(true);
+
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported.ok).toBe(true);
+    expect(exported.data?.warnings.join('\n')).toContain('component-instance metadata');
+    expect(exported.data?.warnings.join('\n')).toContain('design-token references');
+    expect(exported.data?.svg).toContain('fill="#2563EB"');
+
+    const target = new EditorCore(createEmptyDocument(300, 200, 'SVG design system target'));
+    const imported = target.execute({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(imported.ok).toBe(true);
+    expect(target.getDocument().components).toHaveLength(0);
+    expect(target.getDocument().tokens).toHaveLength(0);
+    expect(target.getDocument().elements.find((element) => element.id === 'svg_card')).toMatchObject({ fill: '#2563EB' });
+  });
+
   it('skips persistent auto-layout frames with an explicit warning while keeping children editable', () => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'SVG auto layout'));
     expect(core.execute({ type: 'element.create', payload: { id: 'title', type: 'text', x: 40, y: 40, width: 180, height: 40, content: 'Editable child' } }).ok).toBe(true);

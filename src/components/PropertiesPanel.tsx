@@ -57,7 +57,7 @@ function ColorField({ label, value, onCommit }: { label: string; value: string; 
   return (
     <label className="field color-field">
       <span>{label}</span>
-      <input type="color" value={value} onChange={(event) => onCommit(event.target.value)} />
+      <input type="color" aria-label={label} value={value} onChange={(event) => onCommit(event.target.value)} />
       <code>{value}</code>
     </label>
   );

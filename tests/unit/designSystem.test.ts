@@ -37,6 +37,15 @@ function instanceElements(core: EditorCore, instanceId: string): DesignElement[]
 }
 
 describe('design tokens and component instances', () => {
+  it('opens legacy documents without token or component collections', () => {
+    const legacy = JSON.parse(serializeDocument(createEmptyDocument(300, 200, 'Legacy')));
+    delete legacy.tokens;
+    delete legacy.components;
+    const parsed = parseDocument(JSON.stringify(legacy));
+    expect(parsed.tokens).toEqual([]);
+    expect(parsed.components).toEqual([]);
+  });
+
   it('applies color and typography tokens, propagates token edits and preserves direct overrides', () => {
     const core = seedCore();
     expect(core.execute({ type: 'token.upsert', payload: { id: 'color.primary', type: 'color', name: 'Primary', value: '#4F46E5' } }).ok).toBe(true);
