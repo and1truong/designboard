@@ -119,6 +119,9 @@ export const assetSchema = z.object({
 export const pageSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
+  width: z.number().positive().max(4096).optional(),
+  height: z.number().positive().max(4096).optional(),
+  background: hexColor.optional(),
 });
 
 export const designDocumentSchema = z.object({
@@ -335,6 +338,27 @@ export function validateDocument(input: unknown): DesignDocument {
 
 export function getActivePageId(document: DesignDocument): string {
   return document.activePageId ?? document.pages[0]?.id ?? 'page_1';
+}
+
+export function getPage(document: DesignDocument, pageId = getActivePageId(document)): DesignPage {
+  return document.pages.find((page) => page.id === pageId) ?? document.pages[0] ?? { id: 'page_1', name: 'Page 1' };
+}
+
+export interface PageFrame {
+  id: string;
+  width: number;
+  height: number;
+  background: string;
+}
+
+export function getPageFrame(document: DesignDocument, pageId = getActivePageId(document)): PageFrame {
+  const page = getPage(document, pageId);
+  return {
+    id: page.id,
+    width: page.width ?? document.width,
+    height: page.height ?? document.height,
+    background: page.background ?? document.background,
+  };
 }
 
 export function getPageElements(document: DesignDocument, pageId = getActivePageId(document)): DesignElement[] {

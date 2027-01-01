@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(53);
+    expect(registry).toHaveLength(55);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -90,16 +90,20 @@ describe('Wriven design MCP server', () => {
           { type: 'element.group', payload: { ids: ['headline', 'cta'], groupId: 'hero_group' } },
           { type: 'svg.export', payload: {} },
           { type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect id="mcp_svg_box" x="20" y="20" width="30" height="20" fill="#00AAFF"/></svg>' } },
+          { type: 'page.update', payload: { id: 'page_2', width: 900, height: 1200, background: '#0F172A' } },
+          { type: 'page.reorder', payload: { id: 'page_2', index: 0 } },
         ],
       },
     }));
     expect(applied.ok).toBe(true);
-    expect(applied.results).toHaveLength(10);
+    expect(applied.results).toHaveLength(12);
 
     const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
     expect(inspected.elementCount).toBe(4);
     expect(inspected).toMatchObject({ pageCount: 2, activePageId: 'page_2' });
     expect(inspected.elements.find((element: { id: string }) => element.id === 'headline')).toMatchObject({ id: 'headline', role: 'headline', groupId: 'hero_group' });
+    expect(inspected.pages.find((page: { id: string }) => page.id === 'page_2')).toMatchObject({ width: 900, height: 1200, background: '#0F172A', effectiveWidth: 900, effectiveHeight: 1200, effectiveBackground: '#0F172A' });
+    expect(inspected.pages[0].id).toBe('page_2');
     const persisted = JSON.parse(await readFile(documentPath, 'utf8'));
     expect(persisted.elements.find((element: { id: string }) => element.id === 'headline').styleRanges).toEqual([
       { start: 0, end: 3, style: { fontStyle: 'italic', fontWeight: 700 } },

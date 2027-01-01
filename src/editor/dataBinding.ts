@@ -127,8 +127,15 @@ export function generateBulkDocument(document: DesignDocument, rows: DataRow[]):
   if (!sourceElements.length) throw new Error('Active page has no elements to use as a data-bound template');
 
   const next = structuredClone(document);
+  const sourcePage = document.pages.find((page) => page.id === sourcePageId) ?? document.pages[0];
   next.name = `${replaceDataTokens(document.name, rows[0])} Bulk`;
-  next.pages = rows.map((row, index) => ({ id: `page_${index + 1}`, name: bulkPageName(row, index) }));
+  next.pages = rows.map((row, index) => ({
+    id: `page_${index + 1}`,
+    name: bulkPageName(row, index),
+    ...(sourcePage?.width === undefined ? {} : { width: sourcePage.width }),
+    ...(sourcePage?.height === undefined ? {} : { height: sourcePage.height }),
+    ...(sourcePage?.background === undefined ? {} : { background: sourcePage.background }),
+  }));
   next.activePageId = next.pages[0].id;
   next.elements = [];
 

@@ -135,5 +135,6 @@ export function createTemplateDocument(template: TemplateId, width = 1080, heigh
   if (template === 'promo') return applyTemplateVariables(promoTemplate(width, height, 'Promo Poster'), { ...templateDefaults.promo, ...variables });
   if (template === 'quote') return applyTemplateVariables(quoteTemplate(width, height, 'Quote Card'), { ...templateDefaults.quote, ...variables });
   if (template === 'product') return applyTemplateVariables(productTemplate(width, height, 'Product Showcase'), { ...templateDefaults.product, ...variables });
-  return createEmptyDocument(width, height, 'Untitled Design');
+  if (template === 'blank') return createEmptyDocument(width, height, 'Untitled Design');
+  throw new Error(`Unknown template: ${template}`);
 }

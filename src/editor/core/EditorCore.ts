@@ -5,6 +5,7 @@ import {
   validateDocument,
   getActivePageId,
   getPageElements,
+  getPageFrame,
   type DesignAsset,
   type DesignDocument,
   type DesignElement,
@@ -341,6 +342,17 @@ export class EditorCore {
       activePageElementCount: getPageElements(this.document).length,
       pageCount: this.document.pages.length,
       activePageId: getActivePageId(this.document),
+      activePage: getPageFrame(this.document),
+      pages: this.document.pages.map((page) => ({
+        id: page.id,
+        name: page.name,
+        width: page.width,
+        height: page.height,
+        background: page.background,
+        effectiveWidth: getPageFrame(this.document, page.id).width,
+        effectiveHeight: getPageFrame(this.document, page.id).height,
+        effectiveBackground: getPageFrame(this.document, page.id).background,
+      })),
       assetCount: this.document.assets.length,
       elements: this.document.elements.map((element): InspectionElement => ({
         id: element.id,
@@ -365,7 +377,8 @@ export class EditorCore {
     if (check('out-of-bounds')) {
       for (const element of this.document.elements) {
         if (!element.visible) continue;
-        const outside = element.x < 0 || element.y < 0 || element.x + element.width > this.document.width || element.y + element.height > this.document.height;
+        const frame = getPageFrame(this.document, element.pageId);
+        const outside = element.x < 0 || element.y < 0 || element.x + element.width > frame.width || element.y + element.height > frame.height;
         if (outside) {
           issues.push({
             code: 'OUT_OF_BOUNDS',
@@ -411,20 +424,22 @@ export class EditorCore {
     }
 
     if (check('low-contrast')) {
-      const backgroundElement = this.document.elements.find((element) =>
-        element.role === 'background'
-        && element.visible
-        && element.type !== 'text'
-        && element.type !== 'image'
-        && element.x <= 0
-        && element.y <= 0
-        && element.x + element.width >= this.document.width
-        && element.y + element.height >= this.document.height,
-      );
-      const effectiveBackground = backgroundElement && 'fill' in backgroundElement ? backgroundElement.fill : this.document.background;
-      const backgroundLuminance = luminance(effectiveBackground);
       for (const element of this.document.elements) {
         if (element.type !== 'text' || !element.visible) continue;
+        const frame = getPageFrame(this.document, element.pageId);
+        const backgroundElement = this.document.elements.find((candidate) =>
+          candidate.pageId === element.pageId
+          && candidate.role === 'background'
+          && candidate.visible
+          && candidate.type !== 'text'
+          && candidate.type !== 'image'
+          && candidate.x <= 0
+          && candidate.y <= 0
+          && candidate.x + candidate.width >= frame.width
+          && candidate.y + candidate.height >= frame.height,
+        );
+        const effectiveBackground = backgroundElement && 'fill' in backgroundElement ? backgroundElement.fill : frame.background;
+        const backgroundLuminance = luminance(effectiveBackground);
         const textLuminance = luminance(element.color);
         const contrast = (Math.max(textLuminance, backgroundLuminance) + 0.05) / (Math.min(textLuminance, backgroundLuminance) + 0.05);
         if (contrast < 3) {
@@ -527,7 +542,10 @@ export class EditorCore {
           y: payload.y === undefined ? 0 : Number(payload.y),
           scale: payload.scale === undefined ? 1 : Number(payload.scale),
         });
-        if (imported.background) this.document.background = imported.background;
+        if (imported.background) {
+          const page = this.document.pages.find((item) => item.id === pageId);
+          if (page) page.background = imported.background;
+        }
         this.document.elements.push(...imported.elements);
         return {
           elementIds: imported.elements.map((element) => element.id),
@@ -553,7 +571,13 @@ export class EditorCore {
       case 'page.add': {
         const id = String(payload.id ?? createId('page'));
         if (this.document.pages.some((page) => page.id === id)) throw new Error(`Duplicate page id: ${id}`);
-        const page = { id, name: String(payload.name ?? `Page ${this.document.pages.length + 1}`) };
+        const page = {
+          id,
+          name: String(payload.name ?? `Page ${this.document.pages.length + 1}`),
+          ...(payload.width === undefined ? {} : { width: Number(payload.width) }),
+          ...(payload.height === undefined ? {} : { height: Number(payload.height) }),
+          ...(payload.background === undefined ? {} : { background: String(payload.background) }),
+        };
         this.document.pages.push(page);
         this.document.activePageId = id;
         return { page, activePageId: id };
@@ -571,13 +595,45 @@ export class EditorCore {
         page.name = String(payload.name ?? page.name);
         return { page };
       }
+      case 'page.update': {
+        const id = String(payload.id ?? getActivePageId(this.document));
+        const page = this.document.pages.find((item) => item.id === id);
+        if (!page) throw new Error(`Page not found: ${id}`);
+        if (payload.name !== undefined) page.name = String(payload.name);
+        if (payload.width !== undefined) {
+          if (payload.width === null) delete page.width;
+          else page.width = Number(payload.width);
+        }
+        if (payload.height !== undefined) {
+          if (payload.height === null) delete page.height;
+          else page.height = Number(payload.height);
+        }
+        if (payload.background !== undefined) {
+          if (payload.background === null) delete page.background;
+          else page.background = String(payload.background);
+        }
+        return { page, frame: getPageFrame(this.document, id) };
+      }
+      case 'page.reorder': {
+        const id = String(payload.id);
+        const index = this.document.pages.findIndex((page) => page.id === id);
+        if (index < 0) throw new Error(`Page not found: ${id}`);
+        const target = Math.max(0, Math.min(this.document.pages.length - 1, Number(payload.index)));
+        const [page] = this.document.pages.splice(index, 1);
+        this.document.pages.splice(target, 0, page);
+        return { id, index: target, order: this.document.pages.map((item) => item.id) };
+      }
       case 'page.duplicate': {
         const sourceId = String(payload.id ?? getActivePageId(this.document));
         const source = this.document.pages.find((page) => page.id === sourceId);
         if (!source) throw new Error(`Page not found: ${sourceId}`);
         const id = String(payload.newId ?? createId('page'));
         if (this.document.pages.some((page) => page.id === id)) throw new Error(`Duplicate page id: ${id}`);
-        const page = { id, name: String(payload.name ?? `${source.name} copy`) };
+        const page = {
+          ...structuredClone(source),
+          id,
+          name: String(payload.name ?? `${source.name} copy`),
+        };
         const groupMap = new Map<string, string>();
         const copies = getPageElements(this.document, sourceId).map((element) => {
           const copy = cloneElement(element);
@@ -797,8 +853,9 @@ export class EditorCore {
         const axis = String(payload.axis ?? 'both');
         const patch: ElementPatch = {};
         const element = this.requireElement(id);
-        if (axis === 'horizontal' || axis === 'both') patch.x = (this.document.width - element.width) / 2;
-        if (axis === 'vertical' || axis === 'both') patch.y = (this.document.height - element.height) / 2;
+        const pageFrame = getPageFrame(this.document, element.pageId);
+        if (axis === 'horizontal' || axis === 'both') patch.x = (pageFrame.width - element.width) / 2;
+        if (axis === 'vertical' || axis === 'both') patch.y = (pageFrame.height - element.height) / 2;
         return this.updateElement(id, patch);
       }
       case 'layout.align': {
@@ -807,7 +864,7 @@ export class EditorCore {
         const elements = ids.map((id) => this.requireElement(id));
         if (!elements.length) throw new Error('layout.align requires at least one element');
         const frame = elements.length === 1
-          ? { x: 0, y: 0, width: this.document.width, height: this.document.height }
+          ? { x: 0, y: 0, ...(() => { const pageFrame = getPageFrame(this.document, elements[0].pageId); return { width: pageFrame.width, height: pageFrame.height }; })() }
           : {
               x: Math.min(...elements.map((element) => element.x)),
               y: Math.min(...elements.map((element) => element.y)),
@@ -852,7 +909,10 @@ export class EditorCore {
       case 'query.list':
         return this.document.elements.map(cloneElement);
       case 'query.bounds': {
-        if (!payload.id) return { bounds: [0, 0, this.document.width, this.document.height] };
+        if (!payload.id) {
+          const frame = getPageFrame(this.document);
+          return { bounds: [0, 0, frame.width, frame.height] };
+        }
         const element = this.requireElement(String(payload.id));
         return { id: element.id, bounds: [element.x, element.y, element.width, element.height] };
       }
@@ -874,14 +934,16 @@ export class EditorCore {
 
   private createElement(payload: CommandPayload): DesignElement {
     const type = String(payload.type ?? 'rectangle');
+    const targetPageId = payload.pageId === undefined ? getActivePageId(this.document) : String(payload.pageId);
+    const pageFrame = getPageFrame(this.document, targetPageId);
     const base = {
       id: String(payload.id ?? createId(type)),
-      x: Number(payload.x ?? this.document.width / 2 - 150),
-      y: Number(payload.y ?? this.document.height / 2 - 100),
+      x: Number(payload.x ?? pageFrame.width / 2 - 150),
+      y: Number(payload.y ?? pageFrame.height / 2 - 100),
       width: Number(payload.width ?? 300),
       height: Number(payload.height ?? 200),
       groupId: payload.groupId === undefined ? undefined : String(payload.groupId),
-      pageId: payload.pageId === undefined ? getActivePageId(this.document) : String(payload.pageId),
+      pageId: targetPageId,
       shadow: payload.shadow === undefined ? undefined : structuredClone(payload.shadow) as DesignElement['shadow'],
       animation: payload.animation === undefined ? undefined : structuredClone(payload.animation) as DesignElement['animation'],
       rotation: Number(payload.rotation ?? 0),

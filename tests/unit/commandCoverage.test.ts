@@ -30,6 +30,8 @@ describe('EditorCore command coverage audit', () => {
       { type: 'page.add', payload: { id: 'page_2', name: 'Second' } },
       { type: 'page.select', payload: { id: 'page_1' } },
       { type: 'page.rename', payload: { id: 'page_1', name: 'First renamed' } },
+      { type: 'page.update', payload: { id: 'page_2', width: 700, height: 500, background: '#111827' } },
+      { type: 'page.reorder', payload: { id: 'page_2', index: 0 } },
       { type: 'asset.import', payload: { asset: { id: 'asset_coverage', name: 'pixel.png', mimeType: 'image/png', dataUrl: pixelDataUrl, width: 100, height: 80 } } },
       { type: 'element.create', payload: { id: 'headline', type: 'text', content: '{{headline}}', x: 80, y: 80, width: 500, height: 80, color: '#111827', fontSize: 42, role: 'headline' } },
       { type: 'element.create', payload: { id: 'shape_a', type: 'rectangle', x: 80, y: 220, width: 120, height: 90, fill: '#111111', gradient: { type: 'linear', angle: 20, stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#6366F1' }] }, strokeOpacity: 0.7, role: 'decoration' } },
@@ -84,7 +86,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(53);
+    expect(expected).toHaveLength(55);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

@@ -80,7 +80,8 @@ describe('SVG import/export subset', () => {
     const target = new EditorCore(createEmptyDocument(200, 100, 'Target'));
     const imported = target.execute({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
     expect(imported.ok).toBe(true);
-    expect(target.getDocument().background).toBe('#112233');
+    expect(target.getDocument().background).toBe('#FFFFFF');
+    expect(target.getDocument().pages.find((page) => page.id === target.getDocument().activePageId)?.background).toBe('#112233');
   });
 
   it('uses SVG paint defaults, round-trips letter spacing and warns for unsupported transform functions', () => {
