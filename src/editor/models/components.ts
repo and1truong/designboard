@@ -8,7 +8,7 @@ export const COMPONENT_PROPAGATED_FIELDS = [
   'fill', 'fillOpacity', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius',
   'assetId', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'panX', 'panY', 'mask', 'adjustments',
   'points', 'closed', 'direction', 'padding', 'gap', 'justify', 'align',
-  'width', 'height', 'rotation', 'flipX', 'flipY', 'opacity', 'shadow', 'animation', 'visible', 'locked',
+  'x', 'y', 'width', 'height', 'rotation', 'flipX', 'flipY', 'opacity', 'shadow', 'animation', 'visible', 'locked',
   'fillTokenId', 'strokeTokenId', 'colorTokenId', 'textStyleTokenId',
 ] as const;
 
@@ -72,13 +72,27 @@ export function markComponentOverrides(element: DesignElement, patch: ElementPat
 export function applyComponentPatches(document: DesignDocument): void {
   if (!document.components.length) return;
   for (const element of document.elements) {
-    const master = masterNode(document, element);
-    if (!master) continue;
+    if (!element.componentId || !element.componentNodeId) continue;
+    const component = document.components.find((item) => item.id === element.componentId);
+    const master = component?.elements.find((node) => node.id === element.componentNodeId);
+    if (!component || !master) continue;
     const overrides = new Set(element.componentOverrides ?? []);
     for (const key of COMPONENT_PROPAGATED_FIELDS) {
+      if (key === 'x' || key === 'y') continue;
       if (overrides.has(key)) continue;
       assignField(element, key, (master as unknown as Record<string, unknown>)[key]);
     }
+    // Arrangement propagation: master-internal layout offsets propagate relative to the
+    // instance's own placement anchor, so rearranging master nodes never shifts the whole
+    // instance. Uniform movement of every master node is a no-op because component bounds
+    // origin moves with it. Legacy instances without anchors capture their current
+    // arrangement as the anchor on first propagation.
+    const relX = master.x - component.x;
+    const relY = master.y - component.y;
+    if (element.componentOriginX === undefined) element.componentOriginX = element.x - relX;
+    if (element.componentOriginY === undefined) element.componentOriginY = element.y - relY;
+    if (!overrides.has('x')) assignField(element, 'x', element.componentOriginX + relX);
+    if (!overrides.has('y')) assignField(element, 'y', element.componentOriginY + relY);
     element.componentOverrides = normalizeComponentOverrides(element.componentOverrides);
   }
 }
@@ -88,6 +102,8 @@ function stripComponentMetadata(element: DesignElement): void {
   delete element.componentNodeId;
   delete element.componentInstanceId;
   delete element.componentOverrides;
+  delete element.componentOriginX;
+  delete element.componentOriginY;
 }
 
 export function refreshComponentDefinitionBounds(component: ComponentDefinition): void {
@@ -173,6 +189,8 @@ export function instantiateComponent(document: DesignDocument, component: Compon
     copy.componentId = component.id;
     copy.componentNodeId = node.id;
     copy.componentInstanceId = instanceId;
+    copy.componentOriginX = options.x ?? component.x;
+    copy.componentOriginY = options.y ?? component.y;
     delete copy.componentOverrides;
     if (copy.groupId) {
       const nextGroup = groupMap.get(copy.groupId) ?? createId('group');

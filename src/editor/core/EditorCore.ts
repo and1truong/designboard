@@ -1147,6 +1147,8 @@ export class EditorCore {
         copy.id = String(payload.newId ?? createUniqueId(source.type, new Set(this.document.elements.map((element) => element.id))));
         copy.x += Number(payload.offsetX ?? 24);
         copy.y += Number(payload.offsetY ?? 24);
+        if (copy.componentOriginX !== undefined) copy.componentOriginX += Number(payload.offsetX ?? 24);
+        if (copy.componentOriginY !== undefined) copy.componentOriginY += Number(payload.offsetY ?? 24);
         copy.name = source.name ? `${source.name} copy` : undefined;
         if (copy.componentInstanceId) copy.componentInstanceId = createId('component_instance');
         this.document.elements.push(copy);
@@ -1163,6 +1165,8 @@ export class EditorCore {
             taken.add(childCopy.id);
             childCopy.x += Number(payload.offsetX ?? 24);
             childCopy.y += Number(payload.offsetY ?? 24);
+            if (childCopy.componentOriginX !== undefined) childCopy.componentOriginX += Number(payload.offsetX ?? 24);
+            if (childCopy.componentOriginY !== undefined) childCopy.componentOriginY += Number(payload.offsetY ?? 24);
             if (childCopy.componentInstanceId) childCopy.componentInstanceId = createId('component_instance');
             spawned.push(childCopy);
             remappedChildren.push({ ...entry, id: childCopy.id });
@@ -1298,6 +1302,10 @@ export class EditorCore {
         const created = createComponentDefinition(this.document, rawIds.map(String), componentId, String(payload.name ?? 'Component'));
         this.document.components.push(created.definition);
         linkComponentInstance(created.elements, created.definition.id, created.instanceId);
+        for (const element of created.elements) {
+          element.componentOriginX = created.definition.x;
+          element.componentOriginY = created.definition.y;
+        }
         return {
           component: structuredClone(created.definition),
           instanceId: created.instanceId,

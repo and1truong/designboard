@@ -462,6 +462,8 @@ function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, of
     takenElementIds.add(copy.id);
     copy.x += offsetX;
     copy.y += offsetY;
+    if (copy.componentOriginX !== undefined) copy.componentOriginX += offsetX;
+    if (copy.componentOriginY !== undefined) copy.componentOriginY += offsetY;
     copy.locked = false;
     if (targetPageId) copy.pageId = targetPageId;
     if (element.groupId && (groupCounts.get(element.groupId) ?? 0) > 1) {

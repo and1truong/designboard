@@ -65,6 +65,8 @@ const baseElementSchema = z.object({
   componentNodeId: z.string().min(1).optional(),
   componentInstanceId: z.string().min(1).optional(),
   componentOverrides: z.array(z.string().min(1)).max(100).optional(),
+  componentOriginX: z.number().optional(),
+  componentOriginY: z.number().optional(),
   fillTokenId: z.string().min(1).optional(),
   strokeTokenId: z.string().min(1).optional(),
   colorTokenId: z.string().min(1).optional(),

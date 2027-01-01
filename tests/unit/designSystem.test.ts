@@ -160,6 +160,55 @@ describe('design tokens and component instances', () => {
     expect(noMatch.error).toMatch(/no matching overridden fields/);
   });
 
+  it('propagates master-internal rearrangement to instances without moving their placement', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'component.create', payload: { id: 'component_card', name: 'Promo card', elementIds: ['card_bg', 'headline', 'cta'] } }).ok).toBe(true);
+    const second = core.execute<{ instanceId: string; elements: DesignElement[] }>({ type: 'component.instantiate', payload: { componentId: 'component_card', x: 430, y: 80 } });
+    expect(second.ok, second.error).toBe(true);
+    const secondHeadline = second.data!.elements.find((item) => item.componentNodeId === 'headline')!;
+    const secondCta = second.data!.elements.find((item) => item.componentNodeId === 'cta')!;
+    const beforeHeadlineX = element(core, secondHeadline.id).x;
+    const beforeCtaX = element(core, secondCta.id).x;
+
+    // Rearranging the master internally (cta moves right relative to other nodes)
+    // propagates the same internal offset into every instance without shifting the
+    // instance placement of untouched nodes.
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'cta', patch: { x: 150 } } }).ok).toBe(true);
+    const masterCta = core.getDocument().components[0].elements.find((node) => node.id === 'cta')!;
+    const component = core.getDocument().components[0];
+    const relCtaX = masterCta.x - component.x;
+    expect(element(core, secondCta.id).x).toBeCloseTo((element(core, secondCta.id).componentOriginX ?? 0) + relCtaX, 5);
+    // headline did not move in the master, so instance headline placement is unchanged.
+    expect(element(core, secondHeadline.id).x).toBe(beforeHeadlineX);
+    // first instance (at master position) cta follows the master exactly.
+    expect(element(core, 'cta').x).toBeCloseTo(masterCta.x, 5);
+
+    // Direct movement of an instance element is an arrangement override:
+    // further master rearrangement no longer moves that element.
+    expect(core.execute({ type: 'element.update', payload: { id: secondCta.id, x: beforeCtaX + 5 } }).ok).toBe(true);
+    expect(element(core, secondCta.id).componentOverrides).toContain('x');
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'cta', patch: { x: 190 } } }).ok).toBe(true);
+    expect(element(core, secondCta.id).x).toBe(beforeCtaX + 5);
+    // but the first instance (not overridden) still follows.
+    expect(element(core, 'cta').x).toBeCloseTo(190, 5);
+
+    // Resetting the arrangement override snaps back to propagated layout.
+    expect(core.execute({ type: 'component.resetOverrides', payload: { elementId: secondCta.id, fields: ['x', 'y'] } }).ok).toBe(true);
+    const masterCtaAfter = core.getDocument().components[0].elements.find((node) => node.id === 'cta')!;
+    const componentAfter = core.getDocument().components[0];
+    expect(element(core, secondCta.id).x).toBeCloseTo((element(core, secondCta.id).componentOriginX ?? 0) + (masterCtaAfter.x - componentAfter.x), 5);
+
+    // Duplicating an instance element keeps the pasted copy at its pasted position
+    // after propagation because anchors shift with the copy offset.
+    const dup = core.execute<{ id: string }>({ type: 'element.duplicate', payload: { id: secondCta.id, newId: 'cta_dup', offsetX: 24, offsetY: 24 } });
+    expect(dup.ok, dup.error).toBe(true);
+    const dupElement = element(core, 'cta_dup');
+    const sourceX = element(core, secondCta.id).x;
+    expect(dupElement.x).toBeCloseTo(sourceX + 24, 5);
+
+    expect(() => parseDocument(serializeDocument(core.getDocument()))).not.toThrow();
+  });
+
   it('unlinks a master token reference when the master concrete paint is edited', () => {
     const core = seedCore();
     expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#2563EB' } }).ok).toBe(true);
