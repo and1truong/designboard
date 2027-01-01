@@ -288,6 +288,34 @@ describe('SVG fidelity expansion (#32)', () => {
     if (circ?.type === 'vector') { expect(circ.closed).toBe(true); expect(circ.points.length).toBeGreaterThanOrEqual(4); } // SVG fill semantics implicitly close subpaths returning to start
   });
 
+  it('round-trips rich text style ranges as tspans and imports third-party tspans (#60)', () => {
+    const core = new EditorCore(createEmptyDocument(400, 200, 'Tspans'));
+    expect(core.execute({
+      type: 'element.create',
+      payload: { id: 'txt', type: 'text', x: 20, y: 20, width: 300, height: 50, content: 'Hello beautiful world', fontSize: 24, color: '#111111' },
+    }).ok).toBe(true);
+    expect(core.execute({ type: 'text.format', payload: { id: 'txt', start: 6, end: 15, style: { color: '#FF0000', fontWeight: 700, underline: true } } }).ok).toBe(true);
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported.data?.svg).toContain('<tspan');
+    expect(exported.data?.warnings).toEqual([]);
+    const target = new EditorCore(createEmptyDocument(400, 200, 'Tspans round-trip'));
+    const reimported = target.execute<{ warnings: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(reimported.data?.warnings).toEqual([]);
+    const copy = target.getDocument().elements.find((element) => element.type === 'text');
+    expect(copy && 'content' in copy ? copy.content : '').toBe('Hello beautiful world');
+    expect(copy && 'styleRanges' in copy ? copy.styleRanges : []).toEqual([
+      { start: 6, end: 15, style: expect.objectContaining({ color: '#FF0000', fontWeight: 700, underline: true }) },
+    ]);
+    // third-party tspans map to correct character offsets
+    const external = `<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="40" font-size="20" fill="#000000">Plain <tspan fill="#0000FF" font-weight="700">blue bold</tspan> end</text></svg>`;
+    const third = target.execute<{ warnings: string[] }>({ type: 'svg.import', payload: { svg: external } });
+    expect(third.data?.warnings).toEqual([]);
+    const ext = target.getDocument().elements.filter((element) => element.type === 'text').pop();
+    expect(ext && 'styleRanges' in ext ? ext.styleRanges : []).toEqual([
+      { start: 6, end: 15, style: expect.objectContaining({ color: '#0000FF', fontWeight: 700 }) },
+    ]);
+  });
+
   it('round-trips flips and rotation exactly with native transform parity (#59)', () => {
     const core = new EditorCore(createEmptyDocument(300, 200, 'Flips'));
     expect(core.execute({

@@ -121,10 +121,42 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
   }
   if (element.type === 'text') {
     if (element.content.includes('\n')) warnings.push(`${element.id}: multiline text is exported as one SVG text node with escaped newline semantics`);
-    if (element.styleRanges.length) warnings.push(`${element.id}: rich text ranges are flattened to the base text style`);
+    let textBody = escapeXml(element.content);
+    if (element.styleRanges.length) {
+      // Emit representable style ranges as tspans in document order.
+      const segments: { start: number; end: number; attrs: string }[] = [];
+      const boundaries = new Set<number>([0, element.content.length]);
+      for (const range of element.styleRanges) {
+        boundaries.add(Math.max(0, Math.min(element.content.length, range.start)));
+        boundaries.add(Math.max(0, Math.min(element.content.length, range.end)));
+      }
+      const points = [...boundaries].sort((a, b) => a - b);
+      const attrsFor = (pos: number): string => {
+        const covering = element.styleRanges.filter((range) => range.start <= pos && pos < range.end);
+        if (!covering.length) return '';
+        const merged: Record<string, unknown> = {};
+        for (const range of covering) Object.assign(merged, range.style);
+        let attrs = '';
+        if (typeof merged.color === 'string') attrs += ` fill="${merged.color}"`;
+        if (typeof merged.fontWeight === 'number') attrs += ` font-weight="${numberText(merged.fontWeight)}"`;
+        if (typeof merged.fontSize === 'number') attrs += ` font-size="${numberText(merged.fontSize)}"`;
+        if (typeof merged.fontFamily === 'string') attrs += ` font-family="${escapeXml(merged.fontFamily)}"`;
+        if (merged.fontStyle === 'italic') attrs += ' font-style="italic"';
+        if (merged.underline === true) attrs += ' text-decoration="underline"';
+        return attrs;
+      };
+      const parts: string[] = [];
+      for (let i = 0; i + 1 < points.length; i += 1) {
+        const slice = element.content.slice(points[i], points[i + 1]);
+        if (!slice) continue;
+        const attrs = attrsFor(points[i]);
+        parts.push(attrs ? `<tspan${attrs}>${escapeXml(slice)}</tspan>` : escapeXml(slice));
+      }
+      textBody = parts.join('');
+    }
     const anchor = element.align === 'center' ? 'middle' : element.align === 'right' ? 'end' : 'start';
     const x = element.align === 'center' ? element.x + element.width / 2 : element.align === 'right' ? element.x + element.width : element.x;
-    return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${element.letterSpacing ? ` letter-spacing="${numberText(element.letterSpacing)}"` : ''}${transformAttribute(element)}>${escapeXml(element.content)}</text>`;
+    return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${element.letterSpacing ? ` letter-spacing="${numberText(element.letterSpacing)}"` : ''}${transformAttribute(element)}>${textBody}</text>`;
   }
   if (element.type === 'layout') {
     const paint = paintAttributes(element as unknown as ShapeElement);
@@ -1019,8 +1051,46 @@ function importNodes(nodes: XmlNode[], context: {
       if (!content.trim()) continue;
       const fontSize = Number.parseFloat(style['font-size'] ?? attr(attrs, 'font-size') ?? '48') || 48;
       const id = sanitizeId(attr(attrs, 'id'), 'text', context.used);
-      if (children.some((child) => tagName(child) && tagName(child) !== '#text')) {
-        context.warnings.push(`${id}: styled/positioned text spans are flattened into one semantic text layer`);
+      const styleRanges: TextElement['styleRanges'] = [];
+      let cursor = 0;
+      let spansFlattened = false;
+      const baseContent = extractText(children).replace(/\s+$/g, '');
+      for (const child of children) {
+        const childTag = tagName(child);
+        if (childTag === '#text') {
+          cursor += String(child['#text'] ?? '').length;
+          continue;
+        }
+        if (childTag !== 'tspan') {
+          spansFlattened = true;
+          continue;
+        }
+        const spanAttrs = nodeAttributes(child);
+        const spanStyle = parseStyle(attr(spanAttrs, 'style'));
+        const spanText = extractText(nodeChildren(child, 'tspan'));
+        const start = cursor;
+        cursor += spanText.length;
+        const rangeStyle: Record<string, unknown> = {};
+        const spanFill = spanStyle.fill ?? attr(spanAttrs, 'fill');
+        if (spanFill) {
+          const parsed = parseColor(spanFill, '', context.warnings, id);
+          if (parsed) rangeStyle.color = parsed;
+        }
+        const spanWeight = Number.parseFloat(spanStyle['font-weight'] ?? attr(spanAttrs, 'font-weight') ?? '');
+        if (Number.isFinite(spanWeight)) rangeStyle.fontWeight = spanWeight;
+        const spanFontSize = Number.parseFloat(spanStyle['font-size'] ?? attr(spanAttrs, 'font-size') ?? '');
+        if (Number.isFinite(spanFontSize)) rangeStyle.fontSize = spanFontSize;
+        const spanFamily = (spanStyle['font-family'] ?? attr(spanAttrs, 'font-family') ?? '').replace(/['"]/g, '').split(',')[0].trim();
+        if (spanFamily) rangeStyle.fontFamily = spanFamily;
+        if ((spanStyle['font-style'] ?? attr(spanAttrs, 'font-style')) === 'italic') rangeStyle.fontStyle = 'italic';
+        if ((spanStyle['text-decoration'] ?? attr(spanAttrs, 'text-decoration') ?? '').includes('underline')) rangeStyle.underline = true;
+        if (attr(spanAttrs, 'x') !== undefined || attr(spanAttrs, 'y') !== undefined || attr(spanAttrs, 'dx') !== undefined || attr(spanAttrs, 'dy') !== undefined) spansFlattened = true;
+        if (Object.keys(rangeStyle).length && spanText.length) {
+          styleRanges.push({ start, end: start + spanText.length, style: rangeStyle as TextElement['styleRanges'][number]['style'] });
+        }
+      }
+      if (spansFlattened) {
+        context.warnings.push(`${id}: positioned text spans are flattened into one semantic text layer`);
       }
       unsupportedAttrs(tag, attrs, context.warnings, id);
       const width = numberAttr(attrs, 'data-wriven-width', Math.max(20, content.length * fontSize * 0.58));
@@ -1056,7 +1126,7 @@ function importNodes(nodes: XmlNode[], context: {
         fontStyle: (style['font-style'] ?? attr(attrs, 'font-style')) === 'italic' ? 'italic' : 'normal',
         underline: decoration.includes('underline'),
         letterSpacing: Number.parseFloat(style['letter-spacing'] ?? attr(attrs, 'letter-spacing') ?? '0') || 0,
-        styleRanges: [],
+        styleRanges,
         tags: ['svg-import'],
       } as TextElement;
     }
