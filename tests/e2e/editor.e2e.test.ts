@@ -1056,6 +1056,29 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('repairs raster contrast on a non-active mixed-size page through the GUI', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      api.execute({ type: 'document.create', payload: { width: 300, height: 200, name: 'Multi-page contrast critique fixture' } });
+      api.execute({ type: 'element.create', payload: { id: 'page_one_background', type: 'rectangle', pageId: 'page_1', x: 0, y: 0, width: 300, height: 200, fill: '#FFFFFF', stroke: '#FFFFFF', role: 'background', locked: true } });
+      api.execute({ type: 'element.create', payload: { id: 'page_one_text', type: 'text', pageId: 'page_1', content: 'Active page', x: 30, y: 40, width: 180, height: 50, fontSize: 28, color: '#111827' } });
+      api.execute({ type: 'page.add', payload: { id: 'page_contrast', name: 'Contrast page', width: 400, height: 300, background: '#FFFFFF' } });
+      api.execute({ type: 'element.create', payload: { id: 'contrast_backing', type: 'rectangle', pageId: 'page_contrast', x: 0, y: 0, width: 400, height: 300, fill: '#111827', stroke: '#111827', role: 'decoration' } });
+      api.execute({ type: 'element.create', payload: { id: 'inactive_low_contrast_text', type: 'text', pageId: 'page_contrast', content: 'Hidden contrast', x: 50, y: 70, width: 260, height: 60, fontSize: 30, fontWeight: 700, color: '#111827' } });
+      api.execute({ type: 'page.select', payload: { id: 'page_1' } });
+    });
+
+    expect((await documentState(page)).activePageId).toBe('page_1');
+    await page.getByRole('button', { name: 'Repair visually' }).click();
+    await page.waitForSelector('text=Visual critique passed', { timeout: 25000 });
+    const repaired = await documentState(page);
+    const inactiveText = elementById(repaired, 'inactive_low_contrast_text');
+    expect(inactiveText.color).toBe('#F8FAFC');
+    expect(await page.locator('.generation-status').first().textContent()).toContain('undo once restores original');
+    await page.close();
+  }, 35000);
+
   it('bulk-generates data-bound pages through the GUI', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => (window as any).wrivenStudio.execute({

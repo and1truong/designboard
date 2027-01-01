@@ -104,6 +104,27 @@ describe('visual design critique service', () => {
     expect(result.error).toContain('not an allowed visual repair command');
   });
 
+  it('lets evaluated raster contrast supersede structural artboard contrast false positives', async () => {
+    const input = simpleDocument();
+    const headline = input.elements.find((element) => element.id === 'headline');
+    if (headline?.type !== 'text') throw new Error('fixture missing headline');
+    headline.content = 'Hi';
+    headline.color = '#F8FAFC';
+    const environment: VisualCritiqueEnvironment = {
+      renderPreview: async () => 'data:image/png;base64,mock-preview',
+      evaluateRaster: async () => ({
+        passed: true,
+        issues: [],
+        metrics: { evaluatedTexts: 1, texts: [{ elementId: 'headline', contrastEvaluated: true, contrastRatio: 16.9 }] },
+      }),
+    };
+    const result = await repairDesignVisually(validateDocument(input), environment, { maxRounds: 3 });
+    expect(result.ok).toBe(true);
+    expect(result.rounds).toBe(1);
+    expect(result.changed).toBe(false);
+    expect(result.finalAnalysis?.critique.findings.some((finding) => finding.code === 'LOW_CONTRAST')).toBe(false);
+  });
+
   it('repairs a real raster-only horizontal overflow through headless Chromium', async () => {
     const input = simpleDocument(40);
     const result = await repairDesignVisually(input, nodeVisualCritiqueEnvironment, { maxRounds: 3 });

@@ -132,10 +132,21 @@ function rasterFinding(document: DesignDocument, issue: DesignQualityIssue): Des
   };
 }
 
+function rasterContrastEvaluatedElementIds(raster: RasterDesignQualityReport): Set<string> {
+  const metrics = raster.metrics as { texts?: Array<{ elementId?: string; contrastEvaluated?: boolean }> } | undefined;
+  return new Set((metrics?.texts ?? [])
+    .filter((metric) => metric.contrastEvaluated && typeof metric.elementId === 'string')
+    .map((metric) => metric.elementId as string));
+}
+
 function mergeFindings(document: DesignDocument, structural: DesignCritiqueReport, raster: RasterDesignQualityReport): DesignCritiqueFinding[] {
   const rasterFindings = raster.issues.map((issue) => rasterFinding(document, issue));
   const rasterKeys = new Set(rasterFindings.map((finding) => `${finding.code}:${finding.elementId ?? ''}`));
-  const structuralFindings = structural.findings.filter((finding) => !rasterKeys.has(`${finding.code}:${finding.elementId ?? ''}`));
+  const rasterContrastEvaluated = rasterContrastEvaluatedElementIds(raster);
+  const structuralFindings = structural.findings.filter((finding) => {
+    if (rasterKeys.has(`${finding.code}:${finding.elementId ?? ''}`)) return false;
+    return !(finding.code === 'LOW_CONTRAST' && finding.elementId && rasterContrastEvaluated.has(finding.elementId));
+  });
   return [...structuralFindings, ...rasterFindings].sort((first, second) => {
     if (first.severity !== second.severity) return first.severity === 'error' ? -1 : 1;
     return first.id.localeCompare(second.id);
