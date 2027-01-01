@@ -1416,6 +1416,77 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('edits gradient stops visually through the stop bar', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(300, 200, 'C2 visual gradient regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: {
+          id: 'grad_shape', type: 'rectangle', x: 50, y: 50, width: 160, height: 100, name: 'Gradient shape',
+          fill: '#4F46E5',
+          gradient: { type: 'linear', angle: 0, stops: [
+            { offset: 0, color: '#4F46E5', opacity: 1 },
+            { offset: 1, color: '#EC4899', opacity: 1 },
+          ] },
+        },
+      });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(400);
+    await page.locator('.layer-row').filter({ hasText: 'Gradient shape' }).locator('.layer-label').click();
+    await page.getByTestId('gradient-stop-bar').waitFor({ state: 'visible', timeout: 5000 });
+
+    const marker = page.getByTestId('gradient-stop-marker-1');
+    await marker.scrollIntoViewIfNeeded();
+    const markerBox = await marker.boundingBox();
+    const barBox = await page.getByTestId('gradient-stop-bar').boundingBox();
+    if (!markerBox || !barBox) throw new Error('Missing gradient bar');
+    const targetX = barBox.x + barBox.width * 0.6;
+    await page.mouse.move(markerBox.x + markerBox.width / 2, markerBox.y + markerBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(targetX, markerBox.y + markerBox.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+      const shape = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'grad_shape');
+      const stop = shape?.gradient?.stops?.find((item: any) => item.color === '#EC4899');
+      return stop && Math.abs(stop.offset - 0.6) < 0.06;
+    });
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => {
+      const shape = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'grad_shape');
+      const stop = shape?.gradient?.stops?.find((item: any) => item.color === '#EC4899');
+      return stop?.offset === 1;
+    });
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.waitForFunction(() => {
+      const shape = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'grad_shape');
+      const stop = shape?.gradient?.stops?.find((item: any) => item.color === '#EC4899');
+      return stop && Math.abs(stop.offset - 0.6) < 0.06;
+    });
+
+    await page.getByTestId('gradient-stop-bar').scrollIntoViewIfNeeded();
+    const barBox2 = await page.getByTestId('gradient-stop-bar').boundingBox();
+    if (!barBox2) throw new Error('Missing gradient bar');
+    await page.mouse.click(barBox2.x + barBox2.width * 0.3, barBox2.y + barBox2.height / 2);
+    await page.waitForFunction(() => {
+      const shape = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'grad_shape');
+      return shape?.gradient?.stops?.length === 3;
+    });
+
+    await page.getByLabel('Gradient angle slider').fill('90');
+    await page.waitForFunction(() => {
+      const shape = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'grad_shape');
+      return shape?.gradient?.angle === 90;
+    });
+    expect(true).toBe(true);
+  }, 45000);
+
   it('drags image content inside its frame directly on canvas', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(300, 200, 'C3 direct pan regression');

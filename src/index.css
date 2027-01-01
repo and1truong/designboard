@@ -1984,3 +1984,34 @@ code {
   border-radius: 4px;
   pointer-events: none;
 }
+
+.gradient-stop-bar-wrap {
+  margin: 8px 0;
+}
+
+.gradient-stop-bar {
+  position: relative;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid #c7d2fe;
+  cursor: copy;
+  touch-action: none;
+}
+
+.gradient-stop-marker {
+  position: absolute;
+  top: -4px;
+  width: 12px;
+  height: 28px;
+  border-radius: 4px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.4);
+  transform: translateX(-50%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.gradient-stop-marker.dragging {
+  cursor: grabbing;
+  border-color: #6366f1;
+}

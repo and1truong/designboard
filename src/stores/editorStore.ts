@@ -1323,6 +1323,10 @@ core.subscribe((document) => {
   if (!applyingSharedDocument) scheduleAutosave(document);
 });
 
+export function getRenderer(): FabricRenderer | undefined {
+  return renderer;
+}
+
 export function getEditorCore(): EditorCore {
   return core;
 }

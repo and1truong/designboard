@@ -7,6 +7,7 @@ import type { CommandResult, EditorCommand } from '../editor/core/EditorCore';
 import type { ShapeGradient } from '../editor/models/paint';
 import type { RichTextStyle } from '../editor/models/textStyles';
 import { useEditorStore } from '../stores/editorStore';
+import { GradientStopBar } from './GradientStopBar';
 import { browserVisualCritiqueEnvironment } from '../editor/services/BrowserVisualCritiqueService';
 import { repairDesignVisually } from '../editor/visualCritique';
 import type { DesignCritiqueFinding } from '../editor/critique';
@@ -303,6 +304,21 @@ function GradientProperties({ element, update }: { element: ShapeElement | Vecto
               </div>
               <NumberField label="Gradient radius" value={gradient.radius} min={0.05} step={0.05} onCommit={(radius) => patchGradient({ radius: Math.min(2, radius) })} />
             </>
+          )}
+          <GradientStopBar elementId={element.id} gradient={gradient} onCommit={(next) => updateGradient(next)} />
+          {gradient.type === 'linear' && (
+            <label className="field compact opacity-field">
+              <span>Angle</span>
+              <input
+                type="range"
+                min="0"
+                max="360"
+                aria-label="Gradient angle slider"
+                value={Math.round(((gradient.angle % 360) + 360) % 360)}
+                onChange={(event) => patchGradient({ angle: Number(event.target.value) })}
+              />
+              <code>{Math.round(((gradient.angle % 360) + 360) % 360)}°</code>
+            </label>
           )}
           <div className="gradient-stops">
             {gradient.stops.map((stop, index) => (
