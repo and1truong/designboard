@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**C4b · DONE — social format presets và editable layout templates.** Implementation `a250d15`, merge integration `3a62ed5`, release alpha.19 `eb3c0e7`; font/render parity fix `976b050`, release alpha.20 `8ce12c5`; production App v44 port `4217` recording pass. Preset catalog 8 định dạng có stable ID/version/pixel dimensions/source metadata, GUI picker cho New document/Create page/Duplicate to format, custom dimensions, blank/editable promo template, safe-area viewport-only guides và canonical `preset.list/createDocument/addPage/duplicatePage` qua GUI/SDK/CLI/MCP. Campaign workflow nhân bản Instagram sang X/Facebook Cover giữ crop và editable text; carousel CLI regression xuất 5 ảnh 1080×1080 đúng thứ tự. Controlled production-browser export vs shared headless render byte-identical exact; real headed Chromium còn environment raster mismatch ở #43. Mục tiếp theo là C4c multi-format variants/export ZIP.
+
 **C4a · DONE — multi-page frames/thumbnails/reorder.** Implementation `7a9e3e4`/`3ff8ac9`/`484dbdd`, docs/test hardening `ffa9ccf`/`bc3e2c6`, release/deploy `cd10a65`; production App v41 port `4214` recording pass. Sau đó main merge hardening song song #36–#38 và release/deploy production App v42 port `4215` từ `6076403` (alpha.18) với cùng C4a plus collision-resistant IDs/trusted-proxy rate limit/cloud autosync fixes; v42 focused production regression pass và full suite post-integration **146/146** pass. Optional per-page `width`/`height`/`background` overrides inherit document defaults, canonical `page.update`/`page.reorder` hoạt động qua GUI/SDK/CLI/MCP generic, raster thumbnails thật dùng shared Fabric pipeline, mixed-size fit/validation/layout/render/save-reopen đều pass. Mục tiếp theo là C4b format presets.
 
 **C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
@@ -27,7 +29,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `6076403 chore: release cloud hardening alpha18` (alpha.18), production App v42 port `4215`; v41 port `4214` đã stop sau traffic switch
+- Commit production đang chạy: `8ce12c5 chore: release format presets alpha20` (alpha.20), production App v44 port `4217`; v43 port `4216` và v42/v41 đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -35,6 +37,46 @@
 
 
 
+
+## C4b — social format presets và editable layout templates
+
+Phạm vi đợt này: chọn format khi tạo document, thêm page hoặc duplicate sang tỷ lệ khác; catalog social preset ổn định; custom dimensions; blank/editable promo template; safe-area guides editor-only; agent list/apply preset; carousel ordering/export regression; campaign duplicate workflow; browser/CLI/MCP parity.
+
+### Kết quả code/test
+
+- `src/editor/presets.ts` chứa pure core-safe catalog 8 presets: `instagram-square`, `instagram-portrait`, `social-story`, `x-post`, `facebook-cover`, `facebook-square`, `facebook-portrait`, `facebook-link-post`; mỗi preset có stable ID, version/checkedAt `2027-01-01`, dimensions, ratio, source URLs và safe-area metadata khi áp dụng.
+- Page schema lưu `width`/`height` thực cùng optional `presetId/presetVersion`; catalog update không mutate old documents. `preset.duplicatePage` remaps IDs/groups, scale/center elements, scale text/shadow và rich-text per-range fontSize; crop source-pixel fields không scale.
+- Registry count hiện 59 commands; `preset.list` read-only và 3 mutation commands expose qua GUI/SDK/CLI/MCP generic surfaces. `CAPABILITY_MATRIX.md` regenerated.
+- GUI `FormatPresetDialog` dùng canonical `preset.list`, hiển thị tên/kích thước/tỷ lệ/preview/custom/template; TopBar New document, PageStrip Create page và Viewport Duplicate to format execute canonical commands rồi fit active page.
+- Editable promo template có image/text/shape layers semantic roles; repeated instantiation tạo unique IDs. Story/Facebook cover safe-area là Fabric viewport-only overlay topmost, không export vào raster/document.
+- Mixed Instagram-only ratios produce warning `MIXED_CAROUSEL_RATIO`; cross-platform mixed campaign intentionally không warning.
+- CLI regression tạo 5-page Instagram carousel, reorder, sửa page 3 và render đúng ordered outputs `01-slide-5.png`…`05-slide-4.png`, mỗi file 1080×1080.
+- `976b050` fix product render bug: templates dùng Inter weight 900 nhưng app/headless trước đây chỉ load tới 800. Sau khi thêm weight 900 vào cả `src/index.css` và `HeadlessDesignService`, controlled browser/headless PNG trở thành byte-identical. E2E C4b hiện assert PNG bytes exact để chặn regression.
+- Version/package/SDK/MCP/README release `1.0.0-alpha.20` trong `8ce12c5`.
+
+### Validation
+
+- `npx tsc --noEmit -p tsconfig.app.json` PASS.
+- `npm run lint` PASS.
+- `npm run build` PASS.
+- `npm test -- --reporter=dot` PASS **162/162** trên 19 files sau font fix/release preparation.
+- Focused C4b browser test PASS `creates, duplicates, persists, and renders social format presets through GUI and agent parity` trong 6.3s; strict browser/headless PNG byte equality pass.
+- `npx tsx scripts/checkBundleBudget.ts` PASS: initial JS gzip **298,992/300,000 bytes**, lazy ExportService/AnimationExportService chunks vẫn tách.
+
+### Production evidence App v44
+
+- Production App v44 port `4217` deployed từ commit `8ce12c5`; v43 port `4216` đã stop sau traffic switch. App URL: https://wriven-studio--owm78puo.preview.devinapps.com
+- Recording pass `/home/ubuntu/screencasts/rec-fe21038c-1b9a-4845-8096-dddba7f33312/rec-fe21038c-1b9a-4845-8096-dddba7f33312-edited.mp4`; machine results `/home/ubuntu/wriven-v44-render-parity-results.json`; composite `/home/ubuntu/screenshots/wriven_v44_render_parity_composite.png`.
+- SDK exact `1.0.0-alpha.20`; correct port 4217; console errors/warnings/page errors = 0.
+- Saved mixed-format document mở lại đúng 6 pages/thumbnails/order: Instagram Square 1080×1080, Instagram Portrait 1080×1350, Story 1080×1920, X Post 1600×900, Facebook Cover 1640×624, custom 700×500.
+- Facebook Cover metadata đúng `presetId: facebook-cover`, `presetVersion: 2027-01-01`; Vietnamese headline `Khuyến mãi Tết — Ưu đãi đặc biệt`; copied image crop `20/10/60/50`; safe-area overlay chỉ còn trong editor viewport.
+- Controlled production-browser export và shared headless render cùng SHA256 `c1fbd9616b50130e06465d5dc9722aba1576c1170a24c27e9c40abceef1bd935`, `cmp exit 0`, ImageMagick AE `0`, dimensions 1640×624.
+
+### Giới hạn/tickets
+
+- Visible headed Chromium export vẫn visually equivalent nhưng không byte-identical với shared headless: AE `14,149`, headed SHA256 `7c0f1a909afe812c9d6b5bccb22bae7455d28a9ef9959e2cc0084849c604520b`; headed offscreen control tái hiện. Đây có vẻ là Chromium headed-vs-headless raster/font-antialiasing environment divergence, không phải missing-font product bug đã fix. Theo dõi/quyết định acceptance ở [issue #43](https://github.com/and1truong/designboard/issues/43).
+- Catalog cover/story safe-area metadata có editor heuristics/secondary sources cho một số format; nguồn và checkedAt nằm trong preset catalog. Không tự động refresh platform guidelines.
+- Chưa implement C4c one-transaction multi-variant creation, crop adjustment UI riêng, selected/all page ZIP export hay headless page-ID export ngoài CLI multi-page hiện có.
 
 ## Post-C4a integration — cloud hardening App v42
 
