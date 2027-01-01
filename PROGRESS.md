@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C4a · IN PROGRESS — implementation/regression complete, production validation pending.** Increment core/UI/render đã xong: schema page có optional `width`/`height`/`background` override, legacy pages inherit document defaults, canonical `page.update`/`page.reorder` qua registry/CLI/MCP generic, duplicate page copy overrides và bulk pages inherit source page overrides. GUI thumbnails/drag/settings và renderer/export effective-frame hardening đã implement; browser regression mixed-size và full validation pass, còn deploy/production evidence chưa chạy.
+**C4a · DONE — multi-page frames/thumbnails/reorder.** Implementation `7a9e3e4`/`3ff8ac9`/`484dbdd`, docs/test hardening `ffa9ccf`/`bc3e2c6`, release/deploy `cd10a65`; production App v41 port `4214` recording pass. Optional per-page `width`/`height`/`background` overrides inherit document defaults, canonical `page.update`/`page.reorder` hoạt động qua GUI/SDK/CLI/MCP generic, raster thumbnails thật dùng shared Fabric pipeline, mixed-size fit/validation/layout/render/save-reopen đều pass. Full suite final **137/137** pass. Mục tiếp theo là C4b format presets.
 
 **C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
 
@@ -27,7 +27,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `d937ecc chore: release svg interop alpha16` (alpha.16)
+- Commit production đang chạy: `cd10a65 chore: release page management alpha17` (alpha.17)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -39,7 +39,7 @@
 
 Phạm vi đợt này: optional per-page width/height/background overrides với inheritance từ document defaults; page thumbnail strip có drag reorder bằng ID; page settings GUI; renderer/export/validation/layout dùng effective frame của từng trang; legacy documents không đổi semantics.
 
-### Increment core/schema hiện tại
+### Implementation và regression
 
 - `pageSchema` có optional positive `width`/`height` max 4096 và `background` hex; document cũ thiếu các trường vẫn parse nguyên và inherit document defaults.
 - Registry có thêm `page.update` và `page.reorder`; machine matrix regenerate 55 commands. `null` trong `page.update` xóa override để quay về inheritance.
@@ -52,7 +52,21 @@ Phạm vi đợt này: optional per-page width/height/background overrides với
 - Browser regression targeted pass: mixed-size thumbnails đúng aspect/background/layers, click page đổi statusbar/fit zoom, Validate bắt `OUT_OF_BOUNDS` theo 400px page thay vì document 800px, GUI center trong page frame, edit 500×650/background, drag reorder + undo/redo, save/reload mixed document, browser export vs headless exact `0/325000` pixels khác. CLI `render --all-pages` regression xuất reordered pages đúng tên/thứ tự và dimensions 400×700 + 800×600.
 - Regression hiện có cần cập nhật selector exact cho Width/Height vì page settings thêm `Page width`/`Page height`; targeted legacy page tests đã pass sau cập nhật.
 - Full validation trước release: lint/build pass, `npm test` PASS **137/137** trên 15 files. Hai failure đầu được phân tích là test-harness issues: drag assertion quá tight dưới fractional fit zoom sau khi page strip thu nhỏ viewport, workspace test chờ text `workspace-owner` có thể match account email trước khi member details load; cả hai đã harden và focused pass. Final thumbnail state cleanup lint clean và focused C4a browser regression pass lại.
-- Version release candidate: package/SDK/MCP `1.0.0-alpha.17`; production deploy/evidence chưa hoàn tất.
+- Release/deploy: package/SDK/MCP `1.0.0-alpha.17`; production App v41 port `4214` deployed từ `cd10a65`; old port `4213` đã stop sau traffic switch.
+
+### Production evidence App v41
+
+- Localhost-backed production regression trong isolated browser profiles, không cloud auth/data. SDK exact `1.0.0-alpha.17`; console errors/warnings/page errors = 0.
+- Mixed fixture có legacy/default page 800×600 không overrides, tall 400×700 `#102030`, wide 900×400 và grouped pair. PageStrip có raster `<img>` thumbnails nonblank; tall thumb 72×126 đúng background, wide khoảng 86×38.
+- Click page đổi active/statusbar; fit zoom tall `206%` khác wide `221%`. Validation hiển thị `OUT_OF_BOUNDS tall_overflow` theo width page 400px thay vì document default 800px; GUI Center horizontally cho `tall_target.x=160`.
+- Visible controls đổi Page width/height/background; `Inherit size` và `Inherit background` xóa overrides đúng; custom frame cuối `500×650 #203040`.
+- Real mouse HTML5 drag reorder đổi order `page_1,page_tall,page_wide → page_tall,page_wide,page_1`; GUI undo/redo đúng. Agent direct `page.update`/`page.reorder` cũng pass và reversible.
+- Visible duplicate-page giữ overrides `500×650 #203040` nhưng remap element IDs (`rectangle_78b602fc`,`ellipse_f3f1f289`) và group ID (`group_6f1c27bc`); copy move x=150 trong khi original x=160 không đổi. Visible delete confirmation và delete duplicate pass.
+- Save/reload persist order `page_tall,page_wide,page_1`, active `page_tall`, overrides và legacy inheritance. Browser PNG export đúng `500×650`, nonblank 10683 bytes, byte-identical shared headless render: ImageMagick AE `0`, cùng SHA256 `07d08aecbc238eda12c5fe8c553b0bdbc0b26610f2b5525a33f7e75093f036ca`.
+- `inspect()` expose active/per-page effective dimensions/background; `commandRegistry()` có `page.update`/`page.reorder`.
+- Recording `/home/ubuntu/screencasts/rec-372e550c-2db7-4305-80bf-f947fc50eec3/rec-372e550c-2db7-4305-80bf-f947fc50eec3-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v41_page_management_composite.png`; machine results `/home/ubuntu/wriven-v41-page-management-results.json`; browser/headless PNG evidence `/home/ubuntu/wriven-v41-custom-page-browser.png` và `/home/ubuntu/wriven-v41-custom-page-headless.png`.
+- Harness note: first Playwright click deadlocked sau khi native delete confirmation mở; đây là dialog-handling issue của automation, không phải product bug. Corrected focused proof pass toàn bộ reorder/duplicate/delete.
+- UX follow-up không chặn C4a: validation heading vẫn nói `Document hợp lệ` khi chỉ có warning `OUT_OF_BOUNDS`; semantics valid=errors-only nhưng copy dễ gây nhầm. Ticket #39.
 
 ## C4 — SVG import/export
 
