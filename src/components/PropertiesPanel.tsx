@@ -819,7 +819,6 @@ function DocumentProperties() {
         </div>
       </section>
       <GenerateSection />
-      <CritiqueSection />
       <BulkSection />
       <AnimationPlaybackSection />
       <section>
@@ -1058,6 +1057,7 @@ export function PropertiesPanel() {
   if (!selected) {
     return (
       <aside className="properties-panel">
+        <CritiqueSection />
         <DocumentProperties />
       </aside>
     );
@@ -1068,6 +1068,7 @@ export function PropertiesPanel() {
   return (
     <aside className="properties-panel">
       <div className="properties-content">
+        <CritiqueSection />
         <div className="properties-title">
           <h2>Properties</h2>
           <span>{selectedIds.length > 1 ? `${selectedIds.length} selected` : selected.type}</span>

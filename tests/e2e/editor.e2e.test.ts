@@ -1023,6 +1023,36 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('critiques and repairs raster text overflow through the GUI with one undo', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      api.execute({ type: 'document.create', payload: { width: 300, height: 200, name: 'Critique GUI fixture' } });
+      api.execute({ type: 'element.create', payload: { id: 'critique_background', type: 'rectangle', x: 0, y: 0, width: 300, height: 200, fill: '#FFFFFF', stroke: '#FFFFFF', role: 'background', locked: true } });
+      api.execute({ type: 'element.create', payload: { id: 'critique_headline', type: 'text', content: 'WWWWWW', x: 30, y: 40, width: 80, height: 60, fontSize: 40, fontWeight: 700, color: '#111827', role: 'headline' } });
+    });
+
+    await page.getByRole('button', { name: 'Critique design' }).click();
+    await page.waitForSelector('text=Critique found issues');
+    await page.waitForSelector('.critique-finding');
+    expect(await page.locator('.critique-finding').first().textContent()).toContain('critique_headline');
+    await page.locator('.critique-finding').first().click();
+
+    await page.getByRole('button', { name: 'Repair visually' }).click();
+    await page.waitForSelector('text=Visual critique passed', { timeout: 20000 });
+    const repaired = await documentState(page);
+    const headline = elementById(repaired, 'critique_headline');
+    expect(headline.fontSize).toBeLessThan(40);
+    expect(await page.locator('.generation-status').last().textContent()).toContain('undo once restores original');
+
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'critique_headline');
+      return element?.fontSize === 40;
+    });
+    await page.close();
+  }, 30000);
+
   it('bulk-generates data-bound pages through the GUI', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => (window as any).wrivenStudio.execute({
