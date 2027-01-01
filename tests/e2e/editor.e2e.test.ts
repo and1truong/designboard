@@ -2180,6 +2180,129 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 45000);
 
+  it('formats rich-text family size and color through GUI controls with agent parity', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'Rich controls regression');
+    await page.evaluate((designDocument) => {
+      const opened = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!opened.ok) throw new Error(opened.error);
+      const created = (window as any).wrivenStudio.execute({
+        type: 'element.create',
+        payload: { id: 'rich_controls', type: 'text', name: 'Rich controls', content: 'Việt Nam đẹp', x: 40, y: 40, width: 260, height: 100, fontSize: 20, fontWeight: 500, color: '#111827' },
+      });
+      if (!created.ok) throw new Error(created.error);
+    }, blank);
+
+    const content = 'Việt Nam đẹp';
+    const richElement = async () => page.evaluate(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'rich_controls'));
+    const collapseToTextEnd = async () => {
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ArrowRight');
+    };
+    const selectRange = async (start: number, end: number) => {
+      await collapseToTextEnd();
+      for (let index = end; index < content.length; index += 1) await page.keyboard.press('ArrowLeft');
+      await page.keyboard.down('Shift');
+      for (let index = start; index < end; index += 1) await page.keyboard.press('ArrowLeft');
+      await page.keyboard.up('Shift');
+    };
+    const enterEditing = async () => {
+      const center = await sceneToClient(page, 65, 48);
+      await page.mouse.dblclick(center.x, center.y);
+      await page.waitForTimeout(200);
+    };
+    const exitEditing = async () => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    };
+
+    await page.waitForTimeout(300);
+    await enterEditing();
+    const vietnamStart = content.indexOf('Việt');
+    const vietnamEnd = vietnamStart + 'Việt'.length;
+    await selectRange(vietnamStart, vietnamEnd);
+    await page.waitForSelector('.rich-selection-controls', { state: 'visible', timeout: 3000 });
+    await page.getByRole('button', { name: 'Selection color #EC4899' }).click();
+    await page.getByRole('button', { name: 'Selection size 32' }).click();
+    await page.locator('select[aria-label="Selection family"]').selectOption('Georgia');
+    await exitEditing();
+
+    let element = await richElement();
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        start: vietnamStart,
+        end: vietnamEnd,
+        style: expect.objectContaining({ fontFamily: 'Georgia', fontSize: 32, color: '#EC4899' }),
+      }),
+    ]));
+
+    await page.getByTitle('Undo (Ctrl+Z)').click();
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((entry: any) => entry.id === 'rich_controls');
+      return !item?.styleRanges?.length;
+    });
+    await page.getByTitle('Redo (Ctrl+Shift+Z)').click();
+    await page.waitForFunction(() => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((entry: any) => entry.id === 'rich_controls');
+      return item?.styleRanges?.some((range: any) => range.style?.fontFamily === 'Georgia' && range.style?.fontSize === 32 && range.style?.color === '#EC4899');
+    });
+
+    await enterEditing();
+    const beautifulStart = content.indexOf('đẹp');
+    const beautifulEnd = beautifulStart + 'đẹp'.length;
+    await selectRange(beautifulStart, beautifulEnd);
+    const customFamily = page.locator('input[aria-label="Custom selection family"]');
+    await customFamily.click();
+    await customFamily.fill('Courier New');
+    await customFamily.press('Enter');
+    const customSize = page.locator('input[aria-label="Selection font size"]');
+    await customSize.click();
+    await customSize.fill('28');
+    await customSize.press('Enter');
+    const customColor = page.locator('input[aria-label="Custom selection color"]');
+    await customColor.click();
+    await customColor.fill('#2563EB');
+    await customColor.press('Enter');
+
+    await page.waitForFunction(({ start, end }) => {
+      const item = (window as any).wrivenStudio.getDocument().elements.find((entry: any) => entry.id === 'rich_controls');
+      return item?.styleRanges?.some((range: any) => range.start === start && range.end === end
+        && range.style?.fontFamily === 'Courier New'
+        && range.style?.fontSize === 28
+        && range.style?.color === '#2563EB');
+    }, { start: beautifulStart, end: beautifulEnd });
+
+    element = await richElement();
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        start: beautifulStart,
+        end: beautifulEnd,
+        style: expect.objectContaining({ fontFamily: 'Courier New', fontSize: 28, color: '#2563EB' }),
+      }),
+    ]));
+
+    await page.evaluate(({ start, end }) => {
+      const result = (window as any).wrivenStudio.execute({
+        type: 'text.format',
+        payload: { id: 'rich_controls', start, end, style: { fontFamily: 'Arial', fontSize: 22, color: '#10B981' } },
+      });
+      if (!result.ok) throw new Error(result.error);
+    }, { start: 0, end: 3 });
+    element = await richElement();
+    expect(element.styleRanges).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        start: 0,
+        end: 3,
+        style: expect.objectContaining({ fontFamily: 'Arial', fontSize: 22, color: '#10B981' }),
+      }),
+    ]));
+
+    const exported = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    expect(exported.startsWith('data:image/png')).toBe(true);
+    expect(exported.length).toBeGreaterThan(5000);
+    await page.close();
+  }, 45000);
+
   it('covers gradients, stroke and shadow through GUI/agent and render parity', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(500, 300, 'C2 paint regression');

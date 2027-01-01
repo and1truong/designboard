@@ -48,6 +48,7 @@ export function Viewport() {
         }
       },
       onZoomChange: (nextZoom) => useEditorStore.getState().setZoom(nextZoom),
+      onTextEditingChange: (id) => useEditorStore.getState().setRichTextTarget(id),
     });
     rendererRef.current = renderer;
     useEditorStore.getState().registerRenderer(renderer);

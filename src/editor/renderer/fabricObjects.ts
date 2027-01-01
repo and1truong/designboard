@@ -218,7 +218,7 @@ type FabricTextStyleDeclaration = {
   underline?: boolean;
 };
 
-function declarationFromRichStyle(style: RichTextStyle): FabricTextStyleDeclaration {
+export function declarationFromRichStyle(style: RichTextStyle): FabricTextStyleDeclaration {
   const declaration: FabricTextStyleDeclaration = {};
   if (style.fontFamily !== undefined) declaration.fontFamily = style.fontFamily;
   if (style.fontSize !== undefined) declaration.fontSize = style.fontSize;

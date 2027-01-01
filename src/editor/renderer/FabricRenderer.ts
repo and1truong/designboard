@@ -1,8 +1,8 @@
 import { ActiveSelection, Canvas, Point, Rect, cache as fabricCache, util, type FabricObject, type TPointerEventInfo } from 'fabric';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument } from '../models/document';
 import { safeAreaForPage, type SafeAreaSpec } from '../presets';
-import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
-import { adjustTextStyleRangesForEdit, applyTextStyleRange, type TextStyleRange } from '../models/textStyles';
+import { createFabricObject, declarationFromRichStyle, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
+import { adjustTextStyleRangesForEdit, applyTextStyleRange, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
 import { animatedElements, animationStartState, animationTargetDelta, animationTimelineMs, captureFabricState, easingName } from '../animation';
 
 interface FabricRendererCallbacks {
@@ -10,6 +10,13 @@ interface FabricRendererCallbacks {
   onObjectsCommit: (commits: Array<{ id: string; patch: Record<string, unknown> }>) => void;
   onSceneClick: (point: { x: number; y: number }, targetId?: string) => void;
   onZoomChange: (zoom: number) => void;
+  onTextEditingChange?: (id?: string) => void;
+}
+
+export interface TextSelectionSnapshot {
+  id: string;
+  start: number;
+  end: number;
 }
 
 function distance(a: Point, b: Point): number {
@@ -179,6 +186,7 @@ export class FabricRenderer {
   private zoomPreview: { baseZoom: number; targetZoom: number; origin: Point } | undefined;
   private zoomCommitTimer = 0;
   private editingTextState: { id: string; content: string; styleRanges: TextStyleRange[] } | undefined;
+  private lastTextSelection: TextSelectionSnapshot | undefined;
   private performanceStats: RendererPerformanceStats = {
     documentSyncs: 0,
     selectionSyncs: 0,
@@ -302,6 +310,64 @@ export class FabricRenderer {
     this.canvas.zoomToPoint(point, next);
     this.canvas.requestRenderAll();
     this.callbacks.onZoomChange(next);
+  }
+
+  private activeTextTarget(): (FabricObject & {
+    text?: string;
+    isEditing?: boolean;
+    selectionStart?: number;
+    selectionEnd?: number;
+    setSelectionStyles?: (style: Record<string, unknown>, start?: number, end?: number) => void;
+  }) | undefined {
+    return this.canvas.getActiveObject() as FabricObject & {
+      text?: string;
+      isEditing?: boolean;
+      selectionStart?: number;
+      selectionEnd?: number;
+      setSelectionStyles?: (style: Record<string, unknown>, start?: number, end?: number) => void;
+    } | undefined;
+  }
+
+  private selectionRangeOf(target: { selectionStart?: number; selectionEnd?: number }): { start: number; end: number } | undefined {
+    const start = Math.min(target.selectionStart ?? 0, target.selectionEnd ?? 0);
+    const end = Math.max(target.selectionStart ?? 0, target.selectionEnd ?? 0);
+    return start === end ? undefined : { start, end };
+  }
+
+  formatTextSelection(style: RichTextStyle): boolean {
+    const target = this.activeTextTarget();
+    if (!target?.isEditing || typeof target.text !== 'string' || !target.setSelectionStyles) return false;
+    const range = this.selectionRangeOf(target);
+    if (!range) return false;
+    target.setSelectionStyles(declarationFromRichStyle(style) as Record<string, unknown>, range.start, range.end);
+    const id = elementIdOf(target);
+    if (this.editingTextState && id === this.editingTextState.id) {
+      this.editingTextState.styleRanges = applyTextStyleRange(
+        this.editingTextState.content,
+        this.editingTextState.styleRanges,
+        range.start,
+        range.end,
+        style,
+      );
+    }
+    target.dirty = true;
+    this.canvas.requestRenderAll();
+    return true;
+  }
+
+  finishTextEditing(): void {
+    const target = this.activeTextTarget() as (FabricObject & { isEditing?: boolean; exitEditing?: () => void }) | undefined;
+    if (target?.isEditing && typeof target.exitEditing === 'function') target.exitEditing();
+  }
+
+  getTextSelectionSnapshot(): TextSelectionSnapshot | undefined {
+    const target = this.activeTextTarget();
+    const id = target ? elementIdOf(target) : undefined;
+    if (id && typeof target?.text === 'string') {
+      const range = this.selectionRangeOf(target);
+      if (range) return { id, ...range };
+    }
+    return this.lastTextSelection;
   }
 
   private ensureArtboard(document: DesignDocument): FabricObject {
@@ -787,6 +853,18 @@ export class FabricRenderer {
       const text = (target as unknown as { text?: string } | undefined)?.text;
       if (!id || element?.type !== 'text' || typeof text !== 'string') return;
       this.editingTextState = { id, content: text, styleRanges: structuredClone(element.styleRanges) };
+      this.lastTextSelection = undefined;
+      this.callbacks.onTextEditingChange?.(id);
+    });
+
+    this.canvas.on('text:selection:changed', (event) => {
+      const target = (event as unknown as { target?: FabricObject }).target;
+      window.setTimeout(() => {
+        if (this.disposed || !target) return;
+        const id = elementIdOf(target);
+        const range = this.selectionRangeOf(target as { selectionStart?: number; selectionEnd?: number });
+        if (id && range) this.lastTextSelection = { id, ...range };
+      }, 0);
     });
 
     this.canvas.on('text:changed', (event) => {
@@ -800,8 +878,12 @@ export class FabricRenderer {
 
     this.canvas.on('text:editing:exited', (event) => {
       const target = (event as unknown as { target?: FabricObject }).target;
+      const id = target ? elementIdOf(target) : undefined;
+      const range = target ? this.selectionRangeOf(target as { selectionStart?: number; selectionEnd?: number }) : undefined;
+      if (id && range) this.lastTextSelection = { id, ...range };
       this.commitTarget(target);
       this.editingTextState = undefined;
+      this.callbacks.onTextEditingChange?.(undefined);
     });
 
     this.canvas.on('mouse:wheel', (event) => {

@@ -360,7 +360,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
       remove: z.array(z.enum(['fontFamily', 'fontSize', 'fontWeight', 'color', 'fontStyle', 'underline'])).optional(),
     }),
     examplePayload: { id: 'headline', start: 0, end: 8, style: { fontWeight: 700, color: '#4F46E5' } },
-    gui: directGui('src/editor/renderer/FabricRenderer.ts', 'Inline text selection supports Ctrl/Cmd+B/I/U rich formatting', 'setSelectionStyles'),
+    gui: directGui('src/components/PropertiesPanel.tsx', 'Selected rich text controls format family, size and color for the current or last canvas text selection; keyboard Ctrl/Cmd+B/I/U remains supported inline', 'formatActiveTextSelection'),
     testEvidence: ['tests/unit/typography.test.ts', 'tests/e2e/editor.e2e.test.ts'],
   }),
   defineCommand({

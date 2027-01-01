@@ -16,6 +16,7 @@ import {
 } from '../editor/models/document';
 import { remapComponentInstanceIds } from '../editor/models/components';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
+import type { RichTextStyle } from '../editor/models/textStyles';
 import type { ExportFormat } from '../editor/services/ExportService';
 import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
 import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } from '../editor/services/cloudSync';
@@ -54,8 +55,11 @@ interface EditorState {
   sharedConflict?: string;
   canUndo: boolean;
   canRedo: boolean;
+  richTextTargetId?: string;
   initialize: () => Promise<void>;
   registerRenderer: (renderer: FabricRenderer | undefined) => void;
+  setRichTextTarget: (id?: string) => void;
+  formatActiveTextSelection: (style: RichTextStyle) => boolean;
   execute: (command: EditorCommand) => CommandResult;
   transaction: (name: string, commands: EditorCommand[], dryRun?: boolean) => TransactionResult;
   undo: () => void;
@@ -479,6 +483,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   sharedClientId: typeof window !== 'undefined' ? sharedClientId() : createId('client'),
   sharedGuestName: typeof window !== 'undefined' ? sharedGuestName() : '',
   ...revisionFlags(),
+  richTextTargetId: undefined,
 
   initialize: async () => {
     if (initializationStarted) return;
@@ -523,6 +528,23 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       fitActivePage(get().document);
     }
   },
+  setRichTextTarget: (id) => {
+    if (id) set({ richTextTargetId: id });
+  },
+  formatActiveTextSelection: (style) => {
+    if (!renderer || isSharedViewer()) return false;
+    const canvasEditingFocused = document.activeElement instanceof HTMLTextAreaElement;
+    if (canvasEditingFocused && renderer.formatTextSelection(style)) return true;
+    const selectionBeforeExit = renderer.getTextSelectionSnapshot();
+    renderer.finishTextEditing();
+    const selection = selectionBeforeExit ?? renderer.getTextSelectionSnapshot();
+    if (!selection) return false;
+    const result = core.execute({
+      type: 'text.format',
+      payload: { id: selection.id, start: selection.start, end: selection.end, style },
+    });
+    return result.ok;
+  },
 
   execute: (command) => {
     if (isSharedViewer() && !VIEWER_ALLOWED_COMMANDS.has(command.type)) return readOnlyCommand(command);
@@ -549,7 +571,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set(revisionFlags());
   },
   setActiveTool: (tool) => set({ activeTool: tool }),
-  setSelectedIds: (ids) => set({ selectedIds: ids }),
+  setSelectedIds: (ids) => set((state) => ({
+    selectedIds: ids,
+    richTextTargetId: state.richTextTargetId && ids.includes(state.richTextTargetId) ? state.richTextTargetId : undefined,
+  })),
   selectElements: (ids) => {
     const expanded = expandIdsToGroups(get().document, ids);
     set({ selectedIds: expanded });

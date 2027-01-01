@@ -5,6 +5,7 @@ import { parseDataRows } from '../editor/dataBinding';
 import { createId, getActivePageId, getPage, getPageFrame, type ComponentDefinition, type DesignDocument, type DesignElement, type DesignToken, type ImageElement, type LayoutElement, type ShapeElement, type TextElement, type VectorElement } from '../editor/models/document';
 import type { CommandResult, EditorCommand } from '../editor/core/EditorCore';
 import type { ShapeGradient } from '../editor/models/paint';
+import type { RichTextStyle } from '../editor/models/textStyles';
 import { useEditorStore } from '../stores/editorStore';
 import { browserVisualCritiqueEnvironment } from '../editor/services/BrowserVisualCritiqueService';
 import { repairDesignVisually } from '../editor/visualCritique';
@@ -66,6 +67,115 @@ function ColorField({ label, value, onCommit }: { label: string; value: string; 
   );
 }
 
+function RichTextSelectionControls({ element }: { element: TextElement }) {
+  const active = useEditorStore((state) => state.richTextTargetId === element.id);
+  const formatSelection = useEditorStore((state) => state.formatActiveTextSelection);
+  if (!active) return null;
+  const apply = (style: RichTextStyle) => {
+    formatSelection(style);
+  };
+  const commitText = (input: HTMLInputElement, applyValue: (value: string) => void) => {
+    const value = input.value.trim();
+    if (value) applyValue(value);
+    input.value = '';
+  };
+  return (
+    <section className="rich-selection-controls" aria-label="Selected rich text formatting">
+      <strong>Selected text range</strong>
+      <p className="helper-text">Format the current canvas text selection. If focus moves here, the last selected range is used.</p>
+      <div className="field-grid">
+        <label className="field compact">
+          <span>Range family</span>
+          <select aria-label="Selection family" defaultValue="" onChange={(event) => {
+            if (event.target.value) apply({ fontFamily: event.target.value });
+            event.target.value = '';
+          }}>
+            <option value="" disabled>Choose…</option>
+            <option value="Inter">Inter</option>
+            <option value="Arial">Arial</option>
+            <option value="Georgia">Georgia</option>
+            <option value="Times New Roman">Times New Roman</option>
+            <option value="Courier New">Courier New</option>
+          </select>
+        </label>
+        <label className="field compact">
+          <span>Range size</span>
+          <input
+            type="number"
+            aria-label="Selection font size"
+            min={4}
+            placeholder="px"
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              const value = Number(event.currentTarget.value);
+              if (Number.isFinite(value) && value >= 4) apply({ fontSize: value });
+              event.currentTarget.value = '';
+            }}
+            onBlur={(event) => {
+              const value = Number(event.currentTarget.value);
+              if (Number.isFinite(value) && value >= 4) apply({ fontSize: value });
+              event.currentTarget.value = '';
+            }}
+          />
+        </label>
+      </div>
+      <div className="rich-size-presets" aria-label="Selection font size presets">
+        {[18, 24, 32, 48].map((fontSize) => (
+          <button
+            key={fontSize}
+            type="button"
+            className="mini-action"
+            aria-label={`Selection size ${fontSize}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => apply({ fontSize })}
+          >{fontSize}</button>
+        ))}
+      </div>
+      <label className="field compact">
+        <span>Custom range family</span>
+        <input
+          aria-label="Custom selection family"
+          placeholder="Font family"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commitText(event.currentTarget, (fontFamily) => apply({ fontFamily }));
+          }}
+          onBlur={(event) => commitText(event.currentTarget, (fontFamily) => apply({ fontFamily }))}
+        />
+      </label>
+      <div className="rich-color-presets" aria-label="Selection color presets">
+        {['#111827', '#EF4444', '#F59E0B', '#10B981', '#2563EB', '#EC4899', '#FFFFFF'].map((color) => (
+          <button
+            key={color}
+            type="button"
+            className="rich-color-swatch"
+            aria-label={`Selection color ${color}`}
+            title={color}
+            style={{ background: color }}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => apply({ color })}
+          />
+        ))}
+      </div>
+      <label className="field compact">
+        <span>Custom range color</span>
+        <input
+          aria-label="Custom selection color"
+          placeholder="#RRGGBB"
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            commitText(event.currentTarget, (color) => {
+              if (/^#[0-9a-f]{6}$/i.test(color)) apply({ color });
+            });
+          }}
+          onBlur={(event) => commitText(event.currentTarget, (color) => {
+            if (/^#[0-9a-f]{6}$/i.test(color)) apply({ color });
+          })}
+        />
+      </label>
+    </section>
+  );
+}
+
 function TextProperties({ element, update }: { element: TextElement; update: (patch: Record<string, unknown>) => void }) {
   return (
     <>
@@ -120,7 +230,8 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
         <NumberField label="Spacing" value={element.letterSpacing} step={0.5} onCommit={(letterSpacing) => update({ letterSpacing })} />
       </div>
       <ColorField label="Text color" value={element.color} onCommit={(color) => update({ color })} />
-      <p className="helper-text">Rich text: double-click text, select words, then Ctrl/Cmd+B bold, Ctrl/Cmd+I italic, Ctrl/Cmd+U underline.</p>
+      <RichTextSelectionControls element={element} />
+      <p className="helper-text">Rich text: double-click text, select words, then use Selected text range controls or Ctrl/Cmd+B/I/U.</p>
     </>
   );
 }
