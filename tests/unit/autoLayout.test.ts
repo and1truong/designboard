@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, parseDocument, serializeDocument, validateDocument, type LayoutElement } from '../../src/editor/models/document';
+import { remapLayoutChildIds } from '../../src/editor/models/autoLayout';
 
 function seedCore(): EditorCore {
   const core = new EditorCore(createEmptyDocument(900, 700, 'Auto layout test'));
@@ -130,6 +131,15 @@ describe('auto layout semantic model and commands', () => {
     const nested = core.execute({ type: 'layout.apply', payload: { id: 'layout_nested', childIds: ['title', 'layout_main'] } });
     expect(nested.ok).toBe(false);
     expect(serializeDocument(core.getDocument())).toBe(before);
+  });
+
+  it('remaps ordered child references when copied elements receive new ids', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body', 'cta'] } }).ok).toBe(true);
+    const copies = core.getDocument().elements.map((item) => ({ ...structuredClone(item), id: `copy_${item.id}` }));
+    remapLayoutChildIds(copies, new Map(copies.map((copy) => [copy.id.slice(5), copy.id])));
+    const copiedLayout = copies.find((item) => item.type === 'layout') as LayoutElement | undefined;
+    expect(copiedLayout?.children.map((child) => child.id)).toEqual(['copy_title', 'copy_body', 'copy_cta']);
   });
 
   it('removes references when a child is deleted and remaps children when a page is duplicated', () => {

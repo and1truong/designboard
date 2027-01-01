@@ -11,12 +11,12 @@ Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau comm
 
 | Mã | Bằng chứng |
 |---|---|
-| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 65/65 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
+| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 70/70 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
 | D1 | `tests/unit/coreDependencies.test.ts` quét core/model/data/generation/template không import React/Fabric/renderer/cloud và không dùng browser globals. |
 | CLI1 | `tests/unit/cliSurface.test.ts` chứng minh CLI `apply` generic, rare commands (`style.copy`, `transform.flip`, `layout.distribute`), dry-run, rollback, sequential history/read-only. |
 | MCP1 | `tests/unit/mcpServer.test.ts` chứng minh MCP `apply_transaction`, dry-run không ghi file, structured failure, undo/redo/render/export. |
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
-| GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/mask/pan/adjustments/shadow/share/animation/gradient/stroke-opacity/vector-node editing. |
+| GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/mask/pan/adjustments/shadow/share/animation/gradient/stroke-opacity/vector-node editing/auto-layout constraints. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
 | REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 70 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
