@@ -1296,7 +1296,23 @@ export function PropertiesPanel() {
                       setAutoLayoutError(result.error ?? 'Could not create auto layout');
                     }
                   }}
-                >Auto layout</button>
+                >{existingLayout ? 'Add to layout' : 'Auto layout'}</button>
+                {existingLayout && childCandidates.length > 0 && (
+                  <button
+                    className="mini-button"
+                    title="Wrap the whole selection — including this layout frame — in a new parent auto layout (nesting)"
+                    onClick={() => {
+                      const result = execute({ type: 'layout.apply', payload: { childIds: selectedElements.map((element) => element.id), direction: 'vertical', padding: 20, gap: 12 } });
+                      const layout = (result.data as { layout?: LayoutElement } | undefined)?.layout;
+                      if (result.ok && layout) {
+                        setAutoLayoutError(undefined);
+                        selectElements([layout.id]);
+                      } else if (!result.ok) {
+                        setAutoLayoutError(result.error ?? 'Could not create nested auto layout');
+                      }
+                    }}
+                  >Wrap in new layout</button>
+                )}
                 {autoLayoutError && <p className="helper-text error-text" data-testid="auto-layout-error" role="alert">{autoLayoutError}</p>}
               </div>
             );

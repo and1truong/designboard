@@ -1478,6 +1478,54 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 45000);
 
+  it('nests auto-layout containers through the Wrap button with undo (#45)', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      api.execute({ type: 'document.new', payload: { width: 900, height: 700 } });
+      for (const command of [
+        { type: 'element.create', payload: { id: 'nest_a', type: 'rectangle', x: 120, y: 120, width: 80, height: 40, fill: '#6366F1', name: 'Nest A' } },
+        { type: 'element.create', payload: { id: 'nest_b', type: 'rectangle', x: 120, y: 200, width: 80, height: 40, fill: '#8B5CF6', name: 'Nest B' } },
+        { type: 'element.create', payload: { id: 'nest_c', type: 'rectangle', x: 420, y: 120, width: 100, height: 60, fill: '#F59E0B', name: 'Nest C' } },
+      ]) {
+        const result = api.execute(command);
+        if (!result.ok) throw new Error(result.error);
+      }
+    });
+    await page.waitForTimeout(350);
+    // create inner layout from two rectangles
+    await page.locator('.layer-row').filter({ hasText: 'Nest A' }).locator('.layer-label').click();
+    await page.locator('.layer-row').filter({ hasText: 'Nest B' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.getByRole('button', { name: 'Auto layout' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.type === 'layout'));
+    // select inner layout + sibling, wrap in a new parent layout
+    await page.locator('.layer-row').filter({ hasText: 'Layout' }).first().locator('.layer-label').click();
+    await page.locator('.layer-row').filter({ hasText: 'Nest C' }).locator('.layer-label').click({ modifiers: ['Control'] });
+    await page.getByRole('button', { name: 'Wrap in new layout' }).click();
+    await page.waitForFunction(() => {
+      const elements = (window as any).wrivenStudio.getDocument().elements;
+      const layouts = elements.filter((item: any) => item.type === 'layout');
+      if (layouts.length !== 2) return false;
+      const [inner, outer] = layouts[0].children.some((child: any) => child.id === 'nest_a') ? [layouts[0], layouts[1]] : [layouts[1], layouts[0]];
+      return outer.children.some((child: any) => child.id === inner.id) && outer.children.some((child: any) => child.id === 'nest_c');
+    });
+    const doc = await documentState(page);
+    const layouts = doc.elements.filter((element: any) => element.type === 'layout');
+    expect(layouts.length).toBe(2);
+    const inner = layouts.find((layout: any) => layout.children.some((child: any) => child.id === 'nest_a'));
+    const outer = layouts.find((layout: any) => layout.children.some((child: any) => child.id === inner.id));
+    expect(outer).toBeTruthy();
+    expect(outer.children.map((child: any) => child.id)).toContain('nest_c');
+    // inner children positioned relative to inner frame, which sits inside outer padding
+    const nestA = elementById(doc, 'nest_a');
+    expect(nestA.x).toBeCloseTo(inner.x + 20, 0);
+    expect(inner.x).toBeCloseTo(outer.x + 20, 0);
+    // one undo removes the outer wrap
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.filter((item: any) => item.type === 'layout').length === 1);
+    await page.close();
+  }, 45000);
+
   it('rejects grouped elements in auto layout with a visible error', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(500, 300, 'C6 grouped rejection regression');
@@ -3662,7 +3710,7 @@ describe('Wriven Studio browser regression', () => {
     });
     await page.locator('.layer-row').filter({ hasText: 'Layout' }).first().locator('.layer-label').click();
     await page.locator('.layer-row').filter({ hasText: 'C6 CTA' }).locator('.layer-label').click({ modifiers: ['Control'] });
-    await page.getByRole('button', { name: 'Auto layout' }).click();
+    await page.getByRole('button', { name: 'Add to layout' }).click();
     await page.waitForFunction(() => {
       const item = (window as any).wrivenStudio.getDocument().elements.find((element: any) => element.type === 'layout');
       return item?.children?.length === 3;
