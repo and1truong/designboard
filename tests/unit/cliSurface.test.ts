@@ -49,7 +49,7 @@ describe('design CLI audit surface', () => {
         { type: 'vector.moveNode', payload: { id: 'cli_vector', index: 0, x: 0.15, y: 0.2 } },
         { type: 'vector.setNodeHandles', payload: { id: 'cli_vector', index: 1, in: { x: -0.2, y: 0.1 }, out: null } },
         { type: 'vector.setClosed', payload: { id: 'cli_vector', closed: false } },
-        { type: 'text.format', payload: { id: 'headline', start: 4, end: 8, style: { fontWeight: 700, color: '#FF00FF' } } },
+        { type: 'text.format', payload: { id: 'headline', start: 4, end: 8, style: { fontFamily: 'Georgia', fontSize: 32, fontWeight: 700, color: '#FF00FF' } } },
         { type: 'element.create', payload: { id: 'cli_style_target', type: 'text', content: 'Target text', x: 100, y: 300, width: 220, height: 44, fontSize: 22 } },
         { type: 'style.copy', payload: { sourceId: 'headline', targetId: 'cli_style_target' } },
         { type: 'element.create', payload: { id: 'a', type: 'rectangle', x: 100, y: 100, width: 100, height: 80, fill: '#111111', gradient: { type: 'linear', angle: 30, stops: [{ offset: 0, color: '#111111' }, { offset: 0.5, color: '#6366F1', opacity: 0.8 }, { offset: 1, color: '#EC4899' }] }, strokeOpacity: 0.6, shadow: { color: '#000000', opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 } } },
@@ -100,7 +100,7 @@ describe('design CLI audit surface', () => {
     const cliImage = output.elements.find((element: { id: string }) => element.id === 'cli_image');
     expect(cliImage).toMatchObject({ cropX: 10, cropWidth: 70, panX: 15, panY: -5, mask: { type: 'ellipse' }, adjustments: { brightness: 0.2, contrast: -0.1 } });
     const cliStyleTarget = output.elements.find((element: { id: string }) => element.id === 'cli_style_target');
-    expect(cliStyleTarget.styleRanges).toEqual([{ start: 3, end: 7, style: { fontWeight: 700, color: '#FF00FF' } }]);
+    expect(cliStyleTarget.styleRanges).toEqual([{ start: 3, end: 7, style: { fontFamily: 'Georgia', fontSize: 32, fontWeight: 700, color: '#FF00FF' } }]);
     const cliVector = output.elements.find((element: { id: string }) => element.id === 'cli_vector');
     expect(cliVector).toMatchObject({ type: 'vector', closed: false, fill: '#8855FF' });
     expect(cliVector.points).toHaveLength(4);
@@ -116,7 +116,7 @@ describe('design CLI audit surface', () => {
     expect(b.gradient.stops).toHaveLength(3);
     expect(b.shadow).toMatchObject({ opacity: 0.4, blur: 8, offsetX: 3, offsetY: 4 });
     const headline = output.elements.find((element: { id: string }) => element.id === 'headline');
-    expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { color: '#FF00FF', fontWeight: 700 } }]);
+    expect(headline.styleRanges).toEqual([{ start: 4, end: 8, style: { fontFamily: 'Georgia', fontSize: 32, color: '#FF00FF', fontWeight: 700 } }]);
     expect(output.tokens).toHaveLength(1);
     expect(output.tokens[0]).toMatchObject({ id: 'type.cli', type: 'textStyle' });
     expect(output.components).toHaveLength(1);
