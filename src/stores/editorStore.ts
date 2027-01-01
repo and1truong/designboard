@@ -8,6 +8,7 @@ import {
   serializeDocument,
   getActivePageId,
   getPageElements,
+  getPageFrame,
   type DesignAsset,
   type DesignDocument,
   type DesignElement,
@@ -134,6 +135,19 @@ let initializationStarted = false;
 let sharedPollTimer: number | undefined;
 let sharedSyncInFlight = false;
 let applyingSharedDocument = false;
+let lastFittedFrameKey = '';
+
+function fittedFrameKey(document: DesignDocument): string {
+  const frame = getPageFrame(document);
+  return `${frame.id}:${frame.width}x${frame.height}:${frame.background}`;
+}
+
+function fitActivePage(document: DesignDocument): void {
+  if (!renderer) return;
+  const frame = getPageFrame(document);
+  renderer.fit(frame.width, frame.height);
+  lastFittedFrameKey = fittedFrameKey(document);
+}
 
 const VIEWER_ALLOWED_COMMANDS = new Set([
   'asset.inspect',
@@ -259,7 +273,7 @@ function replaceWithSharedDocument(payload: SharedDesignPayload): void {
     ...revisionFlags(),
   });
   void storageService.save(payload.document).catch(() => undefined);
-  renderer?.fit(payload.document.width, payload.document.height);
+  fitActivePage(payload.document);
 }
 
 async function syncSharedDocument(document: DesignDocument): Promise<boolean> {
@@ -446,7 +460,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     renderer = nextRenderer;
     if (renderer) {
       void renderer.sync(get().document, get().selectedIds);
-      renderer.fit(get().document.width, get().document.height);
+      fitActivePage(get().document);
     }
   },
 
@@ -455,7 +469,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const result = core.execute(command);
     if (result.ok && ['document.open', 'document.create'].includes(command.type)) {
       const document = get().document;
-      renderer?.fit(document.width, document.height);
+      fitActivePage(document);
     }
     return result;
   },
@@ -623,7 +637,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const dataUrl = await readFileAsDataUrl(file);
     const dimensions = await imageDimensions(dataUrl);
     const doc = get().document;
-    const maxWidth = doc.width * 0.72;
+    const frame = getPageFrame(doc);
+    const maxWidth = frame.width * 0.72;
     const scale = Math.min(1, maxWidth / dimensions.width);
     const width = Math.round(dimensions.width * scale);
     const height = Math.round(dimensions.height * scale);
@@ -644,8 +659,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           id: elementId,
           type: 'image',
           assetId: asset.id,
-          x: Math.round((doc.width - width) / 2),
-          y: Math.round((doc.height - height) / 2),
+          x: Math.round((frame.width - width) / 2),
+          y: Math.round((frame.height - height) / 2),
           width,
           height,
           name: file.name,
@@ -690,7 +705,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const document = get().document;
     const asset = document.assets.find((item) => item.id === assetId);
     if (!asset) return;
-    const maxWidth = document.width * 0.72;
+    const frame = getPageFrame(document);
+    const maxWidth = frame.width * 0.72;
     const sourceWidth = asset.width ?? 400;
     const sourceHeight = asset.height ?? 300;
     const scale = Math.min(1, maxWidth / sourceWidth);
@@ -703,8 +719,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         id: elementId,
         type: 'image',
         assetId,
-        x: Math.round((document.width - width) / 2),
-        y: Math.round((document.height - height) / 2),
+        x: Math.round((frame.width - width) / 2),
+        y: Math.round((frame.height - height) / 2),
         width,
         height,
         name: asset.name,
@@ -718,7 +734,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (isSharedViewer()) return;
     core.execute({ type: 'document.create', payload: { width, height, name: 'Untitled Design' } });
     set({ selectedIds: [], activeTool: 'select' });
-    renderer?.fit(width, height);
+    fitActivePage(get().document);
   },
 
   applyTemplate: (template, variables = {}) => {
@@ -727,7 +743,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     core.execute({ type: 'template.apply', payload: { template, width: current.width, height: current.height, variables } });
     const document = get().document;
     set({ selectedIds: [], activeTool: 'select' });
-    renderer?.fit(document.width, document.height);
+    fitActivePage(document);
   },
 
   generateDesign: (prompt, width, height) => {
@@ -736,7 +752,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (result.ok) {
       const document = get().document;
       set({ selectedIds: [], activeTool: 'select' });
-      renderer?.fit(document.width, document.height);
+      fitActivePage(document);
     }
     return result;
   },
@@ -747,7 +763,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const document = parseDocument(json);
       core.replaceDocument(document, 'document.open');
       set({ selectedIds: [], activeTool: 'select' });
-      renderer?.fit(document.width, document.height);
+      fitActivePage(document);
       return true;
     } catch (error) {
       console.error(error);
@@ -776,7 +792,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   renderPreview: async (width = 768) => {
     const document = get().document;
-    return exportService.render(document, 'png', width / document.width);
+    const frame = getPageFrame(document);
+    return exportService.render(document, 'png', width / frame.width);
   },
 
   playAnimation: (ids) => renderer?.playAnimations(ids) ?? 0,
@@ -1015,7 +1032,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const workspaceId = get().cloudDesigns.find((design) => design.id === document.id)?.workspaceId ?? null;
       persistCloudWorkspaceId(workspaceId);
       set({ selectedIds: [], activeTool: 'select', cloudWorkspaceId: workspaceId, cloudError: undefined });
-      renderer?.fit(document.width, document.height);
+      fitActivePage(document);
       return true;
     } catch (error) {
       set({ cloudError: error instanceof Error ? error.message : String(error) });
@@ -1200,6 +1217,7 @@ core.subscribe((document) => {
   const selectedIds = state.selectedIds.filter((id) => activeIds.has(id));
   useEditorStore.setState({ document, selectedIds, ...revisionFlags() });
   void renderer?.sync(document, selectedIds);
+  if (fittedFrameKey(document) !== lastFittedFrameKey) fitActivePage(document);
   if (!applyingSharedDocument) scheduleAutosave(document);
 });
 

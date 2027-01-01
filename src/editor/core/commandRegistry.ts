@@ -205,7 +205,7 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
   }),
   defineCommand({
     type: 'page.reorder', description: 'Move a page to an arbitrary index using its stable page ID.',
-    payloadSchema: z.looseObject({ id, index: z.number().int().min(0) }), examplePayload: { id: 'page_1', index: 1 }, gui: directGui('src/components/Viewport.tsx', 'Page thumbnail cards are drag-reordered into this canonical command', 'page.reorder'),
+    payloadSchema: z.looseObject({ id, index: z.number().int().min(0) }), examplePayload: { id: 'page_1', index: 1 }, gui: directGui('src/components/PageStrip.tsx', 'Page thumbnail cards are drag-reordered into this canonical command', 'page.reorder'),
   }),
   defineCommand({
     type: 'page.duplicate', description: 'Duplicate a page and its elements with remapped ids.',

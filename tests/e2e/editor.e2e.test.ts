@@ -43,8 +43,11 @@ async function sceneToClient(page: Page, x: number, y: number): Promise<{ x: num
     const zoomText = document.querySelector('.zoom-value')?.textContent ?? '100%';
     const zoom = Number.parseFloat(zoomText) / 100;
     const doc = (window as any).wrivenStudio.getDocument();
-    const panX = (rect.width - doc.width * zoom) / 2;
-    const panY = (rect.height - doc.height * zoom) / 2;
+    const activePage = doc.pages.find((item) => item.id === doc.activePageId) ?? doc.pages[0];
+    const frameWidth = activePage?.width ?? doc.width;
+    const frameHeight = activePage?.height ?? doc.height;
+    const panX = (rect.width - frameWidth * zoom) / 2;
+    const panY = (rect.height - frameHeight * zoom) / 2;
     return { x: rect.left + panX + x * zoom, y: rect.top + panY + y * zoom };
   }, { x, y });
 }
@@ -1570,11 +1573,11 @@ describe('Wriven Studio browser regression', () => {
     await page.getByLabel('Document name').press('Enter');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().name === 'B5 Document');
 
-    await page.getByLabel('Width').fill('1200');
-    await page.getByLabel('Width').press('Enter');
+    await page.getByLabel('Width', { exact: true }).fill('1200');
+    await page.getByLabel('Width', { exact: true }).press('Enter');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().width === 1200);
-    await page.getByLabel('Height').fill('900');
-    await page.getByLabel('Height').press('Enter');
+    await page.getByLabel('Height', { exact: true }).fill('900');
+    await page.getByLabel('Height', { exact: true }).press('Enter');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().height === 900);
     await page.locator('.properties-content input[type="color"]').first().evaluate((input: HTMLInputElement) => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -2235,5 +2238,146 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('manages mixed-size page thumbnails, drag reorder, settings, validation, fit, and save/reopen', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('C4a mixed pages fixture', [
+        { type: 'document.create', payload: { width: 800, height: 600, name: 'C4a mixed pages' } },
+        { type: 'element.create', payload: { id: 'base_box', type: 'rectangle', pageId: 'page_1', x: 80, y: 80, width: 120, height: 90, fill: '#6366F1' } },
+        { type: 'page.add', payload: { id: 'page_tall', name: 'Tall story', width: 400, height: 700, background: '#102030' } },
+        { type: 'element.create', payload: { id: 'tall_target', type: 'rectangle', pageId: 'page_tall', x: 300, y: 40, width: 80, height: 60, fill: '#EF4444' } },
+        { type: 'element.create', payload: { id: 'tall_overflow', type: 'rectangle', pageId: 'page_tall', x: 390, y: 150, width: 40, height: 40, fill: '#FACC15' } },
+        { type: 'page.add', payload: { id: 'page_wide', name: 'Wide banner', width: 900, height: 400, background: '#F1F5F9' } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+
+    await page.waitForSelector('.page-strip');
+    expect(await page.locator('.page-card').count()).toBe(3);
+    expect(await page.locator('[data-page-id="page_tall"] .page-thumb-element').count()).toBe(2);
+    const tallThumb = await page.locator('[data-page-id="page_tall"] .page-thumbnail').evaluate((element) => ({
+      width: Number.parseFloat((element as HTMLElement).style.width),
+      height: Number.parseFloat((element as HTMLElement).style.height),
+      background: getComputedStyle(element as HTMLElement).backgroundColor,
+    }));
+    expect(tallThumb.width).toBeGreaterThan(70);
+    expect(tallThumb.width).toBeLessThan(74);
+    expect(tallThumb.height).toBeGreaterThan(124);
+    expect(tallThumb.height).toBeLessThan(128);
+    expect(tallThumb.background).toBe('rgb(16, 32, 48)');
+    expect(await page.locator('.statusbar').textContent()).toContain('900 × 400px');
+
+    await page.locator('[data-page-id="page_tall"]').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().activePageId === 'page_tall');
+    expect(await page.locator('.statusbar').textContent()).toContain('400 × 700px');
+    const tallZoom = await page.locator('.zoom-value').textContent();
+
+    await page.getByTitle('Validate document').click();
+    expect(await page.locator('.validation-popover').textContent()).toContain('OUT_OF_BOUNDS');
+    expect(await page.locator('.validation-popover').textContent()).toContain('tall_overflow');
+    await page.locator('.validation-popover .tiny-icon').click();
+
+    await page.keyboard.press('Control+A');
+    await page.getByTitle('Center horizontally').waitFor({ state: 'visible' });
+    await page.getByTitle('Center horizontally').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'tall_target')?.x === 160);
+    await page.keyboard.press('Escape');
+    await page.getByText('Document defaults').waitFor({ state: 'visible' });
+
+    const pageWidth = page.getByLabel('Page width', { exact: true });
+    await pageWidth.fill('500');
+    await pageWidth.press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.find((item: any) => item.id === 'page_tall')?.width === 500);
+    const pageHeight = page.getByLabel('Page height', { exact: true });
+    await pageHeight.fill('650');
+    await pageHeight.press('Enter');
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.find((item: any) => item.id === 'page_tall')?.height === 650);
+    await page.locator("xpath=//section[contains(@class,'page-settings')]//label[span[normalize-space()='Page background']]/input").evaluate((input: HTMLInputElement) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '#203040');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.find((item: any) => item.id === 'page_tall')?.background === '#203040');
+    expect(await page.locator('.statusbar').textContent()).toContain('500 × 650px');
+
+    await page.locator('[data-page-id="page_wide"]').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().activePageId === 'page_wide');
+    const wideZoom = await page.locator('.zoom-value').textContent();
+    expect(wideZoom).not.toBe(tallZoom);
+
+    const order = async () => page.evaluate(() => (window as any).wrivenStudio.getDocument().pages.map((item: any) => item.id));
+    expect(await order()).toEqual(['page_1', 'page_tall', 'page_wide']);
+    await page.dragAndDrop('[data-page-id="page_1"]', '[data-page-id="page_wide"]');
+    await page.waitForTimeout(400);
+    if ((await order()).join(',') === 'page_1,page_tall,page_wide') {
+      await page.evaluate(() => {
+        const source = document.querySelector('[data-page-id="page_1"]');
+        const target = document.querySelector('[data-page-id="page_wide"]');
+        if (!source || !target) throw new Error('Missing page cards');
+        const dataTransfer = new DataTransfer();
+        source.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+        target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+        target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+        source.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+      });
+      await page.waitForTimeout(200);
+    }
+    expect(await order()).toEqual(['page_tall', 'page_wide', 'page_1']);
+
+    await page.evaluate(() => (window as any).wrivenStudio.undo());
+    expect(await order()).toEqual(['page_1', 'page_tall', 'page_wide']);
+    await page.evaluate(() => (window as any).wrivenStudio.redo());
+    expect(await order()).toEqual(['page_tall', 'page_wide', 'page_1']);
+
+    await page.locator('[data-page-id="page_tall"]').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().activePageId === 'page_tall');
+    await page.locator('body').click({ position: { x: 8, y: 8 } });
+    await page.keyboard.press('Control+S');
+    await page.waitForTimeout(300);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForTimeout(400);
+
+    const restored = await documentState(page);
+    expect(restored.pages.map((item: any) => item.id)).toEqual(['page_tall', 'page_wide', 'page_1']);
+    expect(restored.activePageId).toBe('page_tall');
+    expect(restored.pages.find((item: any) => item.id === 'page_tall')).toMatchObject({ width: 500, height: 650, background: '#203040' });
+    expect(restored.pages.find((item: any) => item.id === 'page_1').width).toBeUndefined();
+    expect(await page.locator('.statusbar').textContent()).toContain('500 × 650px');
+
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(restored, 'png', 1);
+    const renderComparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = window.document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      let changed = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+      }
+      return { width: browserImage.width, height: browserImage.height, changed, ratio: changed / (browserImage.width * browserImage.height) };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(renderComparison).toMatchObject({ width: 500, height: 650, changed: 0, ratio: 0 });
+
+    await page.close();
+  }, 60000);
 
 });

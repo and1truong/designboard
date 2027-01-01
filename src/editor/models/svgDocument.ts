@@ -1,5 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
-import { createId, getActivePageId, getPageElements, type DesignDocument, type DesignElement, type ShapeElement, type TextElement } from './document';
+import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement } from './document';
 
 export const SVG_SUPPORT_SUMMARY = 'Supported SVG subset: rect, circle, ellipse, line, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
@@ -103,7 +103,8 @@ export function exportDocumentToSvg(document: DesignDocument, pageId?: string): 
     }
     body.push(exportElement(element, warnings, '  '));
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(document.width)}" height="${numberText(document.height)}" viewBox="0 0 ${numberText(document.width)} ${numberText(document.height)}" data-wriven-version="1">\n  <rect id="wriven_background" x="0" y="0" width="${numberText(document.width)}" height="${numberText(document.height)}" fill="${document.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
+  const frame = getPageFrame(document, activePageId);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(frame.width)}" height="${numberText(frame.height)}" viewBox="0 0 ${numberText(frame.width)} ${numberText(frame.height)}" data-wriven-version="1">\n  <rect id="wriven_background" x="0" y="0" width="${numberText(frame.width)}" height="${numberText(frame.height)}" fill="${frame.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
   return { svg, warnings: [...new Set(warnings)] };
 }
 

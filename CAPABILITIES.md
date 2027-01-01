@@ -11,14 +11,14 @@ Audit A1 tại commit `7d3d215`; B1 registry/parity update bắt đầu sau comm
 
 | Mã | Bằng chứng |
 |---|---|
-| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 53/53 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
+| C1 | `tests/unit/commandCoverage.test.ts` chạy đủ 55/55 command case labels trong `EditorCore`; test cũng fail CI nếu switch thêm command chưa audit. |
 | D1 | `tests/unit/coreDependencies.test.ts` quét core/model/data/generation/template không import React/Fabric/renderer/cloud và không dùng browser globals. |
 | CLI1 | `tests/unit/cliSurface.test.ts` chứng minh CLI `apply` generic, rare commands (`style.copy`, `transform.flip`, `layout.distribute`), dry-run, rollback, sequential history/read-only. |
 | MCP1 | `tests/unit/mcpServer.test.ts` chứng minh MCP `apply_transaction`, dry-run không ghi file, structured failure, undo/redo/render/export. |
 | SDK1 | `tests/e2e/editor.e2e.test.ts` dùng `window.wrivenStudio.execute/transaction` trong browser cho nhiều mutation representative; SDK pass-through trực tiếp cùng core. |
 | GUI1 | `tests/e2e/editor.e2e.test.ts` regression browser cho canvas/properties/pages/assets/generation/bulk/group/crop/mask/pan/adjustments/shadow/share/animation/gradient/stroke-opacity. |
 | ERR1 | `tests/unit/editorCore.test.ts` chứng minh dry-run không đổi document/revision/history, batch lỗi rollback, `errorCode`, `commandIndex`, `failedCommandIndex`. |
-| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 53 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
+| REG1 | `src/editor/core/commandRegistry.ts` là canonical machine-readable registry cho 55 commands; `CAPABILITY_MATRIX.md` được generate từ registry; `tests/unit/commandRegistry.test.ts` kiểm đồng bộ core/registry, schema/examples, evidence files và regex mapping. |
 
 Kết luận dependency A1: **PASS có bằng chứng**. Core command/model/data/generation/template chỉ phụ thuộc TypeScript/Zod và các module cùng core; không phụ thuộc React, DOM, Canvas, Fabric, MCP, browser APIs hay cloud services. Điều này được guard bằng D1.
 
@@ -56,6 +56,8 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `page.add` | page | V | V | V | V | GUI Add page E2E; MCP test; core C1. |
 | `page.select` | page | V | V | V | V | GUI page select E2E; core C1. |
 | `page.rename` | page | V | V | V | V | GUI prompt có browser regression B5; core C1. |
+| `page.update` | page | V | V | V | V | GUI Active page width/height/background + inherit controls có mixed-size browser regression C4a; core/CLI/MCP generic coverage. |
+| `page.reorder` | page | V | V | V | V | GUI page thumbnail drag reorder + undo/redo có mixed-size browser regression C4a; core/CLI/MCP generic coverage. |
 | `page.duplicate` | page | V | V | V | V | GUI button có browser regression B5; core C1. |
 | `page.delete` | page | V | V | V | V | GUI confirm/button có browser regression B5; core C1. |
 | `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; paint creation có gradient/radial/stroke-opacity và image mask/pan/adjustments trong browser/CLI/MCP fixtures; core C1. |
@@ -104,7 +106,7 @@ Nhóm này trả lời đúng nguyên tắc agent-first: mọi outcome người 
 | Tạo/mở/lưu/download document | `document.create/open`, `getDocument`, storage/CLI/cloud adapters | autosave/open JSON E2E | V cho outcome chính; `document.save` là exception semantic đã ghi |
 | Đổi tên/resize/background document | `document.rename/resize/background` | browser regression B5 cho input rename, Width/Height và background color | V |
 | Template/offline generation/data binding/bulk | `template.apply/design.generate/data.apply/bulk.generate` | template/generate/bulk E2E + Preview first row click regression B5 | V |
-| Quản lý page | `page.add/select/rename/duplicate/delete` | add/select E2E + rename/duplicate/delete click regression B5 | V |
+| Quản lý page | `page.add/select/rename/update/reorder/duplicate/delete` | add/select E2E + rename/duplicate/delete click regression B5 + mixed-size thumbnail/settings/drag-reorder regression C4a | V |
 | Thêm text/shape/image | `element.create`, `asset.import` | insert/upload/reinsert E2E | V |
 | Move/resize/rotate/nudge | `element.update` / transform aliases | drag/snap/resize/text E2E | V |
 | Typography và nội dung tiếng Việt | `element.update` / `text.format` | inline text E2E + roundtrip Vietnamese + rich text ranges E2E | V |

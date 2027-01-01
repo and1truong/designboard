@@ -13,7 +13,7 @@ import {
   type DesignQualityIssue,
   type DesignQualityReport,
 } from '../generation';
-import { validateDocument, type DesignDocument } from '../models/document';
+import { getPageFrame, validateDocument, type DesignDocument } from '../models/document';
 import { createHeadlessRenderSession } from './HeadlessDesignService';
 
 export interface VisualTextMetric {
@@ -432,7 +432,8 @@ const visualEvaluationScript = `(async (source) => {
 
 export async function evaluateGeneratedDesignVisual(document: DesignDocument): Promise<VisualDesignQualityReport> {
   const started = Date.now();
-  const session = await createHeadlessRenderSession(document.width, document.height, 1);
+  const frame = getPageFrame(document);
+  const session = await createHeadlessRenderSession(frame.width, frame.height, 1);
   try {
     const result = await session.page.evaluate(`(${visualEvaluationScript})(${JSON.stringify(structuredClone(document))})`) as BrowserVisualEvaluation;
     return {
