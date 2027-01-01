@@ -36,14 +36,13 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 - 2027-01-01: Registry JSON schema phải generate theo input side (`z.toJSONSchema(..., { io: 'input' })`); nếu output side, các zod defaults như mask radius/adjustment contrast bị liệt kê required và agent schema trở nên misleading.
 
 - 2027-01-01: C8 visual critique có hai ranh giới khác nhau: core `design.critique` là read-only structural command thuần TypeScript, còn visual repair là service ngoài core với provider/environment và cloned `EditorCore`. Provider commands phải qua whitelist `element.update`/`transform.move`/`transform.resize`, dry-run trước transaction thật và rollback trả original document nếu tối đa 3 rounds không pass. Browser raster evaluator chỉ active-page và chưa contrast (#54); external multimodal provider chưa tích hợp (#55).
-- 2027-01-01: Critique findings có thể chọn element để inspect, vì vậy `CritiqueSection` phải nằm ngoài nhánh document-only của properties panel; nếu chỉ nằm trong `DocumentProperties`, click finding làm panel đổi sang element properties và nút Repair visually biến mất.
+- 2027-01-01: Critique findings có thể chọn element để inspect, vì vậy `CritiqueSection` phải là direct child ở cùng vị trí của `properties-panel` trong cả document-only và selection branches. Nếu nó đổi parent/position, React unmount/remount làm mất finding list/status; #56 đã fix bằng stable placement và regression browser assert findings vẫn visible sau selection.
 
 ## Tickets đang mở
 
-Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
+Các ticket đã đóng gần nhất: #56 critique finding persistence, #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
-- #56 — Preserve critique findings when selecting a finding layer: https://github.com/and1truong/designboard/issues/56
 - #55 — External multimodal visual critique provider decision/integration: https://github.com/and1truong/designboard/issues/55
 - #54 — Browser visual critique active-page/contrast parity: https://github.com/and1truong/designboard/issues/54
 - #53 — Nested component instances and lifecycle management: https://github.com/and1truong/designboard/issues/53

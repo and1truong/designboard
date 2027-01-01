@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-ups là browser active-page/contrast parity #54, external multimodal provider #55 và critique-state UX #56. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
+**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084` và production final hiện là App v50 port `4223` recording pass. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-ups còn lại là browser active-page/contrast parity #54 và external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
 
 **C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
 
@@ -37,7 +37,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `f708cfb Release C8 visual critique alpha` (alpha.25), production App v49 port `4222`; v48 port `4221` đã stop sau traffic switch
+- Commit production đang chạy: `59bf084 Release critique selection persistence alpha` (alpha.26), production App v50 port `4223`; v49 port `4222` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -64,8 +64,8 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 
 - `npm run lint` — PASS.
 - `npm run build` — PASS.
-- `npm run check:bundle` — PASS; initial JS gzip **299,584/300,000 bytes**.
-- `npm test` — PASS **25/25 files, 214/214 tests** trong **171.84s**.
+- `npm run check:bundle` — PASS; initial JS gzip **299,584/300,000 bytes** cho alpha.25 và **299,581/300,000 bytes** cho alpha.26.
+- `npm test` — PASS **25/25 files, 214/214 tests** trong **171.84s** cho alpha.25; sau #56/alpha.26 PASS **25/25 files, 214/214 tests** trong **161.84s**.
 - Focused C8 regression PASS: `designCritique`, `visualCritique`, CLI visual repair và MCP visual repair; browser e2e `critiques and repairs raster text overflow through the GUI with one undo` PASS trong 2.762s.
 - Unit rollback coverage chứng minh commands đã apply trong isolated working copy không leak vào original khi không hội tụ; unsafe provider command `document.create` bị reject.
 - CLI fixture `WWWWWW` width 100/font 40 repair thành fontSize 15 sau 2 rounds; MCP regression cùng fixture pass và preview artifact là PNG hợp lệ.
@@ -84,11 +84,20 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 - Machine results `/home/ubuntu/wriven-v49-critique-results.json`, SHA256 `764c0e92306229e5c990bb271ec11877d522a0bb75b3d4d3faf2384fcd6f2e81`.
 - Composite `/home/ubuntu/screenshots/wriven_v49_visual_critique_composite.png`, SHA256 `351a726c39490e2878622e1df87031912730f64c5c230e63cf2a64a5e3b78d91`.
 
+### Production follow-up evidence App v50 · issue #56
+
+- Fix `64df870` giữ `CritiqueSection` là direct child ổn định của properties panel qua cả document/selection branches, nên React không unmount/remount nó khi click finding. Release `59bf084`, alpha.26, production App v50 port `4223`; v49 port `4222` stopped sau traffic switch.
+- Focused production recording trên `http://127.0.0.1:4223` pass: sau khi click `TEXT_OVERFLOW/critique_headline`, layer selected và finding count vẫn **1**, target finding + status `Critique found issues` vẫn visible; Repair visually pass 2 rounds/1 command, fontSize **40 → 15**, text vẫn editable.
+- Console errors/warnings/page errors **0/0/0**; `/api/health` HTTP 200.
+- Recording `/home/ubuntu/screencasts/rec-82ebdd0b-1a63-4a7a-a7c5-758e9efcb8fe/rec-82ebdd0b-1a63-4a7a-a7c5-758e9efcb8fe-edited.mp4`, SHA256 `a4666976294640b4d620dc73c7ac0344c1edbabf5d43f72b92bf644379166260`.
+- Machine results `/home/ubuntu/wriven-v50-critique-regression-results.json`, SHA256 `ace19d87317e347ec37e3eabce5fbb1028bbaaafc68dcd332bdc4b5f340347e2`.
+- Composite `/home/ubuntu/screenshots/wriven_v50_critique_regression_composite.png`, SHA256 `4a5aeb9e5233f09128011b10ec756f93d4047daa04535c425dfeacad1176b120`.
+- Issue [#56](https://github.com/and1truong/designboard/issues/56) đã đóng kèm evidence.
+
 ### Giới hạn/chưa nghiệm thu trong phạm vi này
 
 - Browser visual critique chỉ active page và chưa raster contrast; Node CLI/MCP dùng evaluator đầy đủ hơn (#54).
 - Chưa có external multimodal/LLM critique vì chưa có provider decision/credentials (#55); offline provider là mock/deterministic theo đúng scope C8.
-- Click finding giữ controls nhưng finding list/status reset khi panel chuyển document/element branch; UX follow-up #56.
 - Critique hiện tập trung text overflow/contrast/overlap/bounds/asset/validation; chưa phải full aesthetic/composition scoring.
 - Production recording không exercise public preview auth hay cloud collaboration.
 
