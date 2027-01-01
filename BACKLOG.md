@@ -4,7 +4,7 @@
 
 Áp dụng [điều kiện nghiệm thu chung](ROADMAP.md) cho từng mục. Ô trống là chưa nghiệm thu toàn bộ.
 
-- [x] **C1 · P0** · Typography và rich text · DONE trong `a85450d`/`7445a9f`. Định dạng riêng hai cụm từ trong cùng ô chữ tiếng Việt qua GUI và agent; insert/delete/newline/width resize giữ dấu và phạm vi; undo và legacy document regression pass trong production App v37. Follow-ups #19–#21.
+- [x] **C1 · P0** · Typography và rich text · DONE trong `a85450d`/`7445a9f`. Định dạng riêng hai cụm từ trong cùng ô chữ tiếng Việt qua GUI và agent; insert/delete/newline/width resize giữ dấu và phạm vi; undo và legacy document regression pass trong production App v37. Follow-up còn lại #19; #20/#21 đã xong.
 - [x] **C2 · P0** · Gradient, viền và bóng · DONE trong `ee4b3cd`/`2904fca`. Linear/radial multi-stop gradient qua GUI và agent; stroke/element/shadow opacity, blur và offset độc lập; undo/reopen/legacy regression và rotated preview/export/headless comparison pass trong production App v38. Visual editor UX nâng cao ở #22.
 - [x] **C3 · P0** · Mask, clipping và chỉnh ảnh · DONE trong `846798b`/`7337280`. Rectangle/ellipse mask, frame-space pan và brightness/contrast qua GUI/agent; remove mask/reset adjustments phục hồi treatment gốc và giữ crop; undo/drag/reopen/legacy/render parity regression pass trong production App v39. Direct visual pan-drag UX ở #23.
 - [x] **C4 · P0** · SVG import/export · DONE trong `9ddc938`/`b024e6f`/`5276c00`, release/deploy `d937ecc`; production App v40 recording pass. Published subset rect/circle/ellipse/line, single-style text, groups, transforms; export→import editable layers, warnings cho unsupported attributes và atomic blocking cho script/external references. Fidelity expansion ở #32.

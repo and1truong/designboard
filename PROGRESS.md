@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v54 port `4227` recording pass sau UX/core follow-ups #39/#41/#21. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
+**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v56 port `4229` recording pass sau UX/core follow-ups #39/#41/#21/#20. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
 
 **C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
 
@@ -37,7 +37,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `2e7e597 Release alpha.30 rich style copy` (alpha.30), production App v54 port `4227`; v53 port `4226` đã stop sau traffic switch
+- Commit production đang chạy: `9bd66eb Release alpha.31 rich text controls` (alpha.31), production App v56 port `4229`; v55/v54 ports đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -133,6 +133,17 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 - Recording `/home/ubuntu/screencasts/rec-484b0bc4-6fe5-4cfa-95ce-fe11e82a3e00/rec-484b0bc4-6fe5-4cfa-95ce-fe11e82a3e00-edited.mp4`, SHA256 `c5ab3bed83d9a28741235db01ad180bba04c3393f89b994512d787a80d0c9757`.
 - Machine results `/home/ubuntu/wriven-v54-stylecopy-results.json`, SHA256 `75500b0d5cfbe30c5082ae706f1d483d0433482b391832ed1cc004125dbdcf96`; composite `/home/ubuntu/screenshots/wriven_v54_stylecopy_composite.png`, SHA256 `f5f0d4646c5283be0f1010b22d791096cb60db94400b8dd67df30973256ca6e7`.
 - Issue [#21](https://github.com/and1truong/designboard/issues/21) đã đóng kèm evidence. Scope cố ý là UTF-16 proportional scaling, không phải grapheme-aware semantic mapping.
+
+### Production follow-up evidence App v56 · issue #20
+
+- Implementation `3477ab1`, bundle/stale-selection hardening `5385a89`, CLI coverage `ba172d7`, release/deploy `9bd66eb`, alpha.31. Production App v56 port `4229`; v55 port `4228` stopped sau traffic switch. App v55 ban đầu là deployment mismatch vì dist được copy trước rebuild version bump nên SDK vẫn alpha.30; production evidence bắt đúng lỗi này và v56 là corrected rebuild đúng alpha.31.
+- Properties panel hiện có **Selected text range** controls cho font family, font size và color của rich-text selection: preset controls giữ focus trong canvas editing session, còn custom inputs finish editing rồi apply canonical `text.format` vào last valid UTF-16 selection. Selection snapshot có content guard để tránh format sai offset sau khi text đã thay đổi.
+- Viewport/Fabric được lazy-split khỏi initial bundle để giữ performance budget. Full suite trước release PASS **25/25 files, 218/218 tests** trong **189.71s**; lint/build pass; initial JS gzip **200,243/300,000 bytes**.
+- Focused browser regressions rich-text PASS **2/2** trong 8.80s. CLI generic transaction regression cover `text.format` với `fontFamily/fontSize/fontWeight/color` và `style.copy` propagation của cả bốn fields.
+- Corrected production recording trên `http://127.0.0.1:4229` pass: SDK exact `1.0.0-alpha.31`; GUI canvas selection `Việt` UTF-16 0–4 dùng presets thành Georgia/32/`#EC4899`; undo xóa combined formatting và redo restore exact. Custom GUI inputs format `đẹp` 9–12 thành Courier New/28/`#2563EB`. Canonical API `text.format` format `Nam` 5–8 thành Arial/22/`#10B981`. Text vẫn editable, PNG export nonblank, console errors/warnings/page errors **0/0/0**, `/api/health` HTTP 200.
+- Recording `/home/ubuntu/screencasts/rec-370942c0-8b71-49a3-8927-1bf3cebf6c14/rec-370942c0-8b71-49a3-8927-1bf3cebf6c14-edited.mp4`, SHA256 `dd68cdfdcb5b2fb010322acd07e5703e6e33d8f57aef51d827be1174b0ffd6cc`.
+- Machine results `/home/ubuntu/wriven-v56-richtext-results.json`, SHA256 `53e2cb96e95083c5799d8107b804ae3c8540f174e083999d4af5f142edab214f`; composite `/home/ubuntu/screenshots/wriven_v56_richtext_composite.png`, SHA256 `f41fb2d929d8bd78e3d5a3e103d259bba2855c6b28bd6cb25da604b6eb8db64c`.
+- Issue [#20](https://github.com/and1truong/designboard/issues/20) đã đóng kèm evidence. Production evidence dùng whole-word double-click selection; manual Unicode caret-drag vẫn được cover bởi browser keyboard-range regression nhưng chưa re-record riêng.
 
 ### Giới hạn/chưa nghiệm thu trong phạm vi này
 
@@ -546,9 +557,9 @@ Phạm vi đợt này: hoàn thành nghiệm thu C1 bằng rich text spans seman
 
 ### Giới hạn/tickets
 
-- GUI rich-text controls hiện cover inline bold/italic/underline; agent schema còn fontFamily/fontSize/color per-range. Gap parity/ticket ở [issue #20](https://github.com/and1truong/designboard/issues/20).
+- GUI rich-text controls lúc C1 mới cover inline bold/italic/underline; gap fontFamily/fontSize/color per-range đã được resolve sau đó trong [issue #20](https://github.com/and1truong/designboard/issues/20) ở App v56.
 - Range normalization dùng canonical per-character compression, chưa có bounds/performance optimization cho text/range counts rất lớn: [issue #19](https://github.com/and1truong/designboard/issues/19).
-- `style.copy` chưa define/test rõ semantic cho `styleRanges`: [issue #21](https://github.com/and1truong/designboard/issues/21).
+- `style.copy` rich-text semantics lúc C1 chưa rõ; đã resolve trong [issue #21](https://github.com/and1truong/designboard/issues/21) ở App v54.
 
 
 ## B6 — raster visual evaluation cho generation quality loop

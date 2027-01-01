@@ -68,7 +68,7 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `page.delete` | page | V | V | V | V | GUI confirm/button có browser regression B5; core C1. |
 | `element.create` | element | V | V | V | V | GUI insert text/shape/image E2E; paint creation có gradient/radial/stroke-opacity và image mask/pan/adjustments trong browser/CLI/MCP fixtures; core C1. |
 | `element.update` | element | V | V | V | V | GUI canvas/properties/text/crop/mask/pan/adjustments/shadow E2E; C2 regression edit linear/radial gradient stops, stroke opacity, shadow opacity/blur/offset và rotated paint; C3 regression remove-mask/reset-adjustments giữ crop và rotated mask/pan/filter render parity; core C1. |
-| `text.format` | typography | V | V | V | V | GUI inline Ctrl/Cmd+B/I/U rich-text regression cho hai cụm tiếng Việt, insert/delete/newline/undo; agent SDK/CLI/MCP generic cùng core command; pixel export chứng minh agent-created range color render. |
+| `text.format` | typography | V | V | V | V | GUI inline Ctrl/Cmd+B/I/U và Selected text range controls cho family/size/color; browser regression cho hai cụm tiếng Việt, custom inputs, undo/redo; agent SDK/CLI/MCP generic cùng core command; pixel export chứng minh styled ranges render. |
 | `vector.addNode` | vector | V | V | V | V | GUI vector dialog Add node browser regression C5; CLI/MCP generic transaction fixtures; undo/min-node unit coverage. |
 | `vector.moveNode` | vector | V | V | V | V | GUI vector dialog Node X/Y browser regression C5; CLI generic fixture; exact path-data unit coverage. |
 | `vector.deleteNode` | vector | V | V | V | V | GUI vector dialog Delete node browser regression C5; atomic invalid/min-node unit coverage. |
