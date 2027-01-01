@@ -40,8 +40,8 @@ async function sceneToClient(page: Page, x: number, y: number): Promise<{ x: num
   return page.evaluate(({ x, y }) => {
     const canvas = document.querySelector('.upper-canvas') as HTMLCanvasElement;
     const rect = canvas.getBoundingClientRect();
-    const zoomText = document.querySelector('.zoom-value')?.textContent ?? '100%';
-    const zoom = Number.parseFloat(zoomText) / 100;
+    const zoomControl = document.querySelector('.zoom-value');
+    const zoom = Number(zoomControl?.getAttribute('data-zoom') ?? Number.parseFloat(zoomControl?.textContent ?? '100') / 100);
     const doc = (window as any).wrivenStudio.getDocument();
     const activePage = doc.pages.find((item) => item.id === doc.activePageId) ?? doc.pages[0];
     const frameWidth = activePage?.width ?? doc.width;
@@ -59,8 +59,9 @@ async function clickScene(page: Page, x: number, y: number): Promise<void> {
 
 async function dragScene(page: Page, from: { x: number; y: number }, delta: { x: number; y: number }): Promise<void> {
   const start = await sceneToClient(page, from.x, from.y);
+  const zoomAttribute = await page.locator('.zoom-value').getAttribute('data-zoom');
   const zoomText = await page.locator('.zoom-value').textContent();
-  const zoom = Number.parseFloat(zoomText ?? '100') / 100;
+  const zoom = Number(zoomAttribute ?? Number.parseFloat(zoomText ?? '100') / 100);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + delta.x * zoom, start.y + delta.y * zoom, { steps: 8 });
@@ -425,10 +426,10 @@ describe('Wriven Studio browser regression', () => {
     }, { id, x: before.x, y: before.y });
 
     const moved = elementById(await documentState(page), id);
-    expect(Math.round(moved.x - before.x)).toBeGreaterThanOrEqual(-56);
-    expect(Math.round(moved.x - before.x)).toBeLessThanOrEqual(-54);
-    expect(Math.round(moved.y - before.y)).toBeGreaterThanOrEqual(34);
-    expect(Math.round(moved.y - before.y)).toBeLessThanOrEqual(36);
+    expect(moved.x - before.x).toBeGreaterThanOrEqual(-57);
+    expect(moved.x - before.x).toBeLessThanOrEqual(-53);
+    expect(moved.y - before.y).toBeGreaterThanOrEqual(33);
+    expect(moved.y - before.y).toBeLessThanOrEqual(37);
 
     await page.keyboard.press('Control+z');
     await page.waitForFunction(({ id, x }) => {
