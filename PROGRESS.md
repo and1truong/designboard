@@ -2,6 +2,16 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #52 positional master propagation semantics — DONE
+
+- Status: **DONE**. Production **App v72 / alpha.44 / port 4244**.
+- Master-internal rearrangement propagates relative to per-element anchors (`componentOriginX/Y`); uniform master movement is a no-op; direct instance drag marks only changed x/y as arrangement overrides; reset snaps back; anchors shift with copy/paste offsets.
+- Evidence v71: master node +40 propagated exactly to both instances, other elements dx:0; direct drag gained x/y chips; second rearrangement +30 skipped the overridden element but moved its counterpart; reset snapped to exact propagated position; undo/redo/save/reload exact; console 0/0/0.
+- Evidence-driven fix: direct drags originally also marked width/height/rotation/flipX/flipY/opacity overrides — fixed so only actually-changed fields count. Verified on v72: chips exactly `[x, y]` after drag.
+- Tests: 26 files / 232 tests pass. Bundle budget passing. Commits: arrangement propagation + alpha.43, fix + alpha.44.
+- Recordings: rec-88192140 (arrangement), rec-7b009e1b (override precision).
+
+
 ## Trạng thái điều phối
 
 **#51 · DONE — component override inspection/reset UX.** Implementation và release alpha.41/42; production App v66/v67/v69/v70 port `4241/4242` recording pass. Instance panel hiện override chips theo field với nút × reset từng field + Reset all; canonical command mới `component.resetOverrides` (registry 80 commands) với token-companion semantics — reset fill kéo theo fillTokenId; companions bị ẩn khỏi chip list khi parent field cũng overridden (alpha.42 polish theo production observation). Undo exact từng command, save/reload identical. Full suite **231/231 tests pass**, console 0/0/0.
