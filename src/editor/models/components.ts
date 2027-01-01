@@ -90,6 +90,17 @@ function stripComponentMetadata(element: DesignElement): void {
   delete element.componentOverrides;
 }
 
+export function refreshComponentDefinitionBounds(component: ComponentDefinition): void {
+  const minX = Math.min(...component.elements.map((element) => element.x));
+  const minY = Math.min(...component.elements.map((element) => element.y));
+  const maxX = Math.max(...component.elements.map((element) => element.x + element.width));
+  const maxY = Math.max(...component.elements.map((element) => element.y + element.height));
+  component.x = minX;
+  component.y = minY;
+  component.width = Math.max(0, maxX - minX);
+  component.height = Math.max(0, maxY - minY);
+}
+
 export function createComponentDefinition(document: DesignDocument, elementIds: readonly string[], id = createId('component'), name = 'Component'): { definition: ComponentDefinition; instanceId: string; elements: DesignElement[] } {
   if (!elementIds.length) throw new Error('component.create requires at least one source element');
   const uniqueIds = [...new Set(elementIds)];
@@ -121,19 +132,16 @@ export function createComponentDefinition(document: DesignDocument, elementIds: 
     delete node.pageId;
     return node;
   });
-  const minX = Math.min(...nodes.map((element) => element.x));
-  const minY = Math.min(...nodes.map((element) => element.y));
-  const maxX = Math.max(...nodes.map((element) => element.x + element.width));
-  const maxY = Math.max(...nodes.map((element) => element.y + element.height));
   const definition: ComponentDefinition = {
     id,
     name,
-    x: minX,
-    y: minY,
-    width: Math.max(0, maxX - minX),
-    height: Math.max(0, maxY - minY),
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
     elements: nodes,
   };
+  refreshComponentDefinitionBounds(definition);
   return { definition, instanceId: createId('component_instance'), elements: sources };
 }
 

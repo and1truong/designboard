@@ -455,14 +455,16 @@ export function inspectDocumentComplexity(document: DesignDocument): DocumentCom
     if (actual > limit) issues.push({ code, message, limit, actual, elementId });
   };
 
-  push('DOCUMENT_TOO_MANY_ELEMENTS', `document has ${document.elements.length} elements (limit ${DOCUMENT_COMPLEXITY_LIMITS.elements})`, DOCUMENT_COMPLEXITY_LIMITS.elements, document.elements.length);
+  const componentNodeCount = document.components.reduce((total, component) => total + component.elements.length, 0);
+  const materializedElementCount = document.elements.length + componentNodeCount;
+  push('DOCUMENT_TOO_MANY_ELEMENTS', `document has ${materializedElementCount} elements including component master nodes (limit ${DOCUMENT_COMPLEXITY_LIMITS.elements})`, DOCUMENT_COMPLEXITY_LIMITS.elements, materializedElementCount);
   push('DOCUMENT_TOO_MANY_PAGES', `document has ${document.pages.length} pages (limit ${DOCUMENT_COMPLEXITY_LIMITS.pages})`, DOCUMENT_COMPLEXITY_LIMITS.pages, document.pages.length);
   push('DOCUMENT_TOO_MANY_ASSETS', `document has ${document.assets.length} assets (limit ${DOCUMENT_COMPLEXITY_LIMITS.assets})`, DOCUMENT_COMPLEXITY_LIMITS.assets, document.assets.length);
 
   const totalAssetBytes = document.assets.reduce((total, asset) => total + assetPayloadBytes(asset.dataUrl), 0);
   push('DOCUMENT_ASSETS_TOO_LARGE', `assets total ${totalAssetBytes} bytes (limit ${DOCUMENT_COMPLEXITY_LIMITS.totalAssetBytes})`, DOCUMENT_COMPLEXITY_LIMITS.totalAssetBytes, totalAssetBytes);
 
-  for (const element of document.elements) {
+  for (const element of [...document.elements, ...document.components.flatMap((component) => component.elements)]) {
     if (element.type !== 'text') continue;
     push('DOCUMENT_TEXT_TOO_LONG', `text element ${element.id} has ${element.content.length} characters (limit ${DOCUMENT_COMPLEXITY_LIMITS.textLength})`, DOCUMENT_COMPLEXITY_LIMITS.textLength, element.content.length, element.id);
     push('DOCUMENT_TOO_MANY_STYLE_RANGES', `text element ${element.id} has ${element.styleRanges.length} style ranges (limit ${DOCUMENT_COMPLEXITY_LIMITS.styleRangesPerText})`, DOCUMENT_COMPLEXITY_LIMITS.styleRangesPerText, element.styleRanges.length, element.id);
@@ -526,8 +528,8 @@ export function validateDocument(input: unknown): DesignDocument {
       layoutOwners.set(child.id, element.id);
     }
   }
-  for (const element of parsed.elements) {
-    if (element.type !== 'image') continue;
+  const validateImageElement = (element: DesignElement) => {
+    if (element.type !== 'image') return;
     const asset = parsed.assets.find((item) => item.id === element.assetId);
     if (!asset) {
       throw new Error(`Image element ${element.id} references missing asset ${element.assetId}`);
@@ -541,7 +543,8 @@ export function validateDocument(input: unknown): DesignDocument {
         throw new Error(`Image element ${element.id} crop exceeds asset bounds`);
       }
     }
-  }
+  };
+  for (const element of parsed.elements) validateImageElement(element);
 
   const tokenIds = new Set<string>();
   const tokensById = new Map(parsed.tokens.map((token) => [token.id, token]));
@@ -575,6 +578,8 @@ export function validateDocument(input: unknown): DesignDocument {
       if (node.componentId || node.componentNodeId || node.componentInstanceId || node.componentOverrides?.length) {
         throw new Error(`Component definition ${component.id} node ${node.id} cannot itself be a component instance`);
       }
+      if (node.pageId) throw new Error(`Component definition ${component.id} node ${node.id} cannot belong to a page`);
+      validateImageElement(node);
       if (node.type === 'text') node.styleRanges = normalizeTextStyleRanges(node.content, node.styleRanges);
       if ((node.type === 'rectangle' || node.type === 'ellipse' || node.type === 'line' || node.type === 'vector') && node.gradient) {
         node.gradient = normalizeShapeGradient(node.gradient);

@@ -80,6 +80,48 @@ describe('document complexity limits', () => {
     expect(issueCodes(overAsset)).toContain('DOCUMENT_ASSETS_TOO_LARGE');
   });
 
+  it('counts component master nodes and their text payloads toward shared complexity limits', () => {
+    const atLimit = documentWith((document) => {
+      document.components = Array.from({ length: 5 }, (_, componentIndex) => ({
+        id: `component_${componentIndex}`,
+        name: `Component ${componentIndex}`,
+        x: 0,
+        y: 0,
+        width: 10,
+        height: 10,
+        elements: Array.from({ length: 200 }, (__, nodeIndex) => rectangle(`node_${componentIndex}_${nodeIndex}`)),
+      }));
+    });
+    expect(issueCodes(atLimit)).not.toContain('DOCUMENT_TOO_MANY_ELEMENTS');
+
+    const overLimit = documentWith((document) => {
+      document.components = Array.from({ length: 5 }, (_, componentIndex) => ({
+        id: `component_${componentIndex}`,
+        name: `Component ${componentIndex}`,
+        x: 0,
+        y: 0,
+        width: 10,
+        height: 10,
+        elements: Array.from({ length: 200 }, (__, nodeIndex) => rectangle(`node_${componentIndex}_${nodeIndex}`)),
+      }));
+      document.elements = [rectangle('one_too_many')];
+    });
+    expect(issueCodes(overLimit)).toContain('DOCUMENT_TOO_MANY_ELEMENTS');
+
+    const componentText = documentWith((document) => {
+      document.components = [{
+        id: 'component_text',
+        name: 'Text component',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+        elements: [{ id: 'component_text_node', type: 'text', content: 'x'.repeat(DOCUMENT_COMPLEXITY_LIMITS.textLength + 1), x: 0, y: 0, width: 100, height: 50 }],
+      }];
+    });
+    expect(issueCodes(componentText)).toContain('DOCUMENT_TEXT_TOO_LONG');
+  });
+
   it('accepts a document exactly at serialized size and rejects one byte over', () => {
     const exact = createEmptyDocument(400, 300, '');
     const baseBytes = new TextEncoder().encode(JSON.stringify(exact)).length;

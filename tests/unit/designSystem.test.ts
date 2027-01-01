@@ -134,6 +134,21 @@ describe('design tokens and component instances', () => {
     expect(element(core, 'cta')).toMatchObject({ fill: '#123456' });
   });
 
+  it('refreshes component bounds and validates hidden master image/page metadata', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'component.create', payload: { id: 'component_card', elementIds: ['card_bg', 'cta'] } }).ok).toBe(true);
+    expect(component(core)).toMatchObject({ x: 80, y: 80, width: 260, height: 180 });
+    expect(core.execute({ type: 'component.updateNode', payload: { componentId: 'component_card', nodeId: 'cta', patch: { x: 300, width: 200 } } }).ok).toBe(true);
+    expect(component(core)).toMatchObject({ x: 80, y: 80, width: 420, height: 180 });
+
+    const invalidPage = structuredClone(core.getDocument());
+    invalidPage.components[0].elements[0].pageId = 'page_1';
+    expect(() => validateDocument(invalidPage)).toThrow(/cannot belong to a page/);
+    const missingAsset = structuredClone(core.getDocument());
+    missingAsset.components[0].elements[0] = { ...missingAsset.components[0].elements[0], type: 'image', assetId: 'missing_asset' } as never;
+    expect(() => validateDocument(missingAsset)).toThrow(/references missing asset/);
+  });
+
   it('detaches a whole instance atomically and keeps current editable values', () => {
     const core = seedCore();
     expect(core.execute({ type: 'component.create', payload: { id: 'component_card', elementIds: ['card_bg', 'headline'] } }).ok).toBe(true);
