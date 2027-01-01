@@ -163,3 +163,5 @@ Các ticket đã đóng gần nhất: #20 rich-text range GUI parity, #21 style.
 - Vector direct-edit overlay là DOM/SVG trong `.canvas-host`, cố ý ngoài Fabric canvas objects để không thể pollute document/export rendering; production test assert 0 orange overlay pixels trong PNG export.
 - Space+drag pan trong Fabric clear selection vì click empty canvas; `FabricRenderer` backup active objects ở `mouse:down:before` và restore ở pan end, re-emit selection về store.
 - Vector node drag preview dùng transient shallow-copied Zustand document sync; canonical command chỉ commit một lần ở pointerup nên một drag = một undo entry.
+- Fabric rotate object quanh top-left origin point (không phải center): mọi overlay/hit-test math phải dùng pivot = element x/y. Delta drag thì pivot-independent vì chỉ cần inverse rotation.
+- DOM overlay chặn double-click xuống Fabric canvas — control nào cần dblclick phải tự handle trên overlay surface.
