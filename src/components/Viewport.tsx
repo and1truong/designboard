@@ -172,6 +172,16 @@ export function Viewport() {
     }
   };
 
+  const validationErrorCount = validation?.issues.filter((issue) => issue.severity === 'error').length ?? 0;
+  const validationWarningCount = validation?.issues.filter((issue) => issue.severity === 'warning').length ?? 0;
+  const validationTitle = !validation
+    ? ''
+    : !validation.valid
+      ? `Document có ${validationErrorCount} lỗi${validationWarningCount ? ` · ${validationWarningCount} cảnh báo` : ''}`
+      : validationWarningCount
+        ? `Document hợp lệ — có ${validationWarningCount} cảnh báo`
+        : 'Document hợp lệ';
+
   return (
     <main className="viewport-shell">
       <div ref={hostRef} className="canvas-host">
@@ -222,10 +232,10 @@ export function Viewport() {
       {validation && (
         <div className="validation-popover">
           <div className="popover-title">
-            <strong>{validation.valid ? 'Document hợp lệ' : 'Document có vấn đề'}</strong>
+            <strong>{validationTitle}</strong>
             <button className="tiny-icon" onClick={() => { setValidation(undefined); setPreview(undefined); }}><X size={14} /></button>
           </div>
-          {validation.issues.length === 0 && <p>Không phát hiện lỗi P0. Preview visual inspection có sẵn cho Agent.</p>}
+          {validation.issues.length === 0 && <p>Không phát hiện lỗi hoặc cảnh báo validation. Preview visual inspection có sẵn cho Agent.</p>}
           {validation.issues.length > 0 && (
             <ul>
               {validation.issues.slice(0, 8).map((issue, index) => (

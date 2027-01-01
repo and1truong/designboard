@@ -2503,6 +2503,7 @@ describe('Wriven Studio browser regression', () => {
     const tallZoom = await page.locator('.zoom-value').textContent();
 
     await page.getByTitle('Validate document').click();
+    expect(await page.locator('.validation-popover .popover-title strong').textContent()).toBe('Document hợp lệ — có 1 cảnh báo');
     expect(await page.locator('.validation-popover').textContent()).toContain('OUT_OF_BOUNDS');
     expect(await page.locator('.validation-popover').textContent()).toContain('tall_overflow');
     await page.locator('.validation-popover .tiny-icon').click();
