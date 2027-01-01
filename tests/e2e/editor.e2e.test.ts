@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -172,6 +172,85 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 30000);
 
+
+  it('exports and imports editable SVG through the GUI with visible warnings and security blocking', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const api = (window as any).wrivenStudio;
+      for (const command of [
+        { type: 'document.create', payload: { width: 300, height: 200, name: 'svg-gui-roundtrip' } },
+        { type: 'element.create', payload: { id: 'box', type: 'rectangle', x: 20, y: 30, width: 90, height: 50, fill: '#FF0000', radius: 6, rotation: 10 } },
+        { type: 'element.create', payload: { id: 'badge', type: 'ellipse', x: 130, y: 35, width: 55, height: 35, fill: '#00AAFF' } },
+        { type: 'element.group', payload: { ids: ['box', 'badge'], groupId: 'shape_group' } },
+        { type: 'element.create', payload: { id: 'caption', type: 'text', x: 24, y: 120, width: 160, height: 36, content: 'SVG editable', fontSize: 24, fontWeight: 700, color: '#111827' } },
+      ]) {
+        const result = api.execute(command);
+        if (!result.ok) throw new Error(result.error);
+      }
+    });
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTitle('Export editable SVG subset').click(),
+    ]);
+    const exportedPath = await download.path();
+    const exportedSvg = await readFile(exportedPath, 'utf8');
+    expect(exportedSvg).toContain('<g id="shape_group"');
+    expect(exportedSvg).toContain('id="box"');
+    expect(exportedSvg).toContain('transform="rotate(10 20 30)"');
+    expect(exportedSvg).toContain('SVG editable');
+
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 300, height: 200, name: 'svg-import-target' } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.locator('input[accept="image/svg+xml,.svg"]').setInputFiles(exportedPath);
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.length === 3);
+    let doc = await documentState(page);
+    expect(elementById(doc, 'svg_box')).toMatchObject({ type: 'rectangle', x: 20, y: 30, rotation: 10, groupId: 'svg_shape_group', fill: '#FF0000' });
+    expect(elementById(doc, 'svg_badge')).toMatchObject({ type: 'ellipse', groupId: 'svg_shape_group' });
+    expect(elementById(doc, 'svg_caption')).toMatchObject({ type: 'text', content: 'SVG editable', fontWeight: 700 });
+
+    const beforeDragX = elementById(doc, 'svg_box').x;
+    await clickScene(page, 40, 45);
+    await dragScene(page, { x: 40, y: 45 }, { x: 24, y: 12 });
+    await page.waitForFunction((x) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'svg_box');
+      return element && Math.abs(element.x - x) > 5;
+    }, beforeDragX);
+    doc = await documentState(page);
+    expect(elementById(doc, 'svg_box').x).toBeGreaterThan(beforeDragX);
+
+    await page.getByTitle('Save locally').click();
+    await page.waitForFunction(() => document.body.textContent?.includes('Đã lưu'));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForTimeout(500);
+    doc = await documentState(page);
+    expect(elementById(doc, 'svg_box')).toMatchObject({ type: 'rectangle', groupId: 'svg_shape_group' });
+    expect(elementById(doc, 'svg_caption')).toMatchObject({ content: 'SVG editable' });
+
+    const warningPath = join(cloudDirectory, 'warning.svg');
+    await writeFile(warningPath, '<svg xmlns="http://www.w3.org/2000/svg"><rect id="dash" x="200" y="20" width="40" height="30" stroke-dasharray="2 2"/></svg>', 'utf8');
+    const warningDialogPromise = page.waitForEvent('dialog', { timeout: 5000 });
+    await page.locator('input[accept="image/svg+xml,.svg"]').setInputFiles(warningPath);
+    const warningDialog = await warningDialogPromise;
+    expect(warningDialog.message()).toContain('unsupported rect attribute "stroke-dasharray" ignored');
+    await warningDialog.accept();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.id === 'svg_dash'));
+
+    const maliciousPath = join(cloudDirectory, 'malicious.svg');
+    await writeFile(maliciousPath, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>', 'utf8');
+    const beforeBlockedCount = (await documentState(page)).elements.length;
+    const blockedDialogPromise = page.waitForEvent('dialog', { timeout: 5000 });
+    await page.locator('input[accept="image/svg+xml,.svg"]').setInputFiles(maliciousPath);
+    const blockedDialog = await blockedDialogPromise;
+    expect(blockedDialog.message()).toContain('SVG import blocked unsafe element: script');
+    await blockedDialog.accept();
+    expect((await documentState(page)).elements).toHaveLength(beforeBlockedCount);
+    await page.context().close();
+  }, 45000);
 
   it('dirty-renders overlap delete, undo and drag without ghosts', async () => {
     const page = await createEditorPage();
