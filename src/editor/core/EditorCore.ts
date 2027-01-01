@@ -807,11 +807,57 @@ export class EditorCore {
           const page = this.document.pages.find((item) => item.id === pageId);
           if (page) page.background = imported.background;
         }
+        const warnings = [...imported.warnings];
+        // Merge embedded token/component definitions, skipping ids already defined.
+        if (imported.tokens) {
+          const known = new Set(this.document.tokens.map((token) => token.id));
+          for (const token of imported.tokens) {
+            if (known.has(token.id)) {
+              warnings.push(`design token ${token.id} already exists in the document; embedded definition skipped`);
+            } else {
+              this.document.tokens.push(structuredClone(token));
+              known.add(token.id);
+            }
+          }
+        }
+        if (imported.components) {
+          const known = new Set(this.document.components.map((component) => component.id));
+          for (const component of imported.components) {
+            if (known.has(component.id)) {
+              warnings.push(`component ${component.id} already exists in the document; embedded definition skipped`);
+            } else {
+              this.document.components.push(structuredClone(component));
+              known.add(component.id);
+            }
+          }
+        }
         this.document.elements.push(...imported.elements);
+        // Strip element references that cannot resolve in the merged document.
+        const tokenIds = new Set(this.document.tokens.map((token) => token.id));
+        const componentIds = new Set(this.document.components.map((component) => component.id));
+        const instanceIds = new Set(this.document.elements.flatMap((element) => element.componentInstanceId ? [element.componentInstanceId] : []));
+        void instanceIds;
+        for (const element of this.document.elements) {
+          if (!imported.elements.some((item) => item.id === element.id)) continue;
+          for (const key of ['fillTokenId', 'strokeTokenId', 'colorTokenId', 'textStyleTokenId'] as const) {
+            const ref = element[key];
+            if (ref && !tokenIds.has(ref)) {
+              warnings.push(`${element.id}: ${key} references missing token ${ref} and was dropped`);
+              delete element[key];
+            }
+          }
+          if (element.componentId && !componentIds.has(element.componentId)) {
+            warnings.push(`${element.id}: component linkage references missing component ${element.componentId} and was dropped`);
+            delete element.componentId;
+            delete element.componentNodeId;
+            delete element.componentInstanceId;
+            delete element.componentOverrides;
+          }
+        }
         return {
           elementIds: imported.elements.map((element) => element.id),
           elements: imported.elements.map(cloneElement),
-          warnings: imported.warnings,
+          warnings: [...new Set(warnings)],
         };
       }
       case 'document.rename': {

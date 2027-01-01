@@ -51,7 +51,7 @@ describe('SVG import/export subset', () => {
     expect(core.execute({ type: 'history.redo' }).ok).toBe(true);
   });
 
-  it('warns that component and token metadata is concrete-only in exported SVG', () => {
+  it('round-trips component linkage and design-token metadata through SVG', () => {
     const core = new EditorCore(createEmptyDocument(300, 200, 'SVG design system'));
     expect(core.execute({ type: 'element.create', payload: { id: 'card', type: 'rectangle', x: 20, y: 20, width: 100, height: 70, fill: '#FFFFFF' } }).ok).toBe(true);
     expect(core.execute({ type: 'token.upsert', payload: { id: 'color.brand', type: 'color', value: '#2563EB' } }).ok).toBe(true);
@@ -60,16 +60,41 @@ describe('SVG import/export subset', () => {
 
     const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
     expect(exported.ok).toBe(true);
-    expect(exported.data?.warnings.join('\n')).toContain('component-instance metadata');
-    expect(exported.data?.warnings.join('\n')).toContain('design-token references');
+    expect(exported.data?.warnings.join('\n')).not.toContain('component-instance metadata');
     expect(exported.data?.svg).toContain('fill="#2563EB"');
+    expect(exported.data?.svg).toContain('data-wriven-fill-token="color.brand"');
+    expect(exported.data?.svg).toContain('data-wriven-component-id="component_card"');
+    expect(exported.data?.svg).toContain('data-wriven-tokens=');
+    expect(exported.data?.svg).toContain('data-wriven-components=');
 
     const target = new EditorCore(createEmptyDocument(300, 200, 'SVG design system target'));
-    const imported = target.execute({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    const imported = target.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
     expect(imported.ok).toBe(true);
-    expect(target.getDocument().components).toHaveLength(0);
-    expect(target.getDocument().tokens).toHaveLength(0);
-    expect(target.getDocument().elements.find((element) => element.id === 'svg_card')).toMatchObject({ fill: '#2563EB' });
+    // Token definition and component definition restored.
+    expect(target.getDocument().tokens).toHaveLength(1);
+    expect(target.getDocument().tokens[0]).toMatchObject({ id: 'color.brand', type: 'color' });
+    expect(target.getDocument().components).toHaveLength(1);
+    expect(target.getDocument().components[0].id).toBe('component_card');
+    // Element linkage restored on the imported layer.
+    const card = target.getDocument().elements.find((element) => element.id === 'svg_card');
+    expect(card).toMatchObject({ fill: '#2563EB', fillTokenId: 'color.brand', componentId: 'component_card' });
+    expect(card?.componentNodeId).toBeTruthy();
+    // Imported document passes strict validation.
+    expect(() => parseDocument(serializeDocument(target.getDocument()))).not.toThrow();
+  });
+
+  it('drops dangling token and component references with warnings instead of corrupting the document', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" data-wriven-version="1"><rect id="ghost" x="10" y="10" width="50" height="30" fill="#FF0000" data-wriven-fill-token="missing.token" data-wriven-component-id="missing_component" data-wriven-component-node="n1"/></svg>`;
+    const core = new EditorCore(createEmptyDocument(200, 150, 'Dangling'));
+    const result = core.execute<{ warnings: string[] }>({ type: 'svg.import', payload: { svg } });
+    expect(result.ok).toBe(true);
+    const element = core.getDocument().elements.find((item) => item.id === 'svg_ghost');
+    expect(element).toBeTruthy();
+    expect(element?.fillTokenId).toBeUndefined();
+    expect(element?.componentId).toBeUndefined();
+    expect(result.data?.warnings.join('\n')).toContain('missing token');
+    expect(result.data?.warnings.join('\n')).toContain('missing component');
+    expect(() => parseDocument(serializeDocument(core.getDocument()))).not.toThrow();
   });
 
   it('round-trips auto-layout frames with remapped children through SVG metadata', () => {

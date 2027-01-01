@@ -2,7 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement, type VectorElement } from './document';
 import { vectorScenePathData, type VectorPoint } from './vector';
 
-export const SVG_SUPPORT_SUMMARY = 'Component-instance and design-token metadata are not exported. Auto-layout containers round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+export const SVG_SUPPORT_SUMMARY = 'Auto-layout containers, component-instance linkage and design-token definitions round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
 export type SvgExportResult = {
   svg: string;
@@ -13,6 +13,8 @@ export type SvgImportResult = {
   elements: DesignElement[];
   warnings: string[];
   background?: string;
+  tokens?: DesignDocument['tokens'];
+  components?: DesignDocument['components'];
 };
 
 type XmlNode = Record<string, unknown>;
@@ -40,7 +42,16 @@ function transformAttribute(element: DesignElement): string {
 
 function commonAttributes(element: DesignElement): string {
   const opacity = element.opacity < 1 ? ` opacity="${numberText(element.opacity)}"` : '';
-  return ` id="${escapeXml(element.id)}"${opacity}`;
+  let linkage = '';
+  if (element.fillTokenId) linkage += ` data-wriven-fill-token="${escapeXml(element.fillTokenId)}"`;
+  if (element.strokeTokenId) linkage += ` data-wriven-stroke-token="${escapeXml(element.strokeTokenId)}"`;
+  if (element.colorTokenId) linkage += ` data-wriven-color-token="${escapeXml(element.colorTokenId)}"`;
+  if (element.textStyleTokenId) linkage += ` data-wriven-textstyle-token="${escapeXml(element.textStyleTokenId)}"`;
+  if (element.componentId) linkage += ` data-wriven-component-id="${escapeXml(element.componentId)}"`;
+  if (element.componentNodeId) linkage += ` data-wriven-component-node="${escapeXml(element.componentNodeId)}"`;
+  if (element.componentInstanceId) linkage += ` data-wriven-component-instance="${escapeXml(element.componentInstanceId)}"`;
+  if (element.componentOverrides?.length) linkage += ` data-wriven-component-overrides="${escapeXml(JSON.stringify(element.componentOverrides))}"`;
+  return ` id="${escapeXml(element.id)}"${opacity}${linkage}`;
 }
 
 function paintAttributes(element: ShapeElement | VectorElement, warnings: string[]): string {
@@ -68,8 +79,6 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     const x = element.align === 'center' ? element.x + element.width / 2 : element.align === 'right' ? element.x + element.width : element.x;
     return `${indent}<text${commonAttributes(element)}${hidden} x="${numberText(x)}" y="${numberText(element.y + element.fontSize)}" font-family="${escapeXml(element.fontFamily)}" font-size="${numberText(element.fontSize)}" font-weight="${numberText(element.fontWeight)}" font-style="${element.fontStyle}" text-anchor="${anchor}" fill="${element.color}" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-line-height="${numberText(element.lineHeight)}"${element.underline ? ' text-decoration="underline"' : ''}${element.letterSpacing ? ` letter-spacing="${numberText(element.letterSpacing)}"` : ''}${transformAttribute(element)}>${escapeXml(element.content)}</text>`;
   }
-  if (element.componentId) warnings.push(`${element.id}: SVG export subset does not support component-instance metadata; editable layer geometry/style exported without component linkage`);
-  if (element.fillTokenId || element.strokeTokenId || element.colorTokenId || element.textStyleTokenId) warnings.push(`${element.id}: SVG export subset does not support design-token references; concrete exported values are used`);
   if (element.type === 'layout') {
     const paint = paintAttributes(element as unknown as ShapeElement, warnings);
     const layoutMetadata = ` data-wriven-layout="true" data-wriven-direction="${element.direction}" data-wriven-padding="${escapeXml(JSON.stringify(element.padding))}" data-wriven-gap="${numberText(element.gap)}" data-wriven-justify="${element.justify}" data-wriven-align="${element.align}" data-wriven-fill-opacity="${numberText(element.fillOpacity)}" data-wriven-children="${escapeXml(JSON.stringify(element.children))}"`;
@@ -120,7 +129,10 @@ export function exportDocumentToSvg(document: DesignDocument, pageId?: string): 
     body.push(exportElement(element, warnings, '  '));
   }
   const frame = getPageFrame(document, activePageId);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(frame.width)}" height="${numberText(frame.height)}" viewBox="0 0 ${numberText(frame.width)} ${numberText(frame.height)}" data-wriven-version="1">\n  <rect id="wriven_background" x="0" y="0" width="${numberText(frame.width)}" height="${numberText(frame.height)}" fill="${frame.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
+  let definitionMetadata = '';
+  if (document.tokens.length) definitionMetadata += ` data-wriven-tokens="${escapeXml(JSON.stringify(document.tokens))}"`;
+  if (document.components.length) definitionMetadata += ` data-wriven-components="${escapeXml(JSON.stringify(document.components))}"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(frame.width)}" height="${numberText(frame.height)}" viewBox="0 0 ${numberText(frame.width)} ${numberText(frame.height)}" data-wriven-version="1"${definitionMetadata}>\n  <rect id="wriven_background" x="0" y="0" width="${numberText(frame.width)}" height="${numberText(frame.height)}" fill="${frame.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
   return { svg, warnings: [...new Set(warnings)] };
 }
 
@@ -314,12 +326,12 @@ function warnUnsupportedTransform(value: string | undefined, context: string, wa
 
 function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[], id: string): void {
   const supported: Record<string, Set<string>> = {
-    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-layout', 'data-wriven-direction', 'data-wriven-padding', 'data-wriven-gap', 'data-wriven-justify', 'data-wriven-align', 'data-wriven-fill-opacity', 'data-wriven-children']),
-    circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
-    ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
-    line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility']),
-    path: new Set(['id', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-vector', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-fill', 'data-wriven-closed', 'data-wriven-points']),
-    text: new Set(['id', 'x', 'y', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'text-decoration', 'letter-spacing', 'fill', 'opacity', 'transform', 'style', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-line-height', 'visibility']),
+    rect: new Set(['id', 'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-layout', 'data-wriven-direction', 'data-wriven-padding', 'data-wriven-gap', 'data-wriven-justify', 'data-wriven-align', 'data-wriven-fill-opacity', 'data-wriven-children', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
+    circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility'], 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides'),
+    ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility'], 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides'),
+    line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
+    path: new Set(['id', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-vector', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-fill', 'data-wriven-closed', 'data-wriven-points', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
+    text: new Set(['id', 'x', 'y', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'text-decoration', 'letter-spacing', 'fill', 'opacity', 'transform', 'style', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-line-height', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
   };
   for (const key of Object.keys(attrs)) {
     const name = key.slice(2);
@@ -680,7 +692,35 @@ function importNodes(nodes: XmlNode[], context: {
         tags: ['svg-import'],
       } as TextElement;
     }
-    if (element) context.output.push(element);
+    if (element) {
+      // Restore token references and component linkage from data-wriven metadata.
+      const fillToken = attr(attrs, 'data-wriven-fill-token');
+      const strokeToken = attr(attrs, 'data-wriven-stroke-token');
+      const colorToken = attr(attrs, 'data-wriven-color-token');
+      const textStyleToken = attr(attrs, 'data-wriven-textstyle-token');
+      if (fillToken) element.fillTokenId = fillToken;
+      if (strokeToken) element.strokeTokenId = strokeToken;
+      if (colorToken) element.colorTokenId = colorToken;
+      if (textStyleToken) element.textStyleTokenId = textStyleToken;
+      const componentIdAttr = attr(attrs, 'data-wriven-component-id');
+      const componentNodeAttr = attr(attrs, 'data-wriven-component-node');
+      const componentInstanceAttr = attr(attrs, 'data-wriven-component-instance');
+      if (componentIdAttr) element.componentId = componentIdAttr;
+      if (componentNodeAttr) element.componentNodeId = componentNodeAttr;
+      if (componentInstanceAttr) element.componentInstanceId = componentInstanceAttr;
+      const overridesAttr = attr(attrs, 'data-wriven-component-overrides');
+      if (overridesAttr) {
+        try {
+          const parsed = JSON.parse(overridesAttr);
+          if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string') && parsed.length <= 100) {
+            element.componentOverrides = parsed;
+          }
+        } catch {
+          context.warnings.push(`${element.id}: component override metadata is invalid and was dropped`);
+        }
+      }
+      context.output.push(element);
+    }
   }
 }
 
@@ -736,6 +776,34 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
       background = attr(nodeAttributes(child), 'fill');
     }
   }
+  let tokens: DesignDocument['tokens'] | undefined;
+  let components: DesignDocument['components'] | undefined;
+  const tokensAttr = attr(rootAttrs, 'data-wriven-tokens');
+  if (tokensAttr) {
+    try {
+      const parsed = JSON.parse(tokensAttr);
+      if (Array.isArray(parsed) && parsed.length <= 500 && parsed.every((token) => token && typeof token.id === 'string' && typeof token.type === 'string')) {
+        tokens = parsed as DesignDocument['tokens'];
+      } else {
+        warnings.push('embedded design-token metadata is malformed and was ignored');
+      }
+    } catch {
+      warnings.push('embedded design-token metadata is invalid JSON and was ignored');
+    }
+  }
+  const componentsAttr = attr(rootAttrs, 'data-wriven-components');
+  if (componentsAttr) {
+    try {
+      const parsed = JSON.parse(componentsAttr);
+      if (Array.isArray(parsed) && parsed.length <= 100 && parsed.every((component) => component && typeof component.id === 'string' && Array.isArray(component.elements))) {
+        components = parsed as DesignDocument['components'];
+      } else {
+        warnings.push('embedded component metadata is malformed and was ignored');
+      }
+    } catch {
+      warnings.push('embedded component metadata is invalid JSON and was ignored');
+    }
+  }
   importNodes(nodeChildren(root, 'svg'), {
     matrix: rootMatrix,
     placement,
@@ -772,5 +840,5 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
     element.children = remapped;
     // An empty layout frame is still valid, but children pointing to non-imported elements are not.
   }
-  return { elements: output, warnings: [...new Set(warnings)], ...(background ? { background } : {}) };
+  return { elements: output, warnings: [...new Set(warnings)], ...(background ? { background } : {}), ...(tokens ? { tokens } : {}), ...(components ? { components } : {}) };
 }
