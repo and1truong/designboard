@@ -128,7 +128,7 @@ const ELEMENT_PATCH_KEYS = new Set([
   'name', 'role', 'description', 'tags',
   'content', 'fontFamily', 'fontSize', 'fontWeight', 'color', 'align', 'lineHeight', 'fontStyle', 'underline', 'letterSpacing', 'styleRanges',
   'assetId', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'panX', 'panY', 'mask', 'adjustments',
-  'fill', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius',
+  'fill', 'gradient', 'stroke', 'strokeWidth', 'strokeOpacity', 'radius', 'points', 'closed',
 ]);
 
 function cloneElement(element: DesignElement): DesignElement {
