@@ -1,8 +1,9 @@
 import { XMLParser } from 'fast-xml-parser';
 import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement, type VectorElement } from './document';
 import { vectorScenePathData, type VectorPoint } from './vector';
+import { shapeGradientSchema, type ShapeGradient } from './paint';
 
-export const SVG_SUPPORT_SUMMARY = 'Auto-layout containers, component-instance linkage and design-token definitions round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, M/L/C/Z vector paths with cubic Bézier handles, single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+export const SVG_SUPPORT_SUMMARY = 'Auto-layout containers, component-instance linkage and design-token definitions round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, polygon/polyline, M/L/H/V/C/S/Q/T/Z vector paths with cubic Bézier handles, linear/radial gradients (native defs + exact metadata round-trip), single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
 export type SvgExportResult = {
   svg: string;
@@ -54,12 +55,42 @@ function commonAttributes(element: DesignElement): string {
   return ` id="${escapeXml(element.id)}"${opacity}${linkage}`;
 }
 
+function linearGradientSvgCoords(angle: number): { x1: number; y1: number; x2: number; y2: number } {
+  const radians = (angle * Math.PI) / 180;
+  const dx = Math.cos(radians);
+  const dy = Math.sin(radians);
+  const projections = [0, dx, dy, dx + dy];
+  const centerProjection = (Math.min(...projections) + Math.max(...projections)) / 2;
+  const halfRange = (Math.max(...projections) - Math.min(...projections)) / 2;
+  const centerDot = 0.5 * dx + 0.5 * dy;
+  const startT = centerProjection - halfRange - centerDot;
+  const endT = centerProjection + halfRange - centerDot;
+  return {
+    x1: 0.5 + startT * dx,
+    y1: 0.5 + startT * dy,
+    x2: 0.5 + endT * dx,
+    y2: 0.5 + endT * dy,
+  };
+}
+
+function gradientDefinition(gradient: ShapeGradient, id: string): string {
+  const stops = gradient.stops.map((stop) => {
+    const opacity = stop.opacity < 1 ? ` stop-opacity="${numberText(stop.opacity)}"` : '';
+    return `<stop offset="${numberText(stop.offset)}" stop-color="${escapeXml(stop.color)}"${opacity}/>`;
+  }).join('');
+  if (gradient.type === 'linear') {
+    const coords = linearGradientSvgCoords(gradient.angle);
+    return `<linearGradient id="${id}" x1="${numberText(coords.x1)}" y1="${numberText(coords.y1)}" x2="${numberText(coords.x2)}" y2="${numberText(coords.y2)}">${stops}</linearGradient>`;
+  }
+  return `<radialGradient id="${id}" cx="${numberText(gradient.centerX)}" cy="${numberText(gradient.centerY)}" r="${numberText(gradient.radius)}" fx="${numberText(gradient.centerX)}" fy="${numberText(gradient.centerY)}">${stops}</radialGradient>`;
+}
+
 function paintAttributes(element: ShapeElement | VectorElement, warnings: string[]): string {
-  const fill = element.fill;
-  if (element.gradient) warnings.push(`${element.id}: SVG export subset does not support gradients; solid fill fallback used`);
+  const fill = element.gradient ? `url(#wriven-gradient-${element.id})` : element.fill;
   const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
   const strokeOpacity = element.strokeWidth > 0 && element.strokeOpacity < 1 ? ` stroke-opacity="${numberText(element.strokeOpacity)}"` : '';
-  return ` fill="${fill}"${stroke}${strokeOpacity}`;
+  const gradientMetadata = element.gradient ? ` data-wriven-gradient="${escapeXml(JSON.stringify(element.gradient))}"` : '';
+  return ` fill="${fill}"${stroke}${strokeOpacity}${gradientMetadata}`;
 }
 
 function exportElement(element: DesignElement, warnings: string[], indent: string): string {
@@ -85,11 +116,10 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
     return `${indent}<rect${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}"${paint}${layoutMetadata}${transformAttribute(element)}/>`;
   }
   if (element.type === 'vector') {
-    const fillAttribute = element.closed ? ` fill="${element.gradient ? element.fill : element.fill}"` : ' fill="none"';
-    if (element.gradient) warnings.push(`${element.id}: SVG export subset does not support gradients; solid fill fallback used`);
+    const fillAttribute = element.closed ? ` fill="${element.gradient ? `url(#wriven-gradient-${element.id})` : element.fill}"` : ' fill="none"';
     const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
     const strokeOpacity = element.strokeWidth > 0 && element.strokeOpacity < 1 ? ` stroke-opacity="${numberText(element.strokeOpacity)}"` : '';
-    const metadata = ` data-wriven-vector="true" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-fill="${element.fill}" data-wriven-closed="${element.closed ? 'true' : 'false'}" data-wriven-points="${escapeXml(JSON.stringify(element.points))}"`;
+    const metadata = ` data-wriven-vector="true" data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}" data-wriven-fill="${element.fill}" data-wriven-closed="${element.closed ? 'true' : 'false'}" data-wriven-points="${escapeXml(JSON.stringify(element.points))}"${element.gradient ? ` data-wriven-gradient="${escapeXml(JSON.stringify(element.gradient))}"` : ''}`;
     return `${indent}<path${commonAttributes(element)}${hidden} d="${escapeXml(vectorScenePathData(element))}"${fillAttribute}${stroke}${strokeOpacity}${metadata}${transformAttribute(element)}/>`;
   }
   const paint = paintAttributes(element, warnings);
@@ -132,7 +162,11 @@ export function exportDocumentToSvg(document: DesignDocument, pageId?: string): 
   let definitionMetadata = '';
   if (document.tokens.length) definitionMetadata += ` data-wriven-tokens="${escapeXml(JSON.stringify(document.tokens))}"`;
   if (document.components.length) definitionMetadata += ` data-wriven-components="${escapeXml(JSON.stringify(document.components))}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(frame.width)}" height="${numberText(frame.height)}" viewBox="0 0 ${numberText(frame.width)} ${numberText(frame.height)}" data-wriven-version="1"${definitionMetadata}>\n  <rect id="wriven_background" x="0" y="0" width="${numberText(frame.width)}" height="${numberText(frame.height)}" fill="${frame.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
+  const gradientDefs = elements
+    .filter((element) => 'gradient' in element && element.gradient)
+    .map((element) => `    ${gradientDefinition((element as unknown as ShapeElement).gradient as ShapeGradient, `wriven-gradient-${element.id}`)}`);
+  const defsBlock = gradientDefs.length ? `  <defs>\n${gradientDefs.join('\n')}\n  </defs>\n` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(frame.width)}" height="${numberText(frame.height)}" viewBox="0 0 ${numberText(frame.width)} ${numberText(frame.height)}" data-wriven-version="1"${definitionMetadata}>\n${defsBlock}  <rect id="wriven_background" x="0" y="0" width="${numberText(frame.width)}" height="${numberText(frame.height)}" fill="${frame.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
   return { svg, warnings: [...new Set(warnings)] };
 }
 
@@ -268,6 +302,8 @@ const namedColors: Record<string, string> = {
 function parseColor(value: string | undefined, fallback: string, warnings: string[], context: string): string {
   if (!value || value === 'none') return fallback;
   const input = value.trim();
+  // url(#id) paint servers are resolved as gradients separately — no false color warning.
+  if (/^url\(/i.test(input)) return fallback;
   const shortHex = input.match(/^#([0-9a-fA-F]{3})$/);
   if (shortHex) return `#${shortHex[1].split('').map((character) => character + character).join('').toUpperCase()}`;
   if (/^#[0-9a-fA-F]{6}$/.test(input)) return input.toUpperCase();
@@ -330,8 +366,10 @@ function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[],
     circle: new Set(['id', 'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
     ellipse: new Set(['id', 'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
     line: new Set(['id', 'x1', 'y1', 'x2', 'y2', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'transform', 'style', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
-    path: new Set(['id', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-vector', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-fill', 'data-wriven-closed', 'data-wriven-points', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
-    text: new Set(['id', 'x', 'y', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'text-decoration', 'letter-spacing', 'fill', 'opacity', 'transform', 'style', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-line-height', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
+    polygon: new Set(['id', 'points', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
+    polyline: new Set(['id', 'points', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility']),
+    path: new Set(['id', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'fill-opacity', 'transform', 'style', 'visibility', 'data-wriven-vector', 'data-wriven-gradient', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-fill', 'data-wriven-closed', 'data-wriven-points', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
+    text: new Set(['id', 'x', 'y', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'text-decoration', 'letter-spacing', 'fill', 'opacity', 'transform', 'style', 'data-wriven-gradient', 'data-wriven-x', 'data-wriven-y', 'data-wriven-width', 'data-wriven-height', 'data-wriven-line-height', 'visibility', 'data-wriven-fill-token', 'data-wriven-stroke-token', 'data-wriven-color-token', 'data-wriven-textstyle-token', 'data-wriven-component-id', 'data-wriven-component-node', 'data-wriven-component-instance', 'data-wriven-component-overrides']),
   };
   for (const key of Object.keys(attrs)) {
     const name = key.slice(2);
@@ -401,9 +439,9 @@ function transformVectorControl(point: { x: number; y: number } | undefined, mat
 function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: string): { points: VectorPoint[]; closed: boolean; x: number; y: number; width: number; height: number } | undefined {
   const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|-?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi);
   if (!tokens?.length) return undefined;
-  const unsupported = tokens.find((token) => /^[AaHhQqSsTtVv]$/.test(token));
+  const unsupported = tokens.find((token) => /^[Aa]$/.test(token));
   if (unsupported) {
-    warnings.push(`${id}: SVG path command ${unsupported.toUpperCase()} is outside the initial M/L/C/Z vector subset; path skipped`);
+    warnings.push(`${id}: SVG arc command ${unsupported.toUpperCase()} is outside the supported vector subset; path skipped`);
     return undefined;
   }
   const nodes: AbsoluteVectorNode[] = [];
@@ -412,6 +450,7 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
   let index = 0;
   let command = '';
   let closed = false;
+  let lastQuadraticControl: { x: number; y: number } | undefined;
   const number = () => Number.parseFloat(tokens[index++]);
   const hasNumber = () => index < tokens.length && !/^[A-Za-z]$/.test(tokens[index]);
   while (index < tokens.length) {
@@ -443,6 +482,7 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
       const y = number();
       cursor = { x: relative ? cursor.x + x : x, y: relative ? cursor.y + y : y };
       nodes.push({ ...cursor });
+      lastQuadraticControl = undefined;
       continue;
     }
     if (upper === 'C') {
@@ -453,6 +493,63 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
         c1.x += cursor.x; c1.y += cursor.y;
         c2.x += cursor.x; c2.y += cursor.y;
         end.x += cursor.x; end.y += cursor.y;
+      }
+      nodes[nodes.length - 1].outControl = c1;
+      nodes.push({ ...end, inControl: c2 });
+      cursor = end;
+      lastQuadraticControl = undefined;
+      continue;
+    }
+    if (upper === 'H' || upper === 'V') {
+      const value = number();
+      const end = upper === 'H'
+        ? { x: relative ? cursor.x + value : value, y: cursor.y }
+        : { x: cursor.x, y: relative ? cursor.y + value : value };
+      cursor = end;
+      nodes.push({ ...end });
+      lastQuadraticControl = undefined;
+      continue;
+    }
+    if (upper === 'Q' || upper === 'T' || upper === 'S') {
+      // Quadratic segments are elevated to cubics; smooth commands reflect the previous
+      // control point per the SVG spec.
+      let control: { x: number; y: number };
+      let end: { x: number; y: number };
+      let c1: { x: number; y: number };
+      let c2: { x: number; y: number };
+      if (upper === 'Q' || upper === 'T') {
+        if (upper === 'Q') {
+          control = { x: number(), y: number() };
+          end = { x: number(), y: number() };
+          if (relative) {
+            control.x += cursor.x; control.y += cursor.y;
+            end.x += cursor.x; end.y += cursor.y;
+          }
+        } else {
+          const previousControl = lastQuadraticControl;
+          control = previousControl
+            ? { x: 2 * cursor.x - previousControl.x, y: 2 * cursor.y - previousControl.y }
+            : { ...cursor };
+          end = { x: number(), y: number() };
+          if (relative) {
+            end.x += cursor.x; end.y += cursor.y;
+          }
+        }
+        lastQuadraticControl = control;
+        c1 = { x: cursor.x + (2 / 3) * (control.x - cursor.x), y: cursor.y + (2 / 3) * (control.y - cursor.y) };
+        c2 = { x: end.x + (2 / 3) * (control.x - end.x), y: end.y + (2 / 3) * (control.y - end.y) };
+      } else {
+        const previousNode = nodes[nodes.length - 1];
+        c1 = previousNode?.outControl
+          ? { x: 2 * cursor.x - previousNode.outControl.x, y: 2 * cursor.y - previousNode.outControl.y }
+          : { ...cursor };
+        c2 = { x: number(), y: number() };
+        end = { x: number(), y: number() };
+        if (relative) {
+          c2.x += cursor.x; c2.y += cursor.y;
+          end.x += cursor.x; end.y += cursor.y;
+        }
+        lastQuadraticControl = undefined;
       }
       nodes[nodes.length - 1].outControl = c1;
       nodes.push({ ...end, inControl: c2 });
@@ -476,6 +573,7 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
     node.inControl = transformVectorControl(node.inControl, matrix);
     node.outControl = transformVectorControl(node.outControl, matrix);
   }
+  const clampHandle = (value: number) => Math.max(-2, Math.min(2, value));
   const minX = Math.min(...nodes.map((node) => node.x));
   const minY = Math.min(...nodes.map((node) => node.y));
   const maxX = Math.max(...nodes.map((node) => node.x));
@@ -485,15 +583,15 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
   const points = nodes.map((node) => ({
     x: Math.max(0, Math.min(1, (node.x - minX) / width)),
     y: Math.max(0, Math.min(1, (node.y - minY) / height)),
-    ...(node.inControl ? { inX: (node.inControl.x - node.x) / width, inY: (node.inControl.y - node.y) / height } : {}),
-    ...(node.outControl ? { outX: (node.outControl.x - node.x) / width, outY: (node.outControl.y - node.y) / height } : {}),
+    ...(node.inControl ? { inX: clampHandle((node.inControl.x - node.x) / width), inY: clampHandle((node.inControl.y - node.y) / height) } : {}),
+    ...(node.outControl ? { outX: clampHandle((node.outControl.x - node.x) / width), outY: clampHandle((node.outControl.y - node.y) / height) } : {}),
   }));
   return { points, closed, x: minX, y: minY, width, height };
 }
 
-function vectorBase(attrs: XmlAttributes, style: Record<string, string>, frame: ReturnType<typeof transformedFrame> | { x: number; y: number; width: number; height: number; rotation: number }, points: VectorPoint[], closed: boolean, groupId: string | undefined, pageId: string, used: Set<string>, warnings: string[]): VectorElement {
-  const id = sanitizeId(attr(attrs, 'id'), 'path', used);
-  unsupportedAttrs('path', attrs, warnings, id);
+function vectorBase(attrs: XmlAttributes, style: Record<string, string>, frame: ReturnType<typeof transformedFrame> | { x: number; y: number; width: number; height: number; rotation: number }, points: VectorPoint[], closed: boolean, groupId: string | undefined, pageId: string, used: Set<string>, warnings: string[], tag: 'path' | 'polygon' | 'polyline' = 'path'): VectorElement {
+  const id = sanitizeId(attr(attrs, 'id'), tag, used);
+  unsupportedAttrs(tag, attrs, warnings, id);
   const fillValue = style.fill ?? attr(attrs, 'data-wriven-fill') ?? attr(attrs, 'fill');
   const fillFallback = fillValue === 'none' ? '#FFFFFF' : '#000000';
   if (fillValue === 'none' && attr(attrs, 'data-wriven-fill') === undefined) warnings.push(`${id}: transparent fill="none" is outside the initial solid-fill subset; white fallback used`);
@@ -525,6 +623,78 @@ function vectorBase(attrs: XmlAttributes, style: Record<string, string>, frame: 
   };
 }
 
+type ImportedGradientMap = Map<string, ShapeGradient>;
+
+function collectGradientDefinitions(nodes: XmlNode[], output: ImportedGradientMap): void {
+  for (const node of nodes) {
+    const tag = tagName(node)?.toLowerCase();
+    if (!tag || tag === '#text') continue;
+    if (tag === 'lineargradient' || tag === 'radialgradient') {
+      const attrs = nodeAttributes(node);
+      const id = attr(attrs, 'id');
+      if (id) {
+        const stops: Array<{ offset: number; color: string; opacity: number }> = [];
+        for (const child of nodeChildren(node, tagName(node) ?? tag)) {
+          if (tagName(child)?.toLowerCase() !== 'stop') continue;
+          const stopAttrs = nodeAttributes(child);
+          const stopStyle = parseStyle(attr(stopAttrs, 'style'));
+          const offsetRaw = attr(stopAttrs, 'offset') ?? '0';
+          const offset = offsetRaw.trim().endsWith('%') ? Number.parseFloat(offsetRaw) / 100 : Number.parseFloat(offsetRaw);
+          const colorRaw = stopStyle['stop-color'] ?? attr(stopAttrs, 'stop-color') ?? '#000000';
+          const opacityRaw = Number.parseFloat(stopStyle['stop-opacity'] ?? attr(stopAttrs, 'stop-opacity') ?? '1');
+          const hexMatch = colorRaw.trim().match(/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)$/);
+          stops.push({
+            offset: Math.max(0, Math.min(1, Number.isFinite(offset) ? offset : 0)),
+            color: hexMatch ? colorRaw.trim().toUpperCase() : '#000000',
+            opacity: Math.max(0, Math.min(1, Number.isFinite(opacityRaw) ? opacityRaw : 1)),
+          });
+        }
+        if (stops.length >= 2) {
+          if (tag === 'lineargradient') {
+            const x1 = Number.parseFloat(attr(attrs, 'x1') ?? '0');
+            const y1 = Number.parseFloat(attr(attrs, 'y1') ?? '0');
+            const x2 = Number.parseFloat(attr(attrs, 'x2') ?? '1');
+            const y2 = Number.parseFloat(attr(attrs, 'y2') ?? '0');
+            const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+            output.set(id, { type: 'linear', angle: Math.round(angle * 100) / 100, stops });
+          } else {
+            const cx = Number.parseFloat(attr(attrs, 'cx') ?? '0.5');
+            const cy = Number.parseFloat(attr(attrs, 'cy') ?? '0.5');
+            const r = Number.parseFloat(attr(attrs, 'r') ?? '0.5');
+            output.set(id, {
+              type: 'radial',
+              centerX: Math.max(0, Math.min(1, cx)),
+              centerY: Math.max(0, Math.min(1, cy)),
+              radius: Math.max(0.01, Math.min(2, r)),
+              stops,
+            });
+          }
+        }
+      }
+      continue;
+    }
+    collectGradientDefinitions(nodeChildren(node, tagName(node) ?? tag), output);
+  }
+}
+
+function gradientForElement(attrs: XmlAttributes, style: Record<string, string>, gradients: ImportedGradientMap | undefined, warnings: string[], id: string): ShapeGradient | undefined {
+  const metadata = attr(attrs, 'data-wriven-gradient');
+  if (metadata) {
+    try {
+      const parsed = shapeGradientSchema.safeParse(JSON.parse(metadata));
+      if (parsed.success) return parsed.data;
+      warnings.push(`${id}: embedded gradient metadata is invalid; gradient ignored`);
+    } catch {
+      warnings.push(`${id}: embedded gradient metadata is invalid; gradient ignored`);
+    }
+    return undefined;
+  }
+  const fillValue = style.fill ?? attr(attrs, 'fill') ?? '';
+  const urlMatch = fillValue.match(/^url\(#([^)]+)\)$/);
+  if (urlMatch && gradients?.has(urlMatch[1])) return gradients.get(urlMatch[1]);
+  return undefined;
+}
+
 function importNodes(nodes: XmlNode[], context: {
   matrix: Matrix;
   placement: Matrix;
@@ -533,6 +703,7 @@ function importNodes(nodes: XmlNode[], context: {
   used: Set<string>;
   warnings: string[];
   output: DesignElement[];
+  gradients?: ImportedGradientMap;
 }): void {
   for (const node of nodes) {
     const tag = tagName(node)?.toLowerCase();
@@ -548,8 +719,8 @@ function importNodes(nodes: XmlNode[], context: {
       });
       continue;
     }
-    if (tag === 'defs' || tag === 'metadata' || tag === 'title' || tag === 'desc') continue;
-    if (!['rect', 'circle', 'ellipse', 'line', 'path', 'text'].includes(tag)) {
+    if (tag === 'defs' || tag === 'metadata' || tag === 'title' || tag === 'desc' || tag === 'lineargradient' || tag === 'radialgradient' || tag === 'stop') continue;
+    if (!['rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'text'].includes(tag)) {
       context.warnings.push(`unsupported SVG element <${tag}> skipped`);
       continue;
     }
@@ -614,6 +785,20 @@ function importNodes(nodes: XmlNode[], context: {
         element.flipY = true;
         if (Math.abs(frame.rotation) > 0.001) context.warnings.push(`${rawId}: transformed negative-slope line reflection is approximated`);
       }
+    } else if (tag === 'polygon' || tag === 'polyline') {
+      const coordinatePairs = (attr(attrs, 'points') ?? '').trim().split(/[\s,]+/).map(Number).filter((value) => Number.isFinite(value));
+      if (coordinatePairs.length < 4 || coordinatePairs.length % 2 !== 0) {
+        context.warnings.push(`${rawId}: invalid <${tag}> points list; element skipped`);
+        continue;
+      }
+      const [firstX, firstY, ...rest] = coordinatePairs;
+      let data = `M ${firstX} ${firstY}`;
+      for (let index = 0; index < rest.length; index += 2) data += ` L ${rest[index]} ${rest[index + 1]}`;
+      if (tag === 'polygon') data += ' Z';
+      const parsedPath = parseSvgPathData(data, matrix, context.warnings, rawId);
+      if (!parsedPath) continue;
+      frame = { x: parsedPath.x, y: parsedPath.y, width: parsedPath.width, height: parsedPath.height, rotation: 0 };
+      element = vectorBase(attrs, style, frame, parsedPath.points, tag === 'polygon', context.groupId, context.pageId, context.used, context.warnings, tag);
     } else if (tag === 'path') {
       const data = attr(attrs, 'd') ?? '';
       let points: VectorPoint[] | undefined;
@@ -657,7 +842,7 @@ function importNodes(nodes: XmlNode[], context: {
       unsupportedAttrs(tag, attrs, context.warnings, id);
       const width = numberAttr(attrs, 'data-wriven-width', Math.max(20, content.length * fontSize * 0.58));
       const height = numberAttr(attrs, 'data-wriven-height', fontSize * 1.2);
-      const sourceX = attr(attrs, 'data-wriven-x') !== undefined ? numberAttr(attrs, 'data-wriven-x') : numberAttr(attrs, 'x');
+      const sourceX = attr(attrs, 'data-wriven-gradient', 'data-wriven-x') !== undefined ? numberAttr(attrs, 'data-wriven-gradient', 'data-wriven-x') : numberAttr(attrs, 'x');
       const sourceY = attr(attrs, 'data-wriven-y') !== undefined ? numberAttr(attrs, 'data-wriven-y') : numberAttr(attrs, 'y') - fontSize;
       frame = transformedFrame(sourceX, sourceY, width, height, matrix, context.warnings, rawId);
       const anchor = style['text-anchor'] ?? attr(attrs, 'text-anchor');
@@ -717,6 +902,13 @@ function importNodes(nodes: XmlNode[], context: {
           }
         } catch {
           context.warnings.push(`${element.id}: component override metadata is invalid and was dropped`);
+        }
+      }
+      if (element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'vector' || element.type === 'layout') {
+        const gradient = gradientForElement(attrs, style, context.gradients, context.warnings, element.id);
+        if (gradient) {
+          (element as unknown as ShapeElement).gradient = gradient;
+          if (!element.fillTokenId) (element as unknown as ShapeElement).fill = gradient.stops[0]?.color ?? element.fill;
         }
       }
       context.output.push(element);
@@ -804,6 +996,8 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
       warnings.push('embedded component metadata is invalid JSON and was ignored');
     }
   }
+    const gradients: ImportedGradientMap = new Map();
+  collectGradientDefinitions(nodeChildren(root, 'svg'), gradients);
   importNodes(nodeChildren(root, 'svg'), {
     matrix: rootMatrix,
     placement,
@@ -811,6 +1005,7 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
     used,
     warnings,
     output,
+    gradients,
   });
   if (!output.length) throw new Error('SVG import did not contain any supported editable layers');
   // Remap auto-layout child references from original SVG ids to sanitized import ids.

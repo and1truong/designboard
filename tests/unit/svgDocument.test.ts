@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EditorCore } from '../../src/editor/core/EditorCore';
 import { createEmptyDocument, parseDocument, serializeDocument } from '../../src/editor/models/document';
-import { SVG_SUPPORT_SUMMARY } from '../../src/editor/models/svgDocument';
+import { SVG_SUPPORT_SUMMARY, exportDocumentToSvg, importSvgToElements } from '../../src/editor/models/svgDocument';
 
 describe('SVG import/export subset', () => {
   it('publishes the initial supported subset and security boundaries', () => {
     expect(SVG_SUPPORT_SUMMARY).toContain('rect, circle, ellipse, line');
-    expect(SVG_SUPPORT_SUMMARY).toContain('M/L/C/Z vector paths');
+    expect(SVG_SUPPORT_SUMMARY).toContain('M/L/H/V/C/S/Q/T/Z vector paths');
     expect(SVG_SUPPORT_SUMMARY).toContain('single-style text');
     expect(SVG_SUPPORT_SUMMARY).toContain('groups');
     expect(SVG_SUPPORT_SUMMARY).toContain('translate/scale/rotate');
@@ -191,9 +191,9 @@ describe('SVG import/export subset', () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="box" x="1" y="2" width="20" height="10" stroke-dasharray="2 2"/><path d="M0 0Q10 10 20 0"/><image href="data:image/png;base64,AAAA"/></svg>`;
     const result = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg } });
     expect(result.ok).toBe(true);
-    expect(result.data?.elementIds).toEqual(['svg_box']);
+    expect(result.data?.elementIds.length).toBe(2); // rect + the quadratic path, now supported (#32)
     expect(result.data?.warnings.join('\n')).toContain('unsupported rect attribute "stroke-dasharray" ignored');
-    expect(result.data?.warnings.join('\n')).toContain('SVG path command Q is outside');
+    expect(result.data?.warnings.join('\n')).not.toContain('SVG path command Q is outside');
     expect(result.data?.warnings.join('\n')).toContain('unsupported SVG element <image> skipped');
   });
 
@@ -220,5 +220,123 @@ describe('SVG import/export subset', () => {
     const result = core.execute({ type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', scale: -1 } });
     expect(result.ok).toBe(false);
     expect(core.getDocument()).toEqual(before);
+  });
+});
+
+describe('SVG fidelity expansion (#32)', () => {
+  it('imports polygon and polyline as vector elements', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+      <polygon id="tri" points="10,10 110,10 60,100" fill="#FF0000"/>
+      <polyline id="zig" points="10,120 60,150 110,120 160,150" fill="none" stroke="#0000FF" stroke-width="2"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const tri = result.elements.find((element) => element.id === 'svg_tri');
+    const zig = result.elements.find((element) => element.id === 'svg_zig');
+    expect(tri?.type).toBe('vector');
+    expect(zig?.type).toBe('vector');
+    if (tri?.type === 'vector') {
+      expect(tri.closed).toBe(true);
+      expect(tri.points.length).toBe(3);
+      expect(tri.fill).toBe('#FF0000');
+    }
+    if (zig?.type === 'vector') {
+      expect(zig.closed).toBe(false);
+      expect(zig.points.length).toBe(4);
+      expect(zig.strokeWidth).toBe(2);
+    }
+    expect(result.warnings.filter((warning) => warning.includes('skipped')).length).toBe(0);
+  });
+
+  it('imports extended path commands H/V/Q/T/S with correct geometry', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+      <path id="hv" d="M 10 10 H 110 V 60 H 10 Z" fill="#00FF00"/>
+      <path id="curve" d="M 10 150 Q 60 100 110 150 T 210 150" fill="none" stroke="#111111" stroke-width="2"/>
+      <path id="smooth" d="M 10 180 C 30 160 50 160 70 180 S 110 200 130 180" fill="none" stroke="#111111"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const hv = result.elements.find((element) => element.id === 'svg_hv');
+    expect(hv?.type).toBe('vector');
+    // H/V rectangle: 100 wide, 50 tall
+    expect(hv?.width).toBeCloseTo(100, 0);
+    expect(hv?.height).toBeCloseTo(50, 0);
+    const curve = result.elements.find((element) => element.id === 'svg_curve');
+    expect(curve?.type).toBe('vector');
+    // quadratic segments are converted to cubic — control points exist
+    if (curve?.type === 'vector') {
+      expect(curve.points.some((point) => point.inX !== undefined || point.outX !== undefined)).toBe(true);
+    }
+    const smooth = result.elements.find((element) => element.id === 'svg_smooth');
+    expect(smooth?.type).toBe('vector');
+    expect(result.warnings.filter((warning) => warning.includes('path command') || warning.includes('vector subset')).length).toBe(0);
+  });
+
+  it('still skips arc commands with a warning', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <rect id="keep" x="1" y="1" width="10" height="10"/>
+      <path id="arc" d="M 10 10 A 30 30 0 0 1 50 50" fill="#FF0000"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    expect(result.elements.find((element) => element.id === 'svg_arc')).toBeUndefined();
+    expect(result.warnings.some((warning) => warning.includes('arc'))).toBe(true);
+  });
+
+  it('round-trips gradients exactly through export and import', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'Gradient roundtrip'));
+    expect(core.execute({
+      type: 'element.create',
+      payload: {
+        id: 'grad_rect', type: 'rectangle', x: 40, y: 40, width: 200, height: 120,
+        gradient: { type: 'linear', angle: 45, stops: [{ offset: 0, color: '#6366F1', opacity: 1 }, { offset: 0.5, color: '#EC4899', opacity: 0.8 }, { offset: 1, color: '#F59E0B', opacity: 1 }] },
+      },
+    }).ok).toBe(true);
+    expect(core.execute({
+      type: 'element.create',
+      payload: {
+        id: 'grad_circle', type: 'ellipse', x: 100, y: 180, width: 100, height: 100,
+        gradient: { type: 'radial', centerX: 0.3, centerY: 0.7, radius: 0.8, stops: [{ offset: 0, color: '#FFFFFF', opacity: 1 }, { offset: 1, color: '#000000', opacity: 1 }] },
+      },
+    }).ok).toBe(true);
+    const exported = exportDocumentToSvg(core.getDocument());
+    // native gradient defs present for external viewers
+    expect(exported.svg).toContain('<linearGradient');
+    expect(exported.svg).toContain('<radialGradient');
+    expect(exported.svg).toContain('url(#wriven-gradient-grad_rect)');
+    expect(exported.warnings.filter((warning) => warning.includes('gradient')).length).toBe(0);
+    const imported = importSvgToElements(exported.svg, { pageId: 'page_1' });
+    const rect = imported.elements.find((element) => element.id === 'svg_grad_rect');
+    const circle = imported.elements.find((element) => element.id === 'svg_grad_circle');
+    expect(rect && 'gradient' in rect && rect.gradient).toBeTruthy();
+    if (rect && 'gradient' in rect && rect.gradient?.type === 'linear') {
+      expect(rect.gradient.angle).toBeCloseTo(45, 1);
+      expect(rect.gradient.stops.length).toBe(3);
+      expect(rect.gradient.stops[1]?.opacity).toBeCloseTo(0.8, 2);
+    }
+    if (circle && 'gradient' in circle && circle.gradient?.type === 'radial') {
+      expect(circle.gradient.centerX).toBeCloseTo(0.3, 2);
+      expect(circle.gradient.centerY).toBeCloseTo(0.7, 2);
+      expect(circle.gradient.radius).toBeCloseTo(0.8, 2);
+    } else {
+      throw new Error('radial gradient not restored');
+    }
+  });
+
+  it('imports third-party native SVG gradients approximately', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#87CEEB"/>
+          <stop offset="1" stop-color="#000080"/>
+        </linearGradient>
+      </defs>
+      <rect id="skybox" x="10" y="10" width="180" height="80" fill="url(#sky)"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const box = result.elements.find((element) => element.id === 'svg_skybox');
+    expect(box && 'gradient' in box && box.gradient?.type).toBe('linear');
+    if (box && 'gradient' in box && box.gradient?.type === 'linear') {
+      expect(box.gradient.angle).toBeCloseTo(90, 0);
+      expect(box.gradient.stops[0]?.color).toBe('#87CEEB');
+      expect(box.gradient.stops[1]?.color).toBe('#000080');
+    }
   });
 });

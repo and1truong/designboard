@@ -112,8 +112,8 @@ describe('semantic vector paths', () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><path id="curve" d="M 10 20 C 40 20 80 60 100 60 L 30 90 Z" fill="#00FF00" stroke="#000000" stroke-width="2"/><path id="quadratic" d="M0 0 Q 20 20 40 0"/></svg>`;
     const result = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg } });
     expect(result.ok).toBe(true);
-    expect(result.data?.elementIds).toEqual(['svg_curve']);
-    expect(result.data?.warnings.join('\n')).toContain('SVG path command Q is outside');
+    expect(result.data?.elementIds).toEqual(['svg_curve', 'svg_quadratic']); // quadratic Q elevated to cubic since #32
+    expect(result.data?.warnings.join('\n')).not.toContain('SVG path command Q is outside');
     const curve = core.getDocument().elements.find((element) => element.id === 'svg_curve');
     expect(curve).toMatchObject({ type: 'vector', x: 10, y: 20, width: 90, height: 70, closed: true, fill: '#00FF00', strokeWidth: 2 });
     if (!curve || curve.type !== 'vector') throw new Error('missing curve');
