@@ -4,9 +4,9 @@
 
 ## Trạng thái điều phối
 
-**C4a–C4c · PLANNED** — Sau C4, tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `3a93d36`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
+**C4a–C4c · PLANNED** — Sau C4, tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `d937ecc`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
 
-**C4 · IN PROGRESS — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`; GUI regression commit `5276c00`. Canonical `svg.export`/`svg.import` đã qua registry, SDK/CLI/MCP generic surfaces và browser GUI regression. Chưa chốt DONE cho tới khi full validation, production deploy và recording evidence hoàn tất.
+**C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
 
 **C3 · DONE — mask, clipping và chỉnh ảnh.** Implementation `846798b`, release/deploy `7337280`; production App v39 port `4212` recording pass. GUI/agent rectangle+ellipse mask, frame-space pan và brightness/contrast; remove mask/reset adjustments giữ crop và khôi phục treatment gốc. Browser regression preview/export/headless exact `0/60000` pixels khác; full suite final **115/115** pass. Mục tiếp theo là C4 SVG import/export; follow-up direct visual pan-drag UX #23.
 
@@ -27,7 +27,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `7337280 chore: release image editing alpha15` (alpha.15)
+- Commit production đang chạy: `d937ecc chore: release svg interop alpha16` (alpha.16)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -46,8 +46,20 @@ Phạm vi đợt này là initial interoperable subset đã công bố, không p
 - `b024e6f`: hardening viewBox preserveAspectRatio mặc định/none, SVG paint defaults, visibility metadata, negative-slope line qua `flipY`, letter-spacing, unsupported skew warning và Wriven background metadata.
 - Unit `tests/unit/svgDocument.test.ts`: 15 tests cho published subset, export→import shapes/text/group/rotation editable, generic group transform, warnings, script/event/external/doctype/style-content blocking, invalid payload atomicity.
 - CLI/MCP generic transaction fixtures chứa cả `svg.export` và `svg.import`; command registry count hiện 53/53.
-- `5276c00`: browser regression GUI pass cho TopBar SVG download, Sidebar import file, group/text/rotation semantic roundtrip, kéo layer imported bằng chuột, save/reload persistence, warning dialog cho `stroke-dasharray`, blocked dialog và không mutation cho SVG có script.
-- Validation targeted hiện tại: lint PASS; svg/core registry/coverage/CLI targeted tests PASS; focused browser SVG regression PASS. Full suite/build/deploy/recording chưa chạy ở thời điểm này.
+- `5276c00`: browser regression GUI pass cho TopBar SVG download, Sidebar import file, group/text/rotation semantic roundtrip, kéo layer imported bằng chuột, save/reload persistence, warning dialog cho `stroke-dasharray`, blocked dialog và không mutation cho SVG có script; imported document browser export vs shared headless export exact `0/60000` pixels khác.
+- Validation final trước deploy: `npm run lint` PASS; `npm run build` PASS sau khi xóa hai unused parser params; `npm test` PASS **131/131** trên 15 files. Sau deploy, focused SVG browser regression cập nhật thêm render parity PASS với exact `0/60000` pixels khác. `d937ecc` bump package/SDK/MCP `1.0.0-alpha.16`.
+
+### Production evidence App v40
+
+- Production App v40 port `4213` deployed từ commit `d937ecc`; old port `4212` đã stop sau traffic switch. Localhost-backed production regression chạy trong isolated browser profile, không cloud auth/data.
+- SDK exact `1.0.0-alpha.16`; app console errors/warnings/page errors = 0.
+- Source document 300×200 qua SDK có rotated rectangle, ellipse, group và text. TopBar download `svg-gui-roundtrip.svg`; exported SVG chứa `<g id="shape_group"`, `id="box"`, `transform="rotate(10 20 30)"` và `SVG editable`.
+- Import downloaded SVG qua actual hidden input tạo `svg_box`, `svg_badge`, `svg_caption`; rectangle/ellipse grouped dưới `svg_shape_group`, rotation 10, fill `#FF0000`, text/fontWeight 700 đúng.
+- GUI drag đổi x `20 → 44`; undo về `20`, redo lại `44`; save/reload persist grouping/rotation/drag/text.
+- Warning fixture `stroke-dasharray` hiện dialog `svg_dash: unsupported rect attribute "stroke-dasharray" ignored` và vẫn import layer. Malicious script hiện dialog `SVG import blocked unsafe element: script`, element count unchanged 4.
+- Agent `svg.import` tạo `svg_agent_box`, update x `12 → 23` được; agent `svg.export` trả đúng `{ svg, warnings }`.
+- Recording `/home/ubuntu/screencasts/rec-56b8fb94-0583-44ee-80c6-0bb3d65ddf0a/rec-56b8fb94-0583-44ee-80c6-0bb3d65ddf0a-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v40_svg_composite.png`; machine results `/home/ubuntu/wriven-v40-svg-results.json`.
+- Giới hạn: initial subset không phải full SVG renderer. Polygon/polyline/path, SVG image embedding, pattern/gradient native, clipping/filter, rich text spans, exact flip reflection và non-uniform/shear fidelity nằm ngoài scope; ticket #32/C5.
 
 ## C3 — mask, clipping và chỉnh ảnh
 

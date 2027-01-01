@@ -211,6 +211,37 @@ describe('Wriven Studio browser regression', () => {
     expect(elementById(doc, 'svg_badge')).toMatchObject({ type: 'ellipse', groupId: 'svg_shape_group' });
     expect(elementById(doc, 'svg_caption')).toMatchObject({ type: 'text', content: 'SVG editable', fontWeight: 700 });
 
+    const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
+    const headlessPng = await renderDocumentImage(doc, 'png', 1);
+    const renderComparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
+      const decode = async (dataUrl: string) => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        const canvas = window.document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const [browserImage, headlessImage] = await Promise.all([
+        decode(browserDataUrl),
+        decode(`data:image/png;base64,${headlessBase64}`),
+      ]);
+      let changed = 0;
+      for (let index = 0; index < browserImage.data.length; index += 4) {
+        const delta = Math.max(
+          Math.abs(browserImage.data[index] - headlessImage.data[index]),
+          Math.abs(browserImage.data[index + 1] - headlessImage.data[index + 1]),
+          Math.abs(browserImage.data[index + 2] - headlessImage.data[index + 2]),
+        );
+        if (delta > 8) changed += 1;
+      }
+      return { width: browserImage.width, height: browserImage.height, changed, ratio: changed / (browserImage.width * browserImage.height) };
+    }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    expect(renderComparison).toMatchObject({ width: 300, height: 200, changed: 0, ratio: 0 });
+
     const beforeDragX = elementById(doc, 'svg_box').x;
     await clickScene(page, 40, 45);
     await dragScene(page, { x: 40, y: 45 }, { x: 24, y: 12 });
