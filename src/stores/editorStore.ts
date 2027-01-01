@@ -19,6 +19,8 @@ import { layoutDropSlot, layoutForChild } from '../editor/models/autoLayout';
 import type { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import type { RichTextStyle } from '../editor/models/textStyles';
 import type { ExportFormat } from '../editor/services/ExportService';
+import { getActivePresenceClient } from '../editor/services/presenceClient';
+import { getCommandDefinition } from '../editor/core/commandRegistry';
 import { cloudDocumentFingerprint, cloudService, type CloudBillingStatus, type CloudComment, type CloudDesignSummary, type CloudPresence, type CloudShare, type CloudShareRole, type CloudUser, type CloudWorkspace, type SharedDesignPayload } from '../editor/services/CloudService';
 import { CloudAutosaveQueue, formatCloudSyncError, mergeCloudDesignSummary } from '../editor/services/cloudSync';
 import { storageService } from '../editor/services/StorageService';
@@ -50,6 +52,7 @@ interface EditorState {
   upsertLivePresence: (user: import('../editor/services/presenceClient').PresenceUserState) => void;
   removeLivePresence: (clientId: string) => void;
   clearLivePresences: () => void;
+  applyRemoteOp: (command: unknown) => void;
   cloudError?: string;
   cloudAutoSync: boolean;
   cloudShares: CloudShare[];
@@ -586,6 +589,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   execute: (command) => {
     if (isSharedViewer() && !VIEWER_ALLOWED_COMMANDS.has(command.type)) return readOnlyCommand(command);
     const result = core.execute(command);
+    if (result.ok && getCommandDefinition(command.type)?.mutating !== false && command.type !== 'history.undo' && command.type !== 'history.redo') {
+      const state = get();
+      if (state.cloudUser && state.cloudDesigns.some((design) => design.id === state.document.id)) {
+        getActivePresenceClient()?.reportOp(command);
+      }
+    }
     if (result.ok && ['document.open', 'document.create', 'preset.createDocument', 'preset.addPage', 'preset.duplicatePage'].includes(command.type)) {
       const document = get().document;
       fitActivePage(document);
@@ -608,6 +617,15 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set(revisionFlags());
   },
   setActiveTool: (tool) => set((state) => ({ activeTool: tool, imagePanModeId: tool === 'select' ? state.imagePanModeId : undefined })),
+  applyRemoteOp: (command) => {
+    if (!command || typeof command !== 'object' || typeof (command as EditorCommand).type !== 'string') return;
+    // Remote ops skip the local undo stack by design (#62 evaluation); a failed apply means
+    // the local copy diverged — surface it instead of pretending sync.
+    const result = core.executeRemote(command as EditorCommand);
+    if (!result.ok) {
+      set({ cloudError: `Realtime sync diverged: ${result.error ?? 'remote operation failed'} — reload the cloud design to resync` });
+    }
+  },
   upsertLivePresence: (user) => set((state) => ({ livePresences: { ...state.livePresences, [user.clientId]: { ...state.livePresences[user.clientId], ...user } } })),
   removeLivePresence: (clientId) => set((state) => {
     const next = { ...state.livePresences };

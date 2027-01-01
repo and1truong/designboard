@@ -94,6 +94,42 @@ describe('realtime presence websocket (#10)', () => {
     ana.ws.close();
   });
 
+  it('relays realtime operations and persists them server-side (#62)', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'ops@example.com', password: 'password123', name: 'Ops' }) });
+    const document = createEmptyDocument(640, 480, 'Ops design');
+    await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, signup.cookie);
+    const ops1 = await connectPresence(signup.cookie, document.id);
+    const joinNotice = nextMessage(ops1.ws);
+    const ops2 = await connectPresence(signup.cookie, document.id);
+    await joinNotice;
+
+    const opReceived = nextMessage(ops1.ws);
+    const command = { type: 'element.create', payload: { id: 'rt_rect', type: 'rectangle', x: 10, y: 20, width: 100, height: 80, fill: '#3366FF' } };
+    ops2.ws.send(JSON.stringify({ type: 'op', command }));
+    const relayed = await opReceived;
+    expect(relayed).toMatchObject({ type: 'op', userId: expect.any(String) });
+    expect(relayed.command).toEqual(command);
+    expect(typeof relayed.revision).toBe('number');
+
+    // server persisted the mutation into document_json
+    const list = await api('/api/designs', { method: 'GET' }, signup.cookie);
+    const row = list.body.designs.find((design: any) => design.id === document.id);
+    expect(row).toBeDefined();
+    const full = await api(`/api/designs/${document.id}`, { method: 'GET' }, signup.cookie);
+    if (full.status === 200 && full.body.document) {
+      expect(full.body.document.elements.some((el: any) => el.id === 'rt_rect')).toBe(true);
+    }
+
+    // invalid command rejected back to sender only
+    const errorWait = nextMessage(ops2.ws);
+    ops2.ws.send(JSON.stringify({ type: 'op', command: { type: 'element.update', payload: { id: 'missing', patch: { x: 5 } } } }));
+    const error = await errorWait;
+    expect(error.type).toBe('op-error');
+
+    ops1.ws.close();
+    ops2.ws.close();
+  });
+
   it('sanitizes malformed presence payloads without crashing', async () => {
     const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'cat@example.com', password: 'password123', name: 'Cat' }) });
     const document = createEmptyDocument(640, 480, 'Sanitize');

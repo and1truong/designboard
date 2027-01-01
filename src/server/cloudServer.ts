@@ -6,6 +6,8 @@ import { homedir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DocumentComplexityError, validateDocumentForWrite, type DesignDocument } from '../editor/models/document';
+import { EditorCore } from '../editor/core/EditorCore';
+import type { EditorCommand } from '../editor/core/EditorCore';
 import { WebSocketServer, type WebSocket } from 'ws';
 
 export interface CloudUser {
@@ -654,6 +656,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       UPDATE designs SET name = ?, width = ?, height = ?, revision = ?, document_json = ?, updated_at = ?
       WHERE id = ? AND user_id = ?
     `).run(document.name, document.width, document.height, serverRevision, JSON.stringify(document), now, access.designId, access.ownerId);
+    invalidateRoomCore(access.designId);
     return { serverRevision, updatedAt: now };
   }
 
@@ -1673,6 +1676,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           revision: serverRevision,
         });
       }
+      invalidateRoomCore(document.id);
       const workspaceName = workspaceId
         ? (database.prepare('SELECT name FROM workspaces WHERE id = ?').get(workspaceId) as { name?: string } | undefined)?.name ?? null
         : null;
@@ -1817,7 +1821,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     socket: WebSocket;
     state: PresenceState;
   };
-  const presenceRooms = new Map<string, Map<string, PresenceClient>>();
+  type CollabRoom = Map<string, PresenceClient> & { core?: EditorCore; designId?: string; workspaceId?: string | null };
+  const presenceRooms = new Map<string, CollabRoom>();
   const wss = new WebSocketServer({ noServer: true });
   const designAccessible = (designId: string, workspaceId: string | null, user: CloudUser): boolean => {
     if (workspaceId) {
@@ -1832,6 +1837,24 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       WHERE d.id = ? LIMIT 1
     `).get(user.id, designId);
     return Boolean(shared);
+  };
+  const invalidateRoomCore = (designId: string) => {
+    for (const [key, room] of presenceRooms) {
+      if (key.endsWith(`:${designId}`)) room.core = undefined; // REST snapshot writes supersede in-memory realtime state
+    }
+  };
+  const designWritable = (designId: string, workspaceId: string | null, user: CloudUser): boolean => {
+    if (workspaceId) {
+      const role = workspaceRoleFor(user.id, workspaceId);
+      return Boolean(database.prepare('SELECT 1 as ok FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1').get(designId, workspaceId)) && Boolean(role && canWriteWorkspaceDesign(role));
+    }
+    if (database.prepare('SELECT 1 as ok FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL LIMIT 1').get(designId, user.id)) return true;
+    const row = database.prepare(`
+      SELECT wm.role as role FROM designs d
+      JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ?
+      WHERE d.id = ? LIMIT 1
+    `).get(user.id, designId) as { role: WorkspaceRole } | undefined;
+    return Boolean(row && canWriteWorkspaceDesign(row.role));
   };
   const broadcastPresence = (room: Map<string, PresenceClient>, message: Record<string, unknown>, exceptClientId?: string) => {
     const raw = JSON.stringify(message);
@@ -1885,6 +1908,44 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         try {
           message = JSON.parse(String(data)) as Record<string, unknown>;
         } catch {
+          return;
+        }
+        if (message.type === 'op') {
+          if (!designWritable(designId, workspaceId, user)) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: 'Write access required for realtime operations' }));
+            return;
+          }
+          const command = message.command as EditorCommand | undefined;
+          if (!command || typeof command.type !== 'string') return;
+          const currentRoom = presenceRooms.get(roomKey);
+          if (!currentRoom) return;
+          try {
+            if (!currentRoom.core) {
+              const row = workspaceId
+                ? database.prepare('SELECT document_json as documentJson FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1').get(designId, workspaceId) as { documentJson: string } | undefined
+                : database.prepare('SELECT document_json as documentJson FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL LIMIT 1').get(designId, user.id) as { documentJson: string } | undefined
+                  ?? database.prepare(`SELECT d.document_json as documentJson FROM designs d JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ? WHERE d.id = ? LIMIT 1`).get(user.id, designId) as { documentJson: string } | undefined;
+              if (!row) throw new Error('design not found');
+              currentRoom.core = new EditorCore(validateDocumentForWrite(JSON.parse(row.documentJson)));
+            }
+            const result = currentRoom.core.execute(command);
+            if (!result.ok) {
+              if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: result.error ?? 'Command rejected by server' }));
+              return;
+            }
+            const updated = currentRoom.core.getDocument();
+            const now = new Date().toISOString();
+            if (workspaceId) {
+              database.prepare('UPDATE designs SET revision = ?, document_json = ?, updated_at = ? WHERE id = ? AND workspace_id = ?')
+                .run(updated.revision, JSON.stringify(updated), now, designId, workspaceId);
+            } else {
+              database.prepare('UPDATE designs SET revision = ?, document_json = ?, updated_at = ? WHERE id = ? AND user_id = ? AND workspace_id IS NULL')
+                .run(updated.revision, JSON.stringify(updated), now, designId, user.id);
+            }
+            broadcastPresence(currentRoom, { type: 'op', command, revision: updated.revision, clientId: client.clientId, userId: user.id }, client.clientId);
+          } catch (error) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: error instanceof Error ? error.message : 'Operation failed' }));
+          }
           return;
         }
         if (message.type !== 'presence') return;

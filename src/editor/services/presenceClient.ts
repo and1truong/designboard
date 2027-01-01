@@ -14,11 +14,24 @@ export type PresenceClientHandlers = {
   onJoin: (user: PresenceUserState) => void;
   onPresence: (user: PresenceUserState) => void;
   onLeave: (clientId: string) => void;
+  onOp?: (message: { command: unknown; revision: number; userId: string }) => void;
+  onOpError?: (error: string) => void;
   onClose?: () => void;
 };
 
+// Module-level registry so non-React code (editorStore execute) can forward operations
+// through the active collaboration channel without prop drilling.
+let activeClient: PresenceClient | undefined;
+export function registerActivePresenceClient(client: PresenceClient | undefined): void {
+  activeClient = client;
+}
+export function getActivePresenceClient(): PresenceClient | undefined {
+  return activeClient;
+}
+
 export type PresenceClient = {
   report: (state: { x?: number; y?: number; pageId?: string; selectionIds?: string[] }) => void;
+  reportOp: (command: unknown) => void;
   close: () => void;
   readonly connected: boolean;
 };
@@ -58,6 +71,10 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
         handlers.onPresence(message as unknown as PresenceUserState);
       } else if (message.type === 'leave') {
         handlers.onLeave(String(message.clientId ?? ''));
+      } else if (message.type === 'op') {
+        handlers.onOp?.({ command: message.command, revision: Number(message.revision ?? 0), userId: String(message.userId ?? '') });
+      } else if (message.type === 'op-error') {
+        handlers.onOpError?.(String(message.error ?? 'operation rejected'));
       }
     };
     socket.onclose = () => {
@@ -71,6 +88,11 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
   connect();
 
   return {
+    reportOp(command) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'op', command }));
+      }
+    },
     report(state) {
       lastState = { ...lastState, ...state };
       if (socket?.readyState === WebSocket.OPEN) {

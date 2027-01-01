@@ -7,7 +7,7 @@ import { PageStrip } from './PageStrip';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
 import { useEditorStore } from '../stores/editorStore';
-import { connectPresenceClient, type PresenceClient } from '../editor/services/presenceClient';
+import { connectPresenceClient, registerActivePresenceClient, type PresenceClient } from '../editor/services/presenceClient';
 
 const FormatPresetDialog = lazy(() => import('./FormatPresetDialog').then((module) => ({ default: module.FormatPresetDialog })));
 const CreateVariantsDialog = lazy(() => import('./CreateVariantsDialog').then((module) => ({ default: module.CreateVariantsDialog })));
@@ -60,11 +60,15 @@ export function Viewport() {
         onJoin: (user) => useEditorStore.getState().upsertLivePresence(user),
         onPresence: (user) => useEditorStore.getState().upsertLivePresence(user),
         onLeave: (clientId) => useEditorStore.getState().removeLivePresence(clientId),
+        onOp: ({ command }) => useEditorStore.getState().applyRemoteOp(command),
+        onOpError: (error) => useEditorStore.setState({ cloudError: `Realtime sync: ${error}` }),
       },
     );
     presenceClientRef.current = client;
+    registerActivePresenceClient(client);
     return () => {
       client.close();
+      registerActivePresenceClient(undefined);
       presenceClientRef.current = undefined;
       useEditorStore.getState().clearLivePresences();
     };

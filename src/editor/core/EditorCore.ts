@@ -258,6 +258,19 @@ export class EditorCore {
     this.emit();
   }
 
+  // Applies a realtime remote operation without touching the local undo history (#62).
+  // Undo/redo semantics stay local-only per the collaboration evaluation; shared-history
+  // undo needs a product decision before implementation.
+  executeRemote<T = unknown>(command: EditorCommand): CommandResult<T> {
+    if (command.type === 'history.undo' || command.type === 'history.redo') {
+      return { ok: false, command: command.type, error: 'Remote history operations are not supported' };
+    }
+    const depthBefore = this.undoStack.length;
+    const result = this.execute<T>(command);
+    if (this.undoStack.length > depthBefore) this.undoStack.pop();
+    return result;
+  }
+
   execute<T = unknown>(command: EditorCommand): CommandResult<T> {
     if (command.type === 'history.undo' || command.type === 'history.redo') {
       const changed = command.type === 'history.undo' ? this.undo() : this.redo();
