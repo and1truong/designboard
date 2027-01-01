@@ -285,7 +285,7 @@ describe('SVG fidelity expansion (#32)', () => {
     expect(circ).toBeDefined();
     expect(circ?.width).toBeCloseTo(80, 1);
     expect(circ?.height).toBeCloseTo(80, 1);
-    if (circ?.type === 'vector') expect(circ.points.length).toBeGreaterThanOrEqual(4);
+    if (circ?.type === 'vector') { expect(circ.closed).toBe(true); expect(circ.points.length).toBeGreaterThanOrEqual(4); } // SVG fill semantics implicitly close subpaths returning to start
   });
 
   it('round-trips embedded bitmap images with editable crop/pan metadata (#58)', () => {

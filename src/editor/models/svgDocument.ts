@@ -658,9 +658,12 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
     }
     return undefined;
   }
-  if (closed && nodes.length > 1) {
+  // SVG fill semantics implicitly close every subpath; when the geometry returns to
+  // its start point we treat the path as closed even without an explicit Z command.
+  if (nodes.length > 1) {
     const last = nodes[nodes.length - 1];
     if (Math.hypot(last.x - start.x, last.y - start.y) < 0.001) {
+      closed = true;
       if (last.inControl) nodes[0].inControl = last.inControl;
       nodes.pop();
     }
