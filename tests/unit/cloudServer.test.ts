@@ -529,7 +529,7 @@ describe('cloud server', () => {
     const document = createEmptyDocument(640, 480, 'Workspace design');
     const ownerSave = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document, workspaceId: workspace.id }) }, ownerCookie);
     expect(ownerSave.status).toBe(200);
-    expect(ownerSave.body.design.workspaceId).toBe(workspace.id);
+    expect(ownerSave.body.design).toMatchObject({ workspaceId: workspace.id, workspaceName: 'Launch Team', workspaceRole: 'owner', ownerId: ownerSignup.body.user.id });
 
     const editorList = await api('/api/designs', {}, editorCookie);
     expect(editorList.status).toBe(200);

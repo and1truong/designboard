@@ -1654,7 +1654,25 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           revision: serverRevision,
         });
       }
-      return sendJson(response, 200, { ok: true, design: { id: document.id, name: document.name, width: document.width, height: document.height, revision: serverRevision, updatedAt: now, workspaceId } });
+      const workspaceName = workspaceId
+        ? (database.prepare('SELECT name FROM workspaces WHERE id = ?').get(workspaceId) as { name?: string } | undefined)?.name ?? null
+        : null;
+      return sendJson(response, 200, {
+        ok: true,
+        design: {
+          id: document.id,
+          name: document.name,
+          width: document.width,
+          height: document.height,
+          revision: serverRevision,
+          createdAt: existing?.created_at ?? now,
+          updatedAt: now,
+          ownerId: existing?.user_id ?? user.id,
+          workspaceId,
+          workspaceName,
+          workspaceRole: workspaceId ? role : 'owner',
+        },
+      });
     }
 
     const sharesMatch = pathname.match(/^\/api\/designs\/([^/]+)\/shares$/);
