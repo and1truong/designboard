@@ -539,6 +539,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     renderer.finishTextEditing();
     const selection = selectionBeforeExit ?? renderer.getTextSelectionSnapshot();
     if (!selection) return false;
+    const element = core.getDocument().elements.find((item) => item.id === selection.id);
+    if (element?.type !== 'text' || (selection.content !== undefined && element.content !== selection.content)) return false;
     const result = core.execute({
       type: 'text.format',
       payload: { id: selection.id, start: selection.start, end: selection.end, style },

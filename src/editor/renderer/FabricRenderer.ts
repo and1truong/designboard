@@ -17,6 +17,7 @@ export interface TextSelectionSnapshot {
   id: string;
   start: number;
   end: number;
+  content?: string;
 }
 
 function distance(a: Point, b: Point): number {
@@ -365,7 +366,7 @@ export class FabricRenderer {
     const id = target ? elementIdOf(target) : undefined;
     if (id && typeof target?.text === 'string') {
       const range = this.selectionRangeOf(target);
-      if (range) return { id, ...range };
+      if (range) return { id, ...range, content: target.text };
     }
     return this.lastTextSelection;
   }
@@ -863,7 +864,7 @@ export class FabricRenderer {
         if (this.disposed || !target) return;
         const id = elementIdOf(target);
         const range = this.selectionRangeOf(target as { selectionStart?: number; selectionEnd?: number });
-        if (id && range) this.lastTextSelection = { id, ...range };
+        if (id && range) this.lastTextSelection = { id, ...range, content: (target as { text?: string }).text };
       }, 0);
     });
 
@@ -880,7 +881,7 @@ export class FabricRenderer {
       const target = (event as unknown as { target?: FabricObject }).target;
       const id = target ? elementIdOf(target) : undefined;
       const range = target ? this.selectionRangeOf(target as { selectionStart?: number; selectionEnd?: number }) : undefined;
-      if (id && range) this.lastTextSelection = { id, ...range };
+      if (id && range) this.lastTextSelection = { id, ...range, content: (target as { text?: string }).text };
       this.commitTarget(target);
       this.editingTextState = undefined;
       this.callbacks.onTextEditingChange?.(undefined);
