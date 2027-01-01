@@ -6,7 +6,7 @@ import { SVG_SUPPORT_SUMMARY, exportDocumentToSvg, importSvgToElements } from '.
 describe('SVG import/export subset', () => {
   it('publishes the initial supported subset and security boundaries', () => {
     expect(SVG_SUPPORT_SUMMARY).toContain('rect, circle, ellipse, line');
-    expect(SVG_SUPPORT_SUMMARY).toContain('M/L/H/V/C/S/Q/T/Z vector paths');
+    expect(SVG_SUPPORT_SUMMARY).toContain('M/L/H/V/C/S/Q/T/A/Z vector paths');
     expect(SVG_SUPPORT_SUMMARY).toContain('single-style text');
     expect(SVG_SUPPORT_SUMMARY).toContain('groups');
     expect(SVG_SUPPORT_SUMMARY).toContain('translate/scale/rotate');
@@ -191,10 +191,10 @@ describe('SVG import/export subset', () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="box" x="1" y="2" width="20" height="10" stroke-dasharray="2 2"/><path d="M0 0Q10 10 20 0"/><image href="data:image/png;base64,AAAA"/></svg>`;
     const result = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg } });
     expect(result.ok).toBe(true);
-    expect(result.data?.elementIds.length).toBe(2); // rect + the quadratic path, now supported (#32)
+    expect(result.data?.elementIds.length).toBe(3); // rect + quadratic path (#32) + embedded image (#58)
     expect(result.data?.warnings.join('\n')).toContain('unsupported rect attribute "stroke-dasharray" ignored');
     expect(result.data?.warnings.join('\n')).not.toContain('SVG path command Q is outside');
-    expect(result.data?.warnings.join('\n')).toContain('unsupported SVG element <image> skipped');
+    expect(result.data?.warnings.join('\n')).not.toContain('unsupported SVG element <image> skipped'); // images supported since #58
   });
 
   it.each([
@@ -270,16 +270,45 @@ describe('SVG fidelity expansion (#32)', () => {
     expect(result.warnings.filter((warning) => warning.includes('path command') || warning.includes('vector subset')).length).toBe(0);
   });
 
-  it('still skips arc commands with a warning', () => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
-      <rect id="keep" x="1" y="1" width="10" height="10"/>
+  it('converts arc commands to cubic Bézier segments (#58)', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
       <path id="arc" d="M 10 10 A 30 30 0 0 1 50 50" fill="#FF0000"/>
+      <path id="circ" d="M 60 100 A 40 40 0 1 0 140 100 A 40 40 0 1 0 60 100" fill="#00FF00"/>
     </svg>`;
     const result = importSvgToElements(svg, { pageId: 'page_1' });
-    expect(result.elements.find((element) => element.id === 'svg_arc')).toBeUndefined();
-    expect(result.warnings.some((warning) => warning.includes('arc'))).toBe(true);
+    const arc = result.elements.find((element) => element.id === 'svg_arc');
+    expect(arc).toBeDefined();
+    expect(arc?.type).toBe('vector');
+    expect(result.warnings.some((warning) => warning.includes('arc command'))).toBe(false);
+    // full circle from two relative arcs: exact 80x80 bbox
+    const circ = result.elements.find((element) => element.id === 'svg_circ');
+    expect(circ).toBeDefined();
+    expect(circ?.width).toBeCloseTo(80, 1);
+    expect(circ?.height).toBeCloseTo(80, 1);
+    if (circ?.type === 'vector') expect(circ.points.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('round-trips embedded bitmap images with editable crop/pan metadata (#58)', () => {
+    const core = new EditorCore(createEmptyDocument(300, 200, 'Images'));
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const imported = core.execute<{ elementIds: string[]; warnings: string[] }>({ type: 'svg.import', payload: { svg: `<svg xmlns="http://www.w3.org/2000/svg"><image id="pic" x="20" y="30" width="100" height="80" href="${png}"/></svg>` } });
+    expect(imported.ok).toBe(true);
+    expect(core.getDocument().assets).toHaveLength(1);
+    const image = core.getDocument().elements.find((element) => element.type === 'image');
+    expect(image).toMatchObject({ x: 20, y: 30, width: 100, height: 80 });
+    const exported = core.execute<{ svg: string; warnings: string[] }>({ type: 'svg.export', payload: {} });
+    expect(exported.data?.svg).toContain('<image');
+    expect(exported.data?.svg).toContain(png.slice(0, 60));
+    const target = new EditorCore(createEmptyDocument(300, 200, 'Images round-trip'));
+    const reimported = target.execute<{ elementIds: string[] }>({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(reimported.ok).toBe(true);
+    const copy = target.getDocument().elements.find((element) => element.type === 'image');
+    expect(copy).toMatchObject({ x: 20, y: 30, width: 100, height: 80 });
+    expect(target.getDocument().assets).toHaveLength(1);
+    // non-data hrefs stay blocked by the security scanner
+    const blocked = target.execute({ type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>' } });
+    expect(blocked.ok).toBe(false);
+  });
   it('round-trips gradients exactly through export and import', () => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'Gradient roundtrip'));
     expect(core.execute({

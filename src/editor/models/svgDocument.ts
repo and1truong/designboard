@@ -1,9 +1,9 @@
 import { XMLParser } from 'fast-xml-parser';
-import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ShapeElement, type TextElement, type VectorElement } from './document';
+import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ImageElement, type ShapeElement, type TextElement, type VectorElement } from './document';
 import { vectorScenePathData, type VectorPoint } from './vector';
 import { shapeGradientSchema, type ShapeGradient } from './paint';
 
-export const SVG_SUPPORT_SUMMARY = 'Auto-layout containers, component-instance linkage and design-token definitions round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, polygon/polyline, M/L/H/V/C/S/Q/T/Z vector paths with cubic Bézier handles, linear/radial gradients (native defs + exact metadata round-trip), single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
+export const SVG_SUPPORT_SUMMARY = 'Auto-layout containers, component-instance linkage and design-token definitions round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, polygon/polyline, M/L/H/V/C/S/Q/T/A/Z vector paths with cubic Bézier handles (arcs converted), embedded data-image bitmaps, linear/radial gradients (native defs + exact metadata round-trip), single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
 
 export type SvgExportResult = {
   svg: string;
@@ -16,6 +16,7 @@ export type SvgImportResult = {
   background?: string;
   tokens?: DesignDocument['tokens'];
   components?: DesignDocument['components'];
+  assets?: DesignDocument['assets'];
 };
 
 type XmlNode = Record<string, unknown>;
@@ -93,15 +94,20 @@ function paintAttributes(element: ShapeElement | VectorElement): string {
   return ` fill="${fill}"${stroke}${strokeOpacity}${gradientMetadata}`;
 }
 
-function exportElement(element: DesignElement, warnings: string[], indent: string): string {
+function exportElement(element: DesignElement, warnings: string[], indent: string, assets?: DesignDocument['assets']): string {
   if (element.visible === false) warnings.push(`${element.id}: hidden element exported with SVG visibility="hidden"`);
   const hidden = element.visible === false ? ' visibility="hidden"' : '';
   if (element.shadow) warnings.push(`${element.id}: SVG export subset does not support shadows`);
   if (element.animation) warnings.push(`${element.id}: SVG export subset does not support animation metadata`);
   if (element.flipX || element.flipY) warnings.push(`${element.id}: SVG export subset does not support flipX/flipY; unflipped geometry exported`);
   if (element.type === 'image') {
-    warnings.push(`${element.id}: SVG export subset does not embed bitmap images; image layer skipped`);
-    return '';
+    const asset = assets?.find((item) => item.id === element.assetId);
+    if (!asset) {
+      warnings.push(`${element.id}: image asset is missing; image layer skipped`);
+      return '';
+    }
+    const imageMetadata = ` data-wriven-image="${escapeXml(JSON.stringify({ assetName: asset.name, cropX: element.cropX, cropY: element.cropY, cropWidth: element.cropWidth, cropHeight: element.cropHeight, panX: element.panX, panY: element.panY, mask: element.mask, adjustments: element.adjustments }))}"`;
+    return `${indent}<image${commonAttributes(element)}${hidden} x="${numberText(element.x)}" y="${numberText(element.y)}" width="${numberText(element.width)}" height="${numberText(element.height)}" href="${asset.dataUrl}"${imageMetadata}${transformAttribute(element)}/>`;
   }
   if (element.type === 'text') {
     if (element.content.includes('\n')) warnings.push(`${element.id}: multiline text is exported as one SVG text node with escaped newline semantics`);
@@ -152,11 +158,11 @@ export function exportDocumentToSvg(document: DesignDocument, pageId?: string): 
       grouped.add(element.groupId);
       const members = elements.filter((item) => item.groupId === element.groupId);
       body.push(`  <g id="${escapeXml(element.groupId)}" data-wriven-group="true">`);
-      for (const member of members) body.push(exportElement(member, warnings, '    '));
+      for (const member of members) body.push(exportElement(member, warnings, '    ', document.assets));
       body.push('  </g>');
       continue;
     }
-    body.push(exportElement(element, warnings, '  '));
+    body.push(exportElement(element, warnings, '  ', document.assets));
   }
   const frame = getPageFrame(document, activePageId);
   let definitionMetadata = '';
@@ -436,14 +442,82 @@ function transformVectorControl(point: { x: number; y: number } | undefined, mat
   return point ? applyPoint(matrix, point.x, point.y) : undefined;
 }
 
+function arcToCubics(
+  start: { x: number; y: number },
+  rxInput: number,
+  ryInput: number,
+  phiDegrees: number,
+  largeArc: number,
+  sweep: number,
+  end: { x: number; y: number },
+): { c1: { x: number; y: number }; c2: { x: number; y: number }; end: { x: number; y: number } }[] {
+  // SVG spec F.6.5 endpoint-to-center conversion, then cubic approximation per <=90deg segment.
+  if ((rxInput === 0 || ryInput === 0) || (start.x === end.x && start.y === end.y)) {
+    return [];
+  }
+  const phi = (phiDegrees * Math.PI) / 180;
+  const cosPhi = Math.cos(phi);
+  const sinPhi = Math.sin(phi);
+  let rx = Math.abs(rxInput);
+  let ry = Math.abs(ryInput);
+  const dx = (start.x - end.x) / 2;
+  const dy = (start.y - end.y) / 2;
+  const x1p = cosPhi * dx + sinPhi * dy;
+  const y1p = -sinPhi * dx + cosPhi * dy;
+  const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+  if (lambda > 1) {
+    const scale = Math.sqrt(lambda);
+    rx *= scale;
+    ry *= scale;
+  }
+  const num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+  const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+  const factor = Math.sqrt(Math.max(0, num / den)) * (largeArc === sweep ? -1 : 1);
+  const cxp = (factor * rx * y1p) / ry;
+  const cyp = (-factor * ry * x1p) / rx;
+  const cx = cosPhi * cxp - sinPhi * cyp + (start.x + end.x) / 2;
+  const cy = sinPhi * cxp + cosPhi * cyp + (start.y + end.y) / 2;
+  const angle = (ux: number, uy: number, vx: number, vy: number) => {
+    const dot = ux * vx + uy * vy;
+    const len = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
+    const sign = ux * vy - uy * vx < 0 ? -1 : 1;
+    return sign * Math.acos(Math.max(-1, Math.min(1, dot / len)));
+  };
+  const theta1 = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+  let dtheta = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (!sweep && dtheta > 0) dtheta -= 2 * Math.PI;
+  if (sweep && dtheta < 0) dtheta += 2 * Math.PI;
+  const segments = Math.max(1, Math.ceil(Math.abs(dtheta) / (Math.PI / 2)));
+  const delta = dtheta / segments;
+  const cubics: { c1: { x: number; y: number }; c2: { x: number; y: number }; end: { x: number; y: number } }[] = [];
+  for (let i = 0; i < segments; i++) {
+    const t1 = theta1 + i * delta;
+    const t2 = t1 + delta;
+    const alpha = (4 / 3) * Math.tan((t2 - t1) / 4);
+    const p = (t: number) => ({
+      x: cx + rx * Math.cos(t) * cosPhi - ry * Math.sin(t) * sinPhi,
+      y: cy + rx * Math.cos(t) * sinPhi + ry * Math.sin(t) * cosPhi,
+    });
+    const d = (t: number) => ({
+      x: -rx * Math.sin(t) * cosPhi - ry * Math.cos(t) * sinPhi,
+      y: -rx * Math.sin(t) * sinPhi + ry * Math.cos(t) * cosPhi,
+    });
+    const p1 = i === 0 ? { ...start } : p(t1);
+    const p2 = i === segments - 1 ? { ...end } : p(t2);
+    const d1 = d(t1);
+    const d2 = d(t2);
+    cubics.push({
+      c1: { x: p1.x + alpha * d1.x, y: p1.y + alpha * d1.y },
+      c2: { x: p2.x - alpha * d2.x, y: p2.y - alpha * d2.y },
+      end: p2,
+    });
+  }
+  return cubics;
+}
+
 function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: string): { points: VectorPoint[]; closed: boolean; x: number; y: number; width: number; height: number } | undefined {
   const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|-?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi);
   if (!tokens?.length) return undefined;
-  const unsupported = tokens.find((token) => /^[Aa]$/.test(token));
-  if (unsupported) {
-    warnings.push(`${id}: SVG arc command ${unsupported.toUpperCase()} is outside the supported vector subset; path skipped`);
-    return undefined;
-  }
   const nodes: AbsoluteVectorNode[] = [];
   let cursor = { x: 0, y: 0 };
   let start = { x: 0, y: 0 };
@@ -507,6 +581,32 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
         : { x: cursor.x, y: relative ? cursor.y + value : value };
       cursor = end;
       nodes.push({ ...end });
+      lastQuadraticControl = undefined;
+      continue;
+    }
+    if (upper === 'A') {
+      const rx = number();
+      const ry = number();
+      const rotation = number();
+      const largeArc = number();
+      const sweep = number();
+      const end = { x: number(), y: number() };
+      if (relative) {
+        end.x += cursor.x;
+        end.y += cursor.y;
+      }
+      const cubics = arcToCubics(cursor, rx, ry, rotation, largeArc, sweep, end);
+      if (!cubics.length) {
+        // Degenerate arc collapses to a straight line per the SVG spec.
+        cursor = end;
+        nodes.push({ ...end });
+      } else {
+        for (const cubic of cubics) {
+          nodes[nodes.length - 1].outControl = cubic.c1;
+          nodes.push({ ...cubic.end, inControl: cubic.c2 });
+        }
+        cursor = end;
+      }
       lastQuadraticControl = undefined;
       continue;
     }
@@ -704,6 +804,7 @@ function importNodes(nodes: XmlNode[], context: {
   warnings: string[];
   output: DesignElement[];
   gradients?: ImportedGradientMap;
+  assets?: DesignDocument['assets'];
 }): void {
   for (const node of nodes) {
     const tag = tagName(node)?.toLowerCase();
@@ -720,7 +821,7 @@ function importNodes(nodes: XmlNode[], context: {
       continue;
     }
     if (tag === 'defs' || tag === 'metadata' || tag === 'title' || tag === 'desc' || tag === 'lineargradient' || tag === 'radialgradient' || tag === 'stop') continue;
-    if (!['rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'text'].includes(tag)) {
+    if (!['rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'text', 'image'].includes(tag)) {
       context.warnings.push(`unsupported SVG element <${tag}> skipped`);
       continue;
     }
@@ -732,6 +833,68 @@ function importNodes(nodes: XmlNode[], context: {
     let frame: ReturnType<typeof transformedFrame>;
     let element: DesignElement | undefined;
     const rawId = attr(attrs, 'id') ?? tag;
+    if (tag === 'image') {
+      const href = attr(attrs, 'href') ?? attr(attrs, 'xlink:href') ?? attr(attrs, '@_xlink:href') ?? '';
+      if (!href.startsWith('data:image/')) {
+        context.warnings.push(`${rawId}: only embedded data-image SVG bitmaps are supported; image skipped`);
+        continue;
+      }
+      frame = transformedFrame(numberAttr(attrs, 'x'), numberAttr(attrs, 'y'), numberAttr(attrs, 'width', 1), numberAttr(attrs, 'height', 1), matrix, context.warnings, rawId);
+      const id = sanitizeId(attr(attrs, 'id'), 'image', context.used);
+      const assetId = `${id}_asset`;
+      const mimeMatch = href.match(/^data:([^;,]+)/);
+      let cropX: number | undefined;
+      let cropY: number | undefined;
+      let cropWidth: number | undefined;
+      let cropHeight: number | undefined;
+      let panX = 0;
+      let panY = 0;
+      let mask: ImageElement['mask'];
+      let adjustments: ImageElement['adjustments'];
+      const metadataRaw = attr(attrs, 'data-wriven-image');
+      if (metadataRaw) {
+        try {
+          const meta = JSON.parse(metadataRaw);
+          if (Number.isFinite(Number(meta.cropX))) cropX = Number(meta.cropX);
+          if (Number.isFinite(Number(meta.cropY))) cropY = Number(meta.cropY);
+          if (Number.isFinite(Number(meta.cropWidth))) cropWidth = Number(meta.cropWidth);
+          if (Number.isFinite(Number(meta.cropHeight))) cropHeight = Number(meta.cropHeight);
+          if (Number.isFinite(Number(meta.panX))) panX = Number(meta.panX);
+          if (Number.isFinite(Number(meta.panY))) panY = Number(meta.panY);
+          if (meta.mask && typeof meta.mask === 'object') mask = meta.mask;
+          if (meta.adjustments && typeof meta.adjustments === 'object') adjustments = meta.adjustments;
+        } catch {
+          context.warnings.push(`${id}: embedded image metadata is invalid JSON and was ignored`);
+        }
+      }
+      context.assets?.push({ id: assetId, name: `${id}.png`, mimeType: mimeMatch?.[1] ?? 'image/png', dataUrl: href });
+      element = {
+        id,
+        type: 'image',
+        assetId,
+        x: frame.x,
+        y: frame.y,
+        width: frame.width,
+        height: frame.height,
+        rotation: frame.rotation,
+        flipX: false,
+        flipY: false,
+        opacity: opacityFrom(attrs, style, context.warnings, id),
+        visible: style.visibility === 'hidden' || attr(attrs, 'visibility') === 'hidden' ? false : true,
+        pageId: context.pageId,
+        ...(context.groupId ? { groupId: context.groupId } : {}),
+        ...(cropX !== undefined ? { cropX } : {}),
+        ...(cropY !== undefined ? { cropY } : {}),
+        ...(cropWidth !== undefined ? { cropWidth } : {}),
+        ...(cropHeight !== undefined ? { cropHeight } : {}),
+        panX,
+        panY,
+        ...(mask ? { mask } : {}),
+        ...(adjustments ? { adjustments } : {}),
+      } as ImageElement;
+      context.output.push(element);
+      continue;
+    }
     if (tag === 'rect') {
       if (attr(attrs, 'data-wriven-background') === 'true') continue;
       frame = transformedFrame(numberAttr(attrs, 'x'), numberAttr(attrs, 'y'), numberAttr(attrs, 'width', 1), numberAttr(attrs, 'height', 1), matrix, context.warnings, rawId);
@@ -935,6 +1098,7 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
   const scale = options.scale ?? 1;
   const placement: Matrix = [scale, 0, 0, scale, options.x ?? 0, options.y ?? 0];
   const output: DesignElement[] = [];
+  const importedAssets: DesignDocument['assets'] = [];
   const warnings: string[] = [];
   const rootAttrs = nodeAttributes(root);
   let rootMatrix = IDENTITY;
@@ -1006,6 +1170,7 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
     warnings,
     output,
     gradients,
+    assets: importedAssets,
   });
   if (!output.length) throw new Error('SVG import did not contain any supported editable layers');
   // Remap auto-layout child references from original SVG ids to sanitized import ids.
@@ -1035,5 +1200,5 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
     element.children = remapped;
     // An empty layout frame is still valid, but children pointing to non-imported elements are not.
   }
-  return { elements: output, warnings: [...new Set(warnings)], ...(background ? { background } : {}), ...(tokens ? { tokens } : {}), ...(components ? { components } : {}) };
+  return { elements: output, warnings: [...new Set(warnings)], ...(background ? { background } : {}), ...(tokens ? { tokens } : {}), ...(components ? { components } : {}), ...(importedAssets.length ? { assets: importedAssets } : {}) };
 }

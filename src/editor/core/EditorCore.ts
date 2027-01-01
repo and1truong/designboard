@@ -807,6 +807,15 @@ export class EditorCore {
           const page = this.document.pages.find((item) => item.id === pageId);
           if (page) page.background = imported.background;
         }
+        if (imported.assets) {
+          const knownAssets = new Set(this.document.assets.map((asset) => asset.id));
+          for (const asset of imported.assets) {
+            if (!knownAssets.has(asset.id)) {
+              this.document.assets.push(structuredClone(asset));
+              knownAssets.add(asset.id);
+            }
+          }
+        }
         const warnings = [...imported.warnings];
         // Merge embedded token/component definitions, skipping ids already defined.
         if (imported.tokens) {
