@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignPage } from '../editor/models/document';
 import { useEditorStore } from '../stores/editorStore';
-import { FormatPresetDialog } from './FormatPresetDialog';
+
+const FormatPresetDialog = lazy(() => import('./FormatPresetDialog').then((module) => ({ default: module.FormatPresetDialog })));
 
 const THUMBNAIL_MAX_WIDTH = 86;
 const THUMBNAIL_MAX_HEIGHT = 126;
@@ -31,7 +32,7 @@ function rememberThumbnail(key: string, dataUrl: string): void {
   thumbnailCache.set(key, dataUrl);
 }
 
-function PageThumbnail({ document, page }: { document: DesignDocument; page: DesignPage }) {
+export function PageThumbnail({ document, page }: { document: DesignDocument; page: DesignPage }) {
   const frame = getPageFrame(document, page.id);
   const scale = Math.min(THUMBNAIL_MAX_WIDTH / frame.width, THUMBNAIL_MAX_HEIGHT / frame.height);
   const width = Math.max(24, frame.width * scale);
@@ -126,7 +127,7 @@ export function PageStrip() {
         title="Create page"
         onClick={() => setFormatDialogOpen(true)}
       ><Plus size={16} /> Page</button>
-      {formatDialogOpen && <FormatPresetDialog mode="add-page" onClose={() => setFormatDialogOpen(false)} onApply={(selection) => execute({ type: 'preset.addPage', payload: { ...selection } as Record<string, unknown> })} />}
+      {formatDialogOpen && <Suspense fallback={null}><FormatPresetDialog mode="add-page" onClose={() => setFormatDialogOpen(false)} onApply={(selection) => execute({ type: 'preset.addPage', payload: { ...selection } as Record<string, unknown> })} /></Suspense>}
     </div>
   );
 }

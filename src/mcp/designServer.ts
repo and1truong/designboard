@@ -24,6 +24,8 @@ const checkSchema = z.enum([
   'missing-assets',
   'low-contrast',
   'overlapping-elements',
+  'mixed-carousel-ratio',
+  'safe-area',
 ]);
 
 function jsonResult(value: unknown) {
@@ -237,7 +239,7 @@ export function createDesignMcpServer(): McpServer {
     'validate_design',
     {
       title: 'Validate design',
-      description: 'Run deterministic P0 design checks: bounds, text overflow, missing assets, contrast, and overlaps.',
+      description: 'Run deterministic design checks: bounds, text overflow, missing assets, contrast, overlaps, carousel ratio, and safe-area placement.',
       inputSchema: {
         documentPath: z.string().min(1),
         checks: z.array(checkSchema).optional(),
@@ -284,13 +286,14 @@ export function createDesignMcpServer(): McpServer {
       inputSchema: {
         documentPath: z.string().min(1),
         width: z.number().positive().max(1024).default(512),
+        pageId: z.string().optional(),
       },
     },
-    async ({ documentPath, width }) => {
+    async ({ documentPath, width, pageId }) => {
       const document = await loadDocument(documentPath);
-      const frame = getPageFrame(document);
+      const frame = getPageFrame(document, pageId);
       const scale = width / frame.width;
-      const png = await renderDocumentImage(document, 'png', scale);
+      const png = await renderDocumentImage(document, 'png', scale, undefined, pageId);
       return jsonResult({
         width,
         height: Math.round(frame.height * scale),
@@ -308,11 +311,12 @@ export function createDesignMcpServer(): McpServer {
         documentPath: z.string().min(1),
         outputPath: z.string().min(1),
         scale: z.number().positive().max(4).default(1),
+        pageId: z.string().optional(),
       },
     },
-    async ({ documentPath, outputPath, scale }) => {
-      await renderDocumentFile(documentPath, outputPath, 'png', scale);
-      return jsonResult({ ok: true, outputPath, format: 'png', scale });
+    async ({ documentPath, outputPath, scale, pageId }) => {
+      await renderDocumentFile(documentPath, outputPath, 'png', scale, pageId);
+      return jsonResult({ ok: true, outputPath, format: 'png', scale, pageId });
     },
   );
 
@@ -325,11 +329,12 @@ export function createDesignMcpServer(): McpServer {
         documentPath: z.string().min(1),
         outputPath: z.string().min(1),
         scale: z.number().positive().max(4).default(1),
+        pageId: z.string().optional(),
       },
     },
-    async ({ documentPath, outputPath, scale }) => {
-      await renderDocumentFile(documentPath, outputPath, 'jpeg', scale);
-      return jsonResult({ ok: true, outputPath, format: 'jpeg', scale });
+    async ({ documentPath, outputPath, scale, pageId }) => {
+      await renderDocumentFile(documentPath, outputPath, 'jpeg', scale, pageId);
+      return jsonResult({ ok: true, outputPath, format: 'jpeg', scale, pageId });
     },
   );
 

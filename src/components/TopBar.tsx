@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Download, FileDown, FileJson, FilePlus2, FolderOpen, ImageDown, LayoutTemplate, Redo2, Save, Undo2 } from 'lucide-react';
 import { templateLabels, type TemplateId } from '../editor/templates';
-import { FormatPresetDialog } from './FormatPresetDialog';
 import { useEditorStore } from '../stores/editorStore';
 
 const templateEntries = Object.entries(templateLabels) as Array<[TemplateId, string]>;
+const FormatPresetDialog = lazy(() => import('./FormatPresetDialog').then((module) => ({ default: module.FormatPresetDialog })));
+const ExportPagesDialog = lazy(() => import('./ExportPagesDialog').then((module) => ({ default: module.ExportPagesDialog })));
 
 export function TopBar() {
   const document = useEditorStore((state) => state.document);
@@ -23,6 +24,7 @@ export function TopBar() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [exportScale, setExportScale] = useState(1);
   const [formatDialogOpen, setFormatDialogOpen] = useState(false);
+  const [exportPagesOpen, setExportPagesOpen] = useState(false);
 
   const commitName = (draft: string) => {
     const next = draft.trim() || 'Untitled Design';
@@ -96,6 +98,7 @@ export function TopBar() {
         <button className="tool-button" onClick={() => exportSvg()} title="Export editable SVG subset"><FileDown size={16} /> SVG</button>
         <button className="tool-button" onClick={() => void exportDesign('png', exportScale)} title="Export PNG"><ImageDown size={16} /> PNG</button>
         <button className="tool-button" onClick={() => void exportDesign('jpeg', exportScale)} title="Export JPEG"><Download size={16} /> JPEG</button>
+        <button className="tool-button" onClick={() => setExportPagesOpen(true)} title="Export page images as ZIP"><Download size={16} /> ZIP</button>
       </div>
 
       <input
@@ -108,7 +111,8 @@ export function TopBar() {
           event.currentTarget.value = '';
         }}
       />
-      {formatDialogOpen && <FormatPresetDialog mode="document" onClose={() => setFormatDialogOpen(false)} onApply={(selection) => execute({ type: 'preset.createDocument', payload: { ...selection } as Record<string, unknown> })} />}
+      {formatDialogOpen && <Suspense fallback={null}><FormatPresetDialog mode="document" onClose={() => setFormatDialogOpen(false)} onApply={(selection) => execute({ type: 'preset.createDocument', payload: { ...selection } as Record<string, unknown> })} /></Suspense>}
+      {exportPagesOpen && <Suspense fallback={null}><ExportPagesDialog onClose={() => setExportPagesOpen(false)} /></Suspense>}
     </header>
   );
 }

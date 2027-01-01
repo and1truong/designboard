@@ -1643,3 +1643,94 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+.variant-preset-grid {
+  margin: 16px 0 10px;
+}
+
+.variant-preset-card {
+  position: relative;
+  text-align: left;
+}
+
+.variant-preset-card input,
+.export-page-card input {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+}
+
+.export-pages-dialog {
+  max-width: 760px;
+}
+
+.export-options-row {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  margin: 14px 0;
+}
+
+.export-options-row label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.export-options-row select {
+  min-width: 130px;
+}
+
+.export-warning {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.export-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.export-page-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 8px;
+  cursor: pointer;
+  background: white;
+  text-align: center;
+}
+
+.export-page-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.export-page-card strong {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.export-page-card span {
+  color: var(--muted);
+  font-size: 10px;
+}

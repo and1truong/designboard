@@ -138,8 +138,11 @@ export async function renderDocumentImage(
   format: HeadlessImageFormat,
   scale = 1,
   outputPath?: string,
+  pageId?: string,
 ): Promise<Buffer> {
-  const frame = getPageFrame(document);
+  if (pageId && !document.pages.some((page) => page.id === pageId)) throw new Error(`Page not found: ${pageId}`);
+  const frame = getPageFrame(document, pageId);
+  const renderDocument = pageId ? { ...document, activePageId: pageId } : document;
   const session = await createHeadlessRenderSession(frame.width, frame.height, scale);
   try {
     const dataUrl = await session.page.evaluate(async ({ document: designDocument, format: imageFormat, scale: multiplier }) => {
@@ -148,7 +151,7 @@ export async function renderDocumentImage(
       }).__wrivenRenderDocument;
       if (!render) throw new Error('Headless Fabric render harness did not initialize');
       return await render(designDocument, imageFormat, multiplier);
-    }, { document, format, scale });
+    }, { document: renderDocument, format, scale });
     const buffer = Buffer.from(dataUrl.split(',')[1], 'base64');
     if (outputPath) await writeFile(outputPath, buffer);
     return buffer;
@@ -157,7 +160,7 @@ export async function renderDocumentImage(
   }
 }
 
-export async function renderDocumentFile(inputPath: string, outputPath: string, format: HeadlessImageFormat, scale: number): Promise<void> {
+export async function renderDocumentFile(inputPath: string, outputPath: string, format: HeadlessImageFormat, scale: number, pageId?: string): Promise<void> {
   const document = await loadDocument(inputPath);
-  await renderDocumentImage(document, format, scale, outputPath);
+  await renderDocumentImage(document, format, scale, outputPath, pageId);
 }

@@ -177,6 +177,11 @@ export const COMMAND_REGISTRY: readonly CommandDefinition[] = [
     examplePayload: { presetId: 'x-post', id: 'page_1' }, gui: directGui('src/components/Viewport.tsx', 'Duplicate to format picker executes this canonical command', 'preset.duplicatePage'),
   }),
   defineCommand({
+    type: 'preset.createVariants', description: 'Create multiple independent format variants from one source page in a single undoable mutation, preserving editable layers and image aspect ratio.',
+    payloadSchema: z.looseObject({ id: optionalId, sourceId: optionalId, presetIds: z.array(id).min(1) }),
+    examplePayload: { id: 'page_1', presetIds: ['x-post', 'facebook-cover'] }, gui: directGui('src/components/CreateVariantsDialog.tsx', 'Batch variants dialog executes this canonical command once for all selected presets', 'preset.createVariants'),
+  }),
+  defineCommand({
     type: 'template.apply', description: 'Replace the document with a built-in template rendered with variable values.',
     payloadSchema: z.looseObject({ template: templateIdSchema.optional(), width: numberValue.optional(), height: numberValue.optional(), variables: z.record(z.string(), z.unknown()).optional() }),
     examplePayload: { template: 'promo', variables: { headline: 'New collection' } }, gui: directGui('src/stores/editorStore.ts'),

@@ -69,6 +69,10 @@ wrivenStudio.execute({
   payload: { presetId: 'x-post', id: 'page_1' },
 })
 wrivenStudio.execute({
+  type: 'preset.createVariants',
+  payload: { id: 'page_1', presetIds: ['x-post', 'facebook-cover'] },
+})
+wrivenStudio.execute({
   type: 'page.reorder',
   payload: { id: 'page_1', index: 1 },
 })
@@ -88,6 +92,8 @@ wrivenStudio.execute({ type: 'svg.export', payload: {} })
 wrivenStudio.performance() // renderer sync/reuse timings and counters
 await wrivenStudio.preview(768)
 await wrivenStudio.exportPng(2)
+await wrivenStudio.exportPng(1, 'page_1')
+await wrivenStudio.exportPagesZip({ format: 'png', multiplier: 1, pageIds: ['page_1'] })
 
 // Animation workflows
 wrivenStudio.setAnimation('headline', { preset: 'slide-up', durationMs: 700, easing: 'ease-out' })
@@ -127,7 +133,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 
 ## Editor capabilities
 
-- Social format presets: stable/versioned Instagram, Facebook, X and Story catalog entries expose pixel dimensions, aspect ratios, source/check-date metadata and editor-only safe areas. The New document/Create page/Duplicate-to-format pickers support presets or custom dimensions plus editable blank/promo/quote/product starter layouts; agents use `preset.list`, `preset.createDocument`, `preset.addPage` and `preset.duplicatePage`. Actual page dimensions persist in the document, so later catalog updates do not mutate old designs. Instagram-only multi-page documents warn when mixed carousel aspect ratios would produce inconsistent carousel exports.
+- Social format presets: stable/versioned Instagram, Facebook, X and Story catalog entries expose pixel dimensions, aspect ratios, source/check-date metadata and editor-only safe areas. The New document/Create page/Duplicate-to-format pickers support presets or custom dimensions plus editable blank/promo/quote/product starter layouts; agents use `preset.list`, `preset.createDocument`, `preset.addPage`, `preset.duplicatePage` and one-undo batch `preset.createVariants`. Actual page dimensions persist in the document, so later catalog updates do not mutate old designs. Instagram-only multi-page documents warn when mixed carousel aspect ratios would produce inconsistent carousel exports; validation also warns when meaningful text/role content extends outside a preset safe area. The export-pages dialog previews pages and downloads current/selected/all pages as ordered uniquely named PNG or JPEG files inside a ZIP; SDK exposes the same ZIP bytes, and CLI/MCP can render a requested page ID headlessly.
 - Mixed-size multi-page documents: page add/select/rename/update/reorder/duplicate/delete, backward-compatible JSON inheritance, raster page thumbnails, drag reorder, and agent commands `page.add`, `page.select`, `page.rename`, `page.update`, `page.reorder`, `page.duplicate`, `page.delete`. `document.width/height/background` are defaults; optional per-page overrides control the active artboard, validation/layout, thumbnails, browser export, SVG export, WebM export, MCP preview and headless page rendering.
 - Canvas artboard with zoom, pan, fit, click insertion, inline text editing, multi-select drag/resize/rotate, smart snapping and alignment guides.
 - Rich text inside one text element: semantic UTF-16 `styleRanges` support per-range font family/size/weight/color/italic/underline through `text.format`; inline GUI selection supports Ctrl/Cmd+B/I/U, ranges survive content edits, wrapping, resize, save/reload and undo.
@@ -146,7 +152,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 - Finite object animation metadata and preview: fade, slide, zoom and spin presets with duration/delay/easing/loop, editable through GUI or `animation.set`/`animation.clear`; page playback and Chromium WebM export through MediaRecorder.
 - Renderer performance hardening: selection changes use direct Fabric selection synchronization instead of a document rebuild, document sync reuses unchanged Fabric objects by semantic fingerprint + geometry check, and image-object construction caches decoded image elements per asset payload. `wrivenStudio.performance()` exposes sync timing/reuse counters.
 - SVG import/export initial editable subset: `rect`, `circle`, `ellipse`, `line`, single-style text, nested groups, solid colors, visibility, `translate`/`scale`/`rotate` transforms and basic viewBox aspect-ratio mapping. Exported Wriven SVG carries metadata so supported layers re-import as independently editable semantic elements; gradients/rich text/images/shadows/animation/flip and unsupported SVG elements/attributes are warned or skipped rather than silently upgraded. Import is atomic and rejects scripts, event handlers, `foreignObject`, doctype/entities, `javascript:` URLs and external href/paint/style references.
-- Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x.
+- Local autosave/open/save JSON and PNG/JPEG export at 1x, 2x, or 3x. Browser export supports active-page files and multi-page ZIP archives; CLI/MCP support `--page-id`/`pageId` headless rendering.
 
 ## CLI
 
@@ -161,6 +167,7 @@ npm run design -- inspect poster.design.json
 npm run design -- validate poster.design.json
 npm run design -- commands
 npm run design -- render poster.design.json --output poster.png
+npm run design -- render poster.design.json --output page.png --page-id page_1
 ```
 
 `commands` prints the canonical machine-readable command registry: descriptions, payload JSON schemas, examples, surface mappings and test evidence. `apply` supports batch transactions with rollback and one-step undo semantics in the core. `asset.import` accepts either `asset.dataUrl` or a local `asset.path` that the CLI embeds as a data URL.

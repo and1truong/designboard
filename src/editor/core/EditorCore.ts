@@ -21,7 +21,7 @@ import { validatePayloadForCommand } from './commandRegistry';
 import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRanges, type RichTextStyleKey, type TextStyleRange } from '../models/textStyles';
 import { normalizeShapeGradient } from '../models/paint';
 import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
-import { createPresetDocument, createPresetPagePayload, findFormatPreset, getFormatPreset, instantiateTemplateElements, listFormatPresets, scaleElementsToFrame } from '../presets';
+import { createPresetDocument, createPresetPagePayload, findFormatPreset, getFormatPreset, instantiateTemplateElements, listFormatPresets, safeAreaForPage, scaleElementsToFrame } from '../presets';
 
 export type CommandPayload = Record<string, unknown>;
 
@@ -69,7 +69,7 @@ export interface InspectionElement {
 }
 
 export interface ValidationIssue {
-  code: 'OUT_OF_BOUNDS' | 'TEXT_OVERFLOW' | 'MISSING_ASSET' | 'LOW_CONTRAST' | 'OVERLAPPING_ELEMENTS' | 'MIXED_CAROUSEL_RATIO';
+  code: 'OUT_OF_BOUNDS' | 'TEXT_OVERFLOW' | 'MISSING_ASSET' | 'LOW_CONTRAST' | 'OVERLAPPING_ELEMENTS' | 'MIXED_CAROUSEL_RATIO' | 'OUTSIDE_SAFE_AREA';
   elementId?: string;
   otherElementId?: string;
   severity: 'error' | 'warning';
@@ -389,7 +389,7 @@ export class EditorCore {
     };
   }
 
-  validate(checks: string[] = ['out-of-bounds', 'text-overflow', 'missing-assets', 'low-contrast', 'overlapping-elements', 'mixed-carousel-ratio']) {
+  validate(checks: string[] = ['out-of-bounds', 'text-overflow', 'missing-assets', 'low-contrast', 'overlapping-elements', 'mixed-carousel-ratio', 'safe-area']) {
     const issues: ValidationIssue[] = [];
     const check = (name: string) => checks.includes(name);
 
@@ -473,6 +473,27 @@ export class EditorCore {
     }
 
 
+    if (check('safe-area')) {
+      for (const page of this.document.pages) {
+        const safeArea = safeAreaForPage(page);
+        if (!safeArea) continue;
+        for (const element of getPageElements(this.document, page.id)) {
+          if (!element.visible || element.role === 'background' || element.role === 'decoration') continue;
+          const outside = element.x < safeArea.x
+            || element.y < safeArea.y
+            || element.x + element.width > safeArea.x + safeArea.width
+            || element.y + element.height > safeArea.y + safeArea.height;
+          if (!outside) continue;
+          issues.push({
+            code: 'OUTSIDE_SAFE_AREA',
+            elementId: element.id,
+            severity: 'warning',
+            message: `${element.name ?? element.id} extends outside ${safeArea.label}`,
+          });
+        }
+      }
+    }
+
     if (check('mixed-carousel-ratio')) {
       const instagramPages = this.document.pages.filter((page) => page.presetId?.startsWith('instagram-'));
       if (instagramPages.length > 1 && instagramPages.length === this.document.pages.length) {
@@ -513,6 +534,54 @@ export class EditorCore {
     }
 
     return { valid: !issues.some((issue) => issue.severity === 'error'), issues };
+  }
+
+  private duplicatePageToFormat(payload: CommandPayload): { page: unknown; activePageId: string; elements: DesignElement[]; preset: ReturnType<typeof findFormatPreset>; scale: number } {
+    const target = formatTarget(payload);
+    const sourceId = String(payload.id ?? getActivePageId(this.document));
+    const source = this.document.pages.find((page) => page.id === sourceId);
+    if (!source) throw new Error(`Page not found: ${sourceId}`);
+    const id = String(payload.newId ?? createId('page'));
+    if (this.document.pages.some((page) => page.id === id)) throw new Error(`Duplicate page id: ${id}`);
+    const targetName = target.preset?.name ?? `Custom ${target.width} × ${target.height}`;
+    const page = {
+      ...structuredClone(source),
+      id,
+      name: String(payload.name ?? `${source.name} · ${targetName}`),
+      width: target.width,
+      height: target.height,
+      ...(target.preset ? { presetId: target.preset.id, presetVersion: target.preset.version } : {}),
+    };
+    if (!target.preset) {
+      delete page.presetId;
+      delete page.presetVersion;
+    }
+    if (payload.background !== undefined) page.background = String(payload.background);
+    const sourceFrame = getPageFrame(this.document, sourceId);
+    const targetFrame = { id, width: target.width, height: target.height, background: page.background ?? sourceFrame.background };
+    const groupMap = new Map<string, string>();
+    const takenElementIds = new Set(this.document.elements.map((element) => element.id));
+    const takenGroupIds = new Set(this.document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
+    const copied = getPageElements(this.document, sourceId).map((element) => {
+      const copy = cloneElement(element);
+      copy.id = createUniqueId(element.type, takenElementIds);
+      takenElementIds.add(copy.id);
+      copy.pageId = id;
+      if (copy.groupId) {
+        if (!groupMap.has(copy.groupId)) {
+          const groupId = createUniqueId('group', takenGroupIds);
+          takenGroupIds.add(groupId);
+          groupMap.set(copy.groupId, groupId);
+        }
+        copy.groupId = groupMap.get(copy.groupId);
+      }
+      return copy;
+    });
+    const copies = scaleElementsToFrame(copied, sourceFrame, targetFrame);
+    this.document.pages.push(page);
+    this.document.elements.push(...copies);
+    this.document.activePageId = id;
+    return { page, activePageId: id, elements: copies.map(cloneElement), preset: target.preset, scale: Math.min(target.width / sourceFrame.width, target.height / sourceFrame.height) };
   }
 
   private applyCommand(command: EditorCommand): unknown {
@@ -577,52 +646,22 @@ export class EditorCore {
         this.document.activePageId = id;
         return { page, activePageId: id, elements: copies.map(cloneElement), preset: target.preset };
       }
-      case 'preset.duplicatePage': {
-        const target = formatTarget(payload);
-        const sourceId = String(payload.id ?? getActivePageId(this.document));
-        const source = this.document.pages.find((page) => page.id === sourceId);
-        if (!source) throw new Error(`Page not found: ${sourceId}`);
-        const id = String(payload.newId ?? createId('page'));
-        if (this.document.pages.some((page) => page.id === id)) throw new Error(`Duplicate page id: ${id}`);
-        const targetName = target.preset?.name ?? `Custom ${target.width} × ${target.height}`;
-        const page = {
-          ...structuredClone(source),
-          id,
-          name: String(payload.name ?? `${source.name} · ${targetName}`),
-          width: target.width,
-          height: target.height,
-          ...(target.preset ? { presetId: target.preset.id, presetVersion: target.preset.version } : {}),
+      case 'preset.duplicatePage':
+        return this.duplicatePageToFormat(payload);
+      case 'preset.createVariants': {
+        const sourceId = String(payload.id ?? payload.sourceId ?? getActivePageId(this.document));
+        if (!this.document.pages.some((page) => page.id === sourceId)) throw new Error(`Page not found: ${sourceId}`);
+        const rawPresetIds = Array.isArray(payload.presetIds) ? payload.presetIds : [];
+        const presetIds = [...new Set(rawPresetIds.map((presetId) => String(presetId)))];
+        if (!presetIds.length) throw new Error('preset.createVariants requires at least one presetId');
+        for (const presetId of presetIds) formatTarget({ presetId });
+        const variants = presetIds.map((presetId) => this.duplicatePageToFormat({ presetId, id: sourceId }));
+        return {
+          sourcePageId: sourceId,
+          activePageId: variants[variants.length - 1]?.activePageId,
+          variantCount: variants.length,
+          variants,
         };
-        if (!target.preset) {
-          delete page.presetId;
-          delete page.presetVersion;
-        }
-        if (payload.background !== undefined) page.background = String(payload.background);
-        const sourceFrame = getPageFrame(this.document, sourceId);
-        const targetFrame = { id, width: target.width, height: target.height, background: page.background ?? sourceFrame.background };
-        const groupMap = new Map<string, string>();
-        const takenElementIds = new Set(this.document.elements.map((element) => element.id));
-        const takenGroupIds = new Set(this.document.elements.flatMap((element) => element.groupId ? [element.groupId] : []));
-        const copied = getPageElements(this.document, sourceId).map((element) => {
-          const copy = cloneElement(element);
-          copy.id = createUniqueId(element.type, takenElementIds);
-          takenElementIds.add(copy.id);
-          copy.pageId = id;
-          if (copy.groupId) {
-            if (!groupMap.has(copy.groupId)) {
-              const groupId = createUniqueId('group', takenGroupIds);
-              takenGroupIds.add(groupId);
-              groupMap.set(copy.groupId, groupId);
-            }
-            copy.groupId = groupMap.get(copy.groupId);
-          }
-          return copy;
-        });
-        const copies = scaleElementsToFrame(copied, sourceFrame, targetFrame);
-        this.document.pages.push(page);
-        this.document.elements.push(...copies);
-        this.document.activePageId = id;
-        return { page, activePageId: id, elements: copies.map(cloneElement), preset: target.preset, scale: Math.min(target.width / sourceFrame.width, target.height / sourceFrame.height) };
       }
       case 'template.apply': {
         const template = String(payload.template ?? 'blank') as TemplateId;

@@ -2563,4 +2563,82 @@ describe('Wriven Studio browser regression', () => {
   }, 90000);
 
 
+
+  it('creates batch format variants, adjusts crop, and exports selected pages ZIP through GUI and agent parity', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const studio = (window as any).wrivenStudio;
+      for (const command of [
+        { type: 'preset.createDocument', payload: { presetId: 'instagram-square', template: 'blank', name: 'Batch campaign' } },
+        { type: 'asset.import', payload: { asset: { id: 'batch_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } },
+        { type: 'element.create', payload: { id: 'batch_image', type: 'image', assetId: 'batch_asset', x: 100, y: 160, width: 400, height: 300, cropX: 2, cropY: 4, cropWidth: 70, cropHeight: 60 } },
+        { type: 'element.create', payload: { id: 'batch_headline', type: 'text', content: 'Chiến dịch Tết', x: 0, y: 0, width: 600, height: 80, fontSize: 48, role: 'headline' } },
+      ]) {
+        const result = studio.execute(command);
+        if (!result.ok) throw new Error(`${command.type}: ${result.error}`);
+      }
+    });
+    const sourceBefore = await page.evaluate(() => (window as any).wrivenStudio.getDocument().elements);
+
+    await page.getByTitle('Create format variants').click();
+    expect(await page.locator('.format-dialog').textContent()).toContain('one undoable step');
+    await page.getByLabel('Select Instagram / Facebook Story').click();
+    await page.getByRole('button', { name: 'Create 3 variants' }).click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 4);
+
+    let doc = await documentState(page);
+    expect(doc.elements.filter((element: any) => element.pageId === 'page_1')).toEqual(sourceBefore);
+    const variants = doc.pages.slice(1);
+    expect(variants.map((page: any) => page.presetId)).toEqual(['x-post', 'facebook-cover', 'social-story']);
+    const xPage = variants.find((page: any) => page.presetId === 'x-post');
+    const xImage = doc.elements.find((element: any) => element.pageId === xPage.id && element.type === 'image');
+    expect(xImage.width / xImage.height).toBeCloseTo(400 / 300, 3);
+    expect(xImage).toMatchObject({ cropX: 2, cropY: 4, cropWidth: 70, cropHeight: 60 });
+    const safeValidation = await page.evaluate(() => (window as any).wrivenStudio.validate(['safe-area']));
+    expect(safeValidation.issues.some((issue: any) => issue.code === 'OUTSIDE_SAFE_AREA')).toBe(true);
+
+    await page.getByTitle('Undo (Ctrl+Z)').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 1);
+    expect((await documentState(page)).elements).toEqual(sourceBefore);
+    await page.getByTitle('Redo (Ctrl+Shift+Z)').click();
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().pages.length === 4);
+
+    await page.locator(`[data-page-id="${xPage.id}"]`).click();
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().activePageId === id, xPage.id);
+    await clickScene(page, 600, 250);
+    await page.waitForFunction(() => [...document.querySelectorAll('label')].some((label) => label.textContent?.includes('Crop X')));
+    await page.getByLabel('Crop X').fill('10');
+    await page.getByLabel('Crop X').press('Enter');
+    await page.waitForFunction((id) => {
+      const current = (window as any).wrivenStudio.getDocument();
+      return current.elements.find((element: any) => element.pageId === id && element.type === 'image')?.cropX === 10;
+    }, xPage.id);
+
+    await page.getByTitle('Export page images as ZIP').click();
+    expect(await page.locator('.export-pages-dialog').textContent()).toContain('safe-area warning');
+    expect(await page.locator('.export-page-card').count()).toBe(4);
+    await page.getByLabel('Export scope').selectOption('selected');
+    await page.locator('.export-page-card[data-page-id="page_1"] input').click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download ZIP' }).click();
+    const download = await downloadPromise;
+    const zipPath = join(cloudDirectory, 'batch-pages.zip');
+    await download.saveAs(zipPath);
+    const zip = await readFile(zipPath);
+    expect(zip.subarray(0, 2).toString()).toBe('PK');
+    const firstName = zip.indexOf(Buffer.from('01-instagram-post-carousel-square'));
+    const secondName = zip.indexOf(Buffer.from('02-instagram-post-carousel-square-x-post'));
+    expect(firstName).toBeGreaterThan(0);
+    expect(secondName).toBeGreaterThan(firstName);
+
+    const agentZip = await page.evaluate((pageId) => (window as any).wrivenStudio.exportPagesZip({ format: 'jpeg', multiplier: 1, pageIds: ['page_1', pageId] }), xPage.id);
+    expect(agentZip.mimeType).toBe('application/zip');
+    expect(agentZip.dataUrl.startsWith('data:application/zip;base64,')).toBe(true);
+    expect(agentZip.files).toHaveLength(2);
+    expect(agentZip.files.every((file: any) => file.name.endsWith('.jpg'))).toBe(true);
+    expect(new Set(agentZip.files.map((file: any) => file.name)).size).toBe(2);
+
+    await page.close();
+  }, 90000);
+
 });

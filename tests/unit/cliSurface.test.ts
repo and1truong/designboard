@@ -25,7 +25,7 @@ describe('design CLI audit surface', () => {
   it('exports the canonical machine-readable command registry', async () => {
     const result = await runCli(['commands']);
     const registry = JSON.parse(result.stdout);
-    expect(registry).toHaveLength(59);
+    expect(registry).toHaveLength(60);
     expect(registry.find((item: { type: string }) => item.type === 'layout.distribute')).toMatchObject({
       description: expect.any(String),
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
@@ -140,6 +140,7 @@ describe('design CLI audit surface', () => {
         { type: 'page.add', payload: { id: 'page_tall', name: 'Tall page', width: 400, height: 700, background: '#102030' } },
         { type: 'element.create', payload: { id: 'tall_box', type: 'rectangle', pageId: 'page_tall', x: 30, y: 30, width: 120, height: 90, fill: '#EF4444' } },
         { type: 'page.reorder', payload: { id: 'page_tall', index: 0 } },
+        { type: 'page.select', payload: { id: 'page_1' } },
       ],
     }), 'utf8');
 
@@ -157,6 +158,12 @@ describe('design CLI audit surface', () => {
     }
     expect(dimensions).toEqual([[400, 700], [800, 600]]);
     expect(await readdir(outputDir)).toHaveLength(2);
+
+    const pageOutput = join(directory, 'tall-by-id.png');
+    const byId = await runCli(['render', input, '--output', pageOutput, '--page-id', 'page_tall']);
+    expect(JSON.parse(byId.stdout)).toMatchObject({ ok: true, pageId: 'page_tall' });
+    const pagePng = await readFile(pageOutput);
+    expect([pagePng.readUInt32BE(16), pagePng.readUInt32BE(20)]).toEqual([400, 700]);
   }, 60000);
 
 

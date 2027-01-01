@@ -22,7 +22,9 @@ export interface WrivenStudioSdk {
   undo: () => boolean;
   redo: () => boolean;
   preview: (width?: number) => Promise<string>;
-  exportPng: (multiplier?: number) => Promise<string>;
+  exportPng: (multiplier?: number, pageId?: string) => Promise<string>;
+  exportJpeg: (multiplier?: number, pageId?: string) => Promise<string>;
+  exportPagesZip: (options?: { format?: 'png' | 'jpeg'; multiplier?: number; pageIds?: string[] }) => Promise<{ dataUrl: string; mimeType: string; files: Array<{ pageId: string; name: string; width: number; height: number }> }>;
   exportAnimationWebm: () => Promise<{ dataUrl: string; durationMs: number; mimeType: string }>;
   collaboration: {
     state: () => unknown;
@@ -66,9 +68,24 @@ export function createStudioSdk(): WrivenStudioSdk {
       return changed;
     },
     preview: (width = 768) => useEditorStore.getState().renderPreview(width),
-    exportPng: (multiplier = 1) => {
+    exportPng: (multiplier = 1, pageId) => {
       const state = useEditorStore.getState();
-      return import('./services/ExportService').then(({ exportService }) => exportService.render(state.document, 'png', multiplier));
+      return import('./services/ExportService').then(({ exportService }) => exportService.render(state.document, 'png', multiplier, pageId));
+    },
+    exportJpeg: (multiplier = 1, pageId) => {
+      const state = useEditorStore.getState();
+      return import('./services/ExportService').then(({ exportService }) => exportService.render(state.document, 'jpeg', multiplier, pageId));
+    },
+    exportPagesZip: async (options = {}) => {
+      const state = useEditorStore.getState();
+      const [{ exportService }, { bytesToBase64 }] = await Promise.all([import('./services/ExportService'), import('./services/zipArchive')]);
+      const format = options.format ?? 'png';
+      const result = await exportService.createPagesZip(state.document, format, options.multiplier ?? 1, options.pageIds);
+      return {
+        dataUrl: `data:application/zip;base64,${bytesToBase64(result.bytes)}`,
+        mimeType: 'application/zip',
+        files: result.files,
+      };
     },
     exportAnimationWebm: async () => {
       const state = useEditorStore.getState();

@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Copy, CopyPlus, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Copy, CopyPlus, Layers, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { PageStrip } from './PageStrip';
-import { FormatPresetDialog } from './FormatPresetDialog';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
 import { useEditorStore } from '../stores/editorStore';
+
+const FormatPresetDialog = lazy(() => import('./FormatPresetDialog').then((module) => ({ default: module.FormatPresetDialog })));
+const CreateVariantsDialog = lazy(() => import('./CreateVariantsDialog').then((module) => ({ default: module.CreateVariantsDialog })));
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -25,6 +27,7 @@ export function Viewport() {
   const [validation, setValidation] = useState<ReturnType<typeof validateDesign> | undefined>();
   const [preview, setPreview] = useState<string | undefined>();
   const [duplicateFormatOpen, setDuplicateFormatOpen] = useState(false);
+  const [variantsOpen, setVariantsOpen] = useState(false);
 
   useEffect(() => {
     installStudioSdk();
@@ -188,6 +191,7 @@ export function Viewport() {
         <button className="icon-button small" onClick={() => execute({ type: 'page.add', payload: {} })} title="Add page"><Plus size={14} /></button>
         <button className="icon-button small" onClick={() => execute({ type: 'page.duplicate', payload: {} })} title="Duplicate page"><Copy size={14} /></button>
         <button className="icon-button small" onClick={() => setDuplicateFormatOpen(true)} title="Duplicate to format"><CopyPlus size={14} /></button>
+        <button className="icon-button small" onClick={() => setVariantsOpen(true)} title="Create format variants"><Layers size={14} /></button>
         <button className="icon-button small" onClick={() => {
           const id = getActivePageId(document);
           const current = document.pages.find((page) => page.id === id)?.name ?? '';
@@ -210,7 +214,8 @@ export function Viewport() {
         }} title="Fit to screen"><Maximize size={15} /></button>
       </div>
 
-      {duplicateFormatOpen && <FormatPresetDialog mode="duplicate-page" onClose={() => setDuplicateFormatOpen(false)} onApply={(selection) => execute({ type: 'preset.duplicatePage', payload: { ...selection } as Record<string, unknown> })} />}
+      {duplicateFormatOpen && <Suspense fallback={null}><FormatPresetDialog mode="duplicate-page" onClose={() => setDuplicateFormatOpen(false)} onApply={(selection) => execute({ type: 'preset.duplicatePage', payload: { ...selection } as Record<string, unknown> })} /></Suspense>}
+      {variantsOpen && <Suspense fallback={null}><CreateVariantsDialog sourcePageId={getActivePageId(document)} onClose={() => setVariantsOpen(false)} /></Suspense>}
 
       {validation && (
         <div className="validation-popover">

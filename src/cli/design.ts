@@ -43,7 +43,7 @@ Usage:
   design apply poster.design.json commands.json --output poster.design.json
   design bulk poster.design.json rows.csv --output bulk.design.json
   design bind poster.design.json rows.csv --output bound.design.json
-  design render poster.design.json --output poster.png [--format png|jpeg] [--scale 1]
+  design render poster.design.json --output poster.png [--format png|jpeg] [--scale 1] [--page-id page_1]
   design render bulk.design.json --all-pages --output-dir exports/pages [--scale 1]
 
 commands.json can be either an array of commands or:
@@ -212,8 +212,9 @@ async function main(): Promise<void> {
       console.log(JSON.stringify({ ok: true, outputDir, format: formatOption, scale, pages: outputs.length, outputs }, null, 2));
       return;
     }
-    await renderDocumentFile(input, output, formatOption, scale);
-    console.log(JSON.stringify({ ok: true, output, format: formatOption, scale }, null, 2));
+    const pageId = typeof options['page-id'] === 'string' ? String(options['page-id']) : undefined;
+    await renderDocumentFile(input, output, formatOption, scale, pageId);
+    console.log(JSON.stringify({ ok: true, output, format: formatOption, scale, pageId }, null, 2));
     return;
   }
 

@@ -1,11 +1,13 @@
 import { StaticCanvas } from 'fabric';
-import { getActivePageId, getPageElements, getPageFrame, type DesignDocument } from '../models/document';
+import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignPage } from '../models/document';
 import { createFabricObject } from '../renderer/fabricObjects';
+import { createZipArchive, dataUrlToBytes, sanitizeExportName } from './zipArchive';
 
 export type ExportFormat = 'png' | 'jpeg';
 
 export class ExportService {
   async render(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageId = getActivePageId(document)): Promise<string> {
+    if (!document.pages.some((page) => page.id === pageId)) throw new Error(`Page not found: ${pageId}`);
     const frame = getPageFrame(document, pageId);
     const host = window.document.createElement('canvas');
     host.width = frame.width;
@@ -33,12 +35,57 @@ export class ExportService {
     return dataUrl;
   }
 
-  async exportFile(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1): Promise<void> {
-    const dataUrl = await this.render(document, format, multiplier);
+  async exportFile(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageId?: string): Promise<void> {
+    const dataUrl = await this.render(document, format, multiplier, pageId);
     const anchor = window.document.createElement('a');
     anchor.href = dataUrl;
     anchor.download = `${document.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/-+/g, '-').toLowerCase() || 'wriven-design'}@${multiplier}x.${format === 'jpeg' ? 'jpg' : 'png'}`;
     anchor.click();
+  }
+
+  selectPages(document: DesignDocument, pageIds?: readonly string[]): DesignPage[] {
+    if (!pageIds?.length) return [...document.pages];
+    for (const pageId of pageIds) {
+      if (!document.pages.some((page) => page.id === pageId)) throw new Error(`Page not found: ${pageId}`);
+    }
+    const wanted = new Set(pageIds);
+    return document.pages.filter((page) => wanted.has(page.id));
+  }
+
+  async renderPageFiles(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageIds?: readonly string[]): Promise<Array<{ pageId: string; name: string; dataUrl: string; width: number; height: number }>> {
+    const extension = format === 'jpeg' ? 'jpg' : 'png';
+    const files: Array<{ pageId: string; name: string; dataUrl: string; width: number; height: number }> = [];
+    const pages = this.selectPages(document, pageIds);
+    for (const page of pages) {
+      const index = document.pages.findIndex((candidate) => candidate.id === page.id);
+      const frame = getPageFrame(document, page.id);
+      const dataUrl = await this.render(document, format, multiplier, page.id);
+      files.push({
+        pageId: page.id,
+        name: `${String(index + 1).padStart(2, '0')}-${sanitizeExportName(page.name)}.${extension}`,
+        dataUrl,
+        width: Math.round(frame.width * multiplier),
+        height: Math.round(frame.height * multiplier),
+      });
+    }
+    return files;
+  }
+
+  async createPagesZip(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageIds?: readonly string[]): Promise<{ bytes: Uint8Array; files: Array<{ pageId: string; name: string; width: number; height: number }> }> {
+    const rendered = await this.renderPageFiles(document, format, multiplier, pageIds);
+    const bytes = createZipArchive(rendered.map((file) => ({ name: file.name, data: dataUrlToBytes(file.dataUrl) })));
+    return { bytes, files: rendered.map(({ pageId, name, width, height }) => ({ pageId, name, width, height })) };
+  }
+
+  async exportPagesZip(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageIds?: readonly string[]): Promise<void> {
+    const { bytes } = await this.createPagesZip(document, format, multiplier, pageIds);
+    const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const anchor = window.document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${document.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/-+/g, '-').toLowerCase() || 'wriven-design'}-pages.zip`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
 

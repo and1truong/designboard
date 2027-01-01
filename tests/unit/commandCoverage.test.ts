@@ -64,6 +64,7 @@ describe('EditorCore command coverage audit', () => {
       { type: 'data.apply', payload: { row: { headline: 'BOUND HEADLINE' } } },
       { type: 'preset.addPage', payload: { presetId: 'x-post', template: 'blank', id: 'page_x' } },
       { type: 'preset.duplicatePage', payload: { presetId: 'facebook-cover', id: 'page_1', newId: 'page_cover' } },
+      { type: 'preset.createVariants', payload: { id: 'page_1', presetIds: ['instagram-portrait', 'social-story'] } },
       { type: 'page.duplicate', payload: { id: 'page_1', newId: 'page_copy', name: 'Copied page' } },
       { type: 'page.delete', payload: { id: 'page_copy' } },
       { type: 'element.delete', payload: { id: 'shape_a_copy' } },
@@ -90,7 +91,7 @@ describe('EditorCore command coverage audit', () => {
 
     const executed = expectAllOk(core, commands);
     const expected = [...CORE_COMMAND_TYPES];
-    expect(expected).toHaveLength(59);
+    expect(expected).toHaveLength(60);
     expect(new Set(executed)).toEqual(new Set(expected));
   });
 

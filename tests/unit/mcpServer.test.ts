@@ -51,7 +51,7 @@ describe('Wriven design MCP server', () => {
     ]));
 
     const registry = payload(await client.callTool({ name: 'list_commands', arguments: {} }));
-    expect(registry).toHaveLength(59);
+    expect(registry).toHaveLength(60);
     expect(registry.find((item: { type: string }) => item.type === 'transform.flip')).toMatchObject({
       payloadJsonSchema: expect.objectContaining({ type: 'object' }),
       surfaces: expect.objectContaining({ mcp: expect.objectContaining({ support: 'generic' }) }),
@@ -188,4 +188,39 @@ describe('Wriven design MCP server', () => {
     expect(failed.results).toHaveLength(2);
     expect(await readFile(documentPath, 'utf8')).toBe(before);
   }, 30000);
+  it('creates multi-format variants atomically and exports a requested page ID', async () => {
+    const documentPath = join(directory, 'variants.design.json');
+    const pngPath = join(directory, 'variant-x.png');
+    await client.callTool({ name: 'create_document', arguments: { outputPath: documentPath, width: 1080, height: 1080, name: 'MCP variants' } });
+    const applied = payload(await client.callTool({
+      name: 'apply_transaction',
+      arguments: {
+        documentPath,
+        name: 'Create MCP format variants',
+        commands: [
+          { type: 'element.create', payload: { id: 'source_text', type: 'text', content: 'MCP variants', x: 100, y: 100, width: 600, height: 100, fontSize: 54, role: 'headline' } },
+          { type: 'preset.createVariants', payload: { id: 'page_1', presetIds: ['x-post', 'facebook-cover'] } },
+        ],
+      },
+    }));
+    expect(applied.ok).toBe(true);
+    const inspected = payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }));
+    expect(inspected.pageCount).toBe(3);
+    expect(inspected.elementCount).toBe(3);
+    expect(inspected.pages.map((page: { presetId?: string }) => page.presetId)).toEqual([undefined, 'x-post', 'facebook-cover']);
+    const xPage = inspected.pages.find((page: { presetId?: string }) => page.presetId === 'x-post');
+
+    const exported = payload(await client.callTool({
+      name: 'export_png',
+      arguments: { documentPath, outputPath: pngPath, scale: 1, pageId: xPage.id },
+    }));
+    expect(exported).toMatchObject({ ok: true, pageId: xPage.id });
+    const png = await readFile(pngPath);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1600, 900]);
+
+    const undone = payload(await client.callTool({ name: 'undo', arguments: { documentPath } }));
+    expect(undone.changed).toBe(true);
+    expect(payload(await client.callTool({ name: 'inspect_document', arguments: { documentPath } }))).toMatchObject({ pageCount: 1, elementCount: 0 });
+  }, 30000);
+
 });

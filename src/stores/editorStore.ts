@@ -86,8 +86,9 @@ interface EditorState {
   openDocumentJson: (json: string) => boolean;
   downloadDocument: () => void;
   saveLocal: () => Promise<void>;
-  exportDesign: (format: ExportFormat, multiplier?: number) => Promise<void>;
-  renderPreview: (width?: number) => Promise<string>;
+  exportDesign: (format: ExportFormat, multiplier?: number, pageId?: string) => Promise<void>;
+  exportPagesZip: (format: ExportFormat, multiplier?: number, pageIds?: string[]) => Promise<void>;
+  renderPreview: (width?: number, pageId?: string) => Promise<string>;
   playAnimation: (ids?: string[]) => number;
   stopAnimation: () => void;
   exportAnimationWebm: () => Promise<boolean>;
@@ -834,16 +835,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
-  exportDesign: async (format, multiplier = 1) => {
+  exportDesign: async (format, multiplier = 1, pageId) => {
     const { exportService } = await import('../editor/services/ExportService');
-    await exportService.exportFile(get().document, format, multiplier);
+    await exportService.exportFile(get().document, format, multiplier, pageId);
   },
 
-  renderPreview: async (width = 768) => {
-    const document = get().document;
-    const frame = getPageFrame(document);
+  exportPagesZip: async (format, multiplier = 1, pageIds) => {
     const { exportService } = await import('../editor/services/ExportService');
-    return exportService.render(document, 'png', width / frame.width);
+    await exportService.exportPagesZip(get().document, format, multiplier, pageIds);
+  },
+
+  renderPreview: async (width = 768, pageId) => {
+    const document = get().document;
+    const frame = getPageFrame(document, pageId);
+    const { exportService } = await import('../editor/services/ExportService');
+    return exportService.render(document, 'png', width / frame.width, pageId);
   },
 
   playAnimation: (ids) => renderer?.playAnimations(ids) ?? 0,

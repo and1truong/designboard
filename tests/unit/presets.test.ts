@@ -130,3 +130,63 @@ describe('format presets', () => {
     expect(changed?.presetVersion).toBeUndefined();
   });
 });
+
+describe('multi-format variants and safe-area validation', () => {
+  it('creates independent variants in one undoable command while preserving the source and image aspect ratio', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080, 'Batch campaign'));
+    core.execute({ type: 'asset.import', payload: { asset: { id: 'asset_batch', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } });
+    core.execute({ type: 'element.create', payload: { id: 'source_image', type: 'image', assetId: 'asset_batch', x: 100, y: 160, width: 400, height: 300, cropX: 4, cropY: 8, cropWidth: 70, cropHeight: 60 } });
+    core.execute({ type: 'element.create', payload: { id: 'source_headline', type: 'text', content: 'Ưu đãi Tết', x: 160, y: 640, width: 720, height: 90, fontSize: 54, role: 'headline' } });
+    const sourceBefore = getPageElements(core.getDocument(), 'page_1').map((element) => structuredClone(element));
+
+    const result = core.execute({ type: 'preset.createVariants', payload: { id: 'page_1', presetIds: ['x-post', 'social-story', 'facebook-cover'] } });
+    expect(result).toMatchObject({ ok: true });
+    expect((result.data as { variantCount: number }).variantCount).toBe(3);
+    const document = core.getDocument();
+    expect(document.pages).toHaveLength(4);
+    expect(getPageElements(document, 'page_1')).toEqual(sourceBefore);
+    const variants = document.pages.slice(1);
+    expect(variants.map((page) => page.presetId)).toEqual(['x-post', 'social-story', 'facebook-cover']);
+    expect(document.activePageId).toBe(variants[variants.length - 1].id);
+    expect(new Set(getPageElements(document, variants[0].id).map((element) => element.id)).size).toBe(2);
+    expect(new Set(document.elements.map((element) => element.id)).size).toBe(document.elements.length);
+
+    for (const page of variants) {
+      const image = getPageElements(document, page.id).find((element) => element.type === 'image');
+      expect(image).toBeDefined();
+      expect(image?.width / image?.height).toBeCloseTo(400 / 300, 3);
+      expect(image).toMatchObject({ cropX: 4, cropY: 8, cropWidth: 70, cropHeight: 60 });
+    }
+
+    expect(core.undo()).toBe(true);
+    expect(core.getDocument().pages).toHaveLength(1);
+    expect(getPageElements(core.getDocument(), 'page_1')).toEqual(sourceBefore);
+  });
+
+  it('keeps batch variant creation atomic when any preset is invalid', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080, 'Atomic batch'));
+    const before = core.getDocument();
+    const result = core.execute({ type: 'preset.createVariants', payload: { id: 'page_1', presetIds: ['x-post', 'not-a-preset'] } });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('Unknown format preset');
+    expect(core.getDocument()).toEqual(before);
+    expect(core.getDocument().pages).toHaveLength(1);
+  });
+
+  it('warns for meaningful content outside preset safe areas without flagging full-bleed backgrounds', () => {
+    const core = new EditorCore(createEmptyDocument(1080, 1080, 'Safe warnings'));
+    core.execute({ type: 'preset.addPage', payload: { presetId: 'social-story', id: 'story' } });
+    core.execute({ type: 'element.create', payload: { id: 'bleed', type: 'rectangle', pageId: 'story', x: 0, y: 0, width: 1080, height: 1920, fill: '#111827', role: 'background' } });
+    core.execute({ type: 'element.create', payload: { id: 'safe_text', type: 'text', pageId: 'story', content: 'Inside', x: 100, y: 300, width: 300, height: 80, fontSize: 36 } });
+    core.execute({ type: 'asset.import', payload: { asset: { id: 'safe_asset', name: 'pixel.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 100, height: 80 } } });
+    core.execute({ type: 'element.create', payload: { id: 'safe_image', type: 'image', pageId: 'story', assetId: 'safe_asset', x: 100, y: 500, width: 200, height: 160 } });
+    expect(core.validate(['safe-area']).issues.filter((issue) => issue.code === 'OUTSIDE_SAFE_AREA')).toHaveLength(0);
+
+    core.execute({ type: 'element.update', payload: { id: 'safe_text', y: 40 } });
+    core.execute({ type: 'element.update', payload: { id: 'safe_image', x: 20 } });
+    const issues = core.validate(['safe-area']).issues.filter((issue) => issue.code === 'OUTSIDE_SAFE_AREA');
+    expect(issues).toHaveLength(2);
+    expect(issues.map((issue) => issue.elementId)).toEqual(['safe_text', 'safe_image']);
+    expect(issues[0]).toMatchObject({ severity: 'warning' });
+  });
+});
