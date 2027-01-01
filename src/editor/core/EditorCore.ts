@@ -1698,7 +1698,19 @@ export class EditorCore {
     if (index < 0) throw new Error(`Element not found: ${id}`);
     const previous = this.document.elements[index];
     const next = patchElement(previous, patch);
-    markComponentOverrides(next, patch);
+    // Only fields that actually change count as overrides — canvas drags carry a full
+    // position/size/rotation patch even when only x/y moved.
+    const previousRecord = previous as unknown as Record<string, unknown>;
+    const changedPatch: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
+      const current = previousRecord[key];
+      if (typeof value === 'number' && typeof current === 'number') {
+        if (Math.abs(value - current) > 0.51) changedPatch[key] = value;
+      } else if (JSON.stringify(value ?? null) !== JSON.stringify(current ?? null)) {
+        changedPatch[key] = value;
+      }
+    }
+    markComponentOverrides(next, changedPatch);
     unlinkTokenReferencesForPatch(next, patch as Record<string, unknown>, this.document.tokens);
     if (previous.type === 'layout' && next.type === 'layout' && patch.padding !== undefined) {
       next.padding = layoutPaddingFromPayload(patch.padding, previous.padding);
