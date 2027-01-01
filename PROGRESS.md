@@ -2,6 +2,13 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #64 autosave conflict elimination DONE (App v88 / alpha.54, port 4260)
+
+- DONE: while the realtime room is connected, the client skips REST snapshot autosave for cloud designs — the server already persists every validated op, so snapshot saves only raced the advancing server revision and produced 409 noise. Autosave resumes automatically when the socket drops, covering offline edits.
+- Evidence: production recording `rec-6648c9e5` PASS — 57s of alternating two-tab GUI editing with **0 HTTP 409s, 0 autosave POSTs, 0 errors ≥400**; after full reload + reopen, all 10 object ids byte-identical in both tabs; console 0/0/0.
+- Design note: local-only undo in a realtime session still diverges the local copy from the server document by design (documented in #62) — reload restores the server state.
+- Commit `5f491a8`. Chi tiết probe của #43 ở entry trước.
+
 ## 2027-01-02 — #43 headed/headless raster mismatch INVESTIGATED + closed (decision: same-mode exact is the standard)
 
 - Findings (probe: 400×200 doc, Inter text + rectangle, production App v87): node-canvas, headless chromium and headless+lcd exports are byte-identical (SHA `e41092394ca63efb`); headed chromium is deterministic run-to-run but different (`fe815b4b5a813aca`). Neither `--disable-lcd-text`, `--font-render-hinting=none|slight|full`, `--disable-gpu`, `--disable-gpu-compositing` change anything; swiftshader produces a third distinct output. Modern chromium ignores these flags.
