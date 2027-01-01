@@ -328,8 +328,16 @@ async function saveCloudSnapshot(userId: string, document: DesignDocument, works
     ? workspaceId
     : existingSummary ? existingSummary.workspaceId ?? null : state.cloudWorkspaceId;
   const summary = await cloudService.saveDesign(document, baseRevision, resolvedWorkspaceId);
-  applyCloudSaveSuccess(userId, document, summary);
-  return summary;
+  const workspace = resolvedWorkspaceId ? state.cloudWorkspaces.find((item) => item.id === resolvedWorkspaceId) : undefined;
+  const enrichedSummary: CloudDesignSummary = {
+    ...summary,
+    ownerId: summary.ownerId ?? userId,
+    workspaceId: summary.workspaceId ?? resolvedWorkspaceId ?? null,
+    workspaceName: summary.workspaceName ?? workspace?.name ?? null,
+    workspaceRole: summary.workspaceRole ?? workspace?.role,
+  };
+  applyCloudSaveSuccess(userId, document, enrichedSummary);
+  return enrichedSummary;
 }
 
 function queueCloudAutosave(userId: string, document: DesignDocument): void {
