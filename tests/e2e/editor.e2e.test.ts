@@ -1927,7 +1927,7 @@ describe('Wriven Studio browser regression', () => {
     expect(baseline.metrics.canvasHeight).toBe(300);
     expect(baseline.metrics.inkPixels).toBeGreaterThan(1000);
 
-    await page.locator('.properties-content label:has-text("Style") select').first().selectOption('italic');
+    await page.getByLabel('Style', { exact: true }).selectOption('italic');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.fontStyle === 'italic');
     const italic = await exportMetrics();
     expect(italic.dataUrl).not.toBe(baseline.dataUrl);
@@ -1937,14 +1937,14 @@ describe('Wriven Studio browser regression', () => {
     const underlined = await exportMetrics();
     expect(underlined.metrics.inkPixels).toBeGreaterThan(italic.metrics.inkPixels);
 
-    const spacing = page.locator('.properties-content label:has-text("Spacing") input[type="number"]').first();
+    const spacing = page.getByLabel('Spacing', { exact: true });
     await spacing.fill('4');
     await spacing.press('Enter');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.letterSpacing === 4);
     const spaced = await exportMetrics();
     expect(spaced.metrics.width).toBeGreaterThan(underlined.metrics.width + 20);
 
-    const lineHeight = page.locator('.properties-content label:has-text("Line") input[type="number"]').first();
+    const lineHeight = page.getByLabel('Line', { exact: true });
     await lineHeight.fill('1.5');
     await lineHeight.press('Enter');
     await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === 'typography_text')?.lineHeight === 1.5);

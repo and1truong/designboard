@@ -91,7 +91,7 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
         </label>
         <label className="field compact">
           <span>Family</span>
-          <select value={element.fontFamily} onChange={(event) => update({ fontFamily: event.target.value })}>
+          <select aria-label="Family" value={element.fontFamily} onChange={(event) => update({ fontFamily: event.target.value })}>
             <option value="Inter">Inter</option>
             <option value="Arial">Arial</option>
             <option value="Georgia">Georgia</option>
@@ -102,14 +102,14 @@ function TextProperties({ element, update }: { element: TextElement; update: (pa
       <div className="field-grid">
         <label className="field compact">
           <span>Style</span>
-          <select value={element.fontStyle} onChange={(event) => update({ fontStyle: event.target.value })}>
+          <select aria-label="Style" value={element.fontStyle} onChange={(event) => update({ fontStyle: event.target.value })}>
             <option value="normal">Normal</option>
             <option value="italic">Italic</option>
           </select>
         </label>
         <label className="field compact checkbox-field">
           <span>Underline</span>
-          <input type="checkbox" checked={element.underline} onChange={(event) => update({ underline: event.target.checked })} />
+          <input type="checkbox" aria-label="Underline" checked={element.underline} onChange={(event) => update({ underline: event.target.checked })} />
         </label>
       </div>
       <div className="field-grid">

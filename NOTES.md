@@ -40,6 +40,10 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
+- #53 — Nested component instances and lifecycle management: https://github.com/and1truong/designboard/issues/53
+- #52 — Positional master propagation semantics for components: https://github.com/and1truong/designboard/issues/52
+- #51 — Component override reset/reconcile UX: https://github.com/and1truong/designboard/issues/51
+- #50 — Round-trip component/design-token metadata through SVG: https://github.com/and1truong/designboard/issues/50
 - #49 — Define grouped elements inside auto-layout frames: https://github.com/and1truong/designboard/issues/49
 - #48 — Recursive duplication semantics for auto-layout frames: https://github.com/and1truong/designboard/issues/48
 - #47 — Round-trip auto-layout metadata through SVG: https://github.com/and1truong/designboard/issues/47
@@ -66,6 +70,14 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
 
+## Component/design-token implementation notes từ C7
+
+- Component instances vẫn là flat editable elements; master definition nodes nằm trong top-level `components` và không render trực tiếp. Đừng chuyển sang nested scene graph nếu chưa redesign copy/paste/render/history semantics.
+- Derived patch order là tokens → component propagation → auto-layout solver trong cùng mutation/transaction. Đổi thứ tự này có thể làm token overwrite override hoặc layout measure stale geometry.
+- `x/y` không propagate vì là placement của instance; positional master layout semantics là #52. `width/height/rotation` và visual/text fields non-positional propagate trừ khi override.
+- Direct concrete edit unlink token reference tương ứng; direct instance edit thêm propagated field names vào `componentOverrides`. Hiện chưa có reset override UX (#51).
+- SVG export materialize concrete layers và warning mất component/token references; metadata roundtrip là #50.
+
 ## Auto-layout implementation notes từ C6
 
 - Auto layout là element `layout` persistent trong flat list, không lồng nhau; `children` là ordered references theo ID và child vẫn editable độc lập. Một child chỉ thuộc một layout và phải cùng page; schema validate duplicate/self/missing/nested/cross-page/duplicate-owner. Frame resize/direction không tự grow container khi fixed children vượt inner bounds; overflow là trạng thái cần validation, không phải implicit resize. Long text giữ semantic height fixed cho tới khi user/agent đổi height, nên overlap được báo `TEXT_OVERFLOW` thay vì auto-measure/reflow theo glyph raster.
@@ -74,7 +86,7 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - Default fill/stroke opacity của auto-layout frame là 0 để bọc selection không làm đổi visual artifact. Nếu muốn frame visible phải chỉnh explicit fill/stroke opacity.
 - Copy/paste, page duplication/format duplication và bulk generation phải remap layout child IDs. `element.duplicate` một layout hiện vẫn tạo frame rỗng; recursive semantics ở #48. Grouped members hiện được xem là flat children độc lập và có thể conflict với solver khi drag group; atomic group semantics/validation ở #49.
 - SVG export hiện skip persistent layout container và warning, children vẫn export editable; metadata roundtrip ở #47.
-- `PropertiesPanel` hiện lazy-load cùng Advanced/vector/dialog panels để giữ initial gzip dưới 300k sau C6. Nếu inline lại phải chạy `npm run check:bundle`.
+- `PropertiesPanel`/`Sidebar` hiện lazy-load cùng Advanced/vector/dialog panels để giữ initial gzip dưới 300k sau C6. Nếu inline lại phải chạy `npm run check:bundle`.
 
 ## Vector/Bézier implementation notes từ C5
 
