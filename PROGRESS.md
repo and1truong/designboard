@@ -2,6 +2,15 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #32 SVG import/export fidelity expansion — DONE
+
+- Status: **DONE**. Production **App v77 / alpha.49 / port 4249**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
+- Implementation: polygon/polyline import thành editable vector layers (path synthesis); extended path commands H/V lineto, Q/T quadratic→cubic elevation (T reflection), S smooth cubic; arcs vẫn skip với warning; linear/radial gradient export thành SVG `<linearGradient>`/`<radialGradient>` defs + exact `data-wriven-gradient` metadata round-trip; native third-party gradient import approximate (angle/position mapping); normalized control offsets clamped vào schema bounds ±2 cho degenerate geometry.
+- Bugs fixed trong validation: `data-wriven-gradient` lẫn vào fallback chain của x trong path/text import (NaN x/y) — fix `5bdc384`; degenerate flat curve inflate normalized controls — clamp thay vì bbox inflation sau khi bbox inflation phá round-trip fidelity.
+- Validation: full suite **26 files / 251 tests pass**; lint pass; build 0 TS errors; bundle gzip 207.80 kB (< 300 kB budget).
+- Production evidence (rec-fa20c14e, SDK exactly 1.0.0-alpha.49): polygon/polyline editable với đúng fill/stroke; H/V/Q/T purple curve editable 5 points; gradient round-trip identical type/angle/stops và visually graduated (không flatten solid); warnings intact — `<image>` skip + arc skip hiện trong UI warning dialog; script SVG bị reject atomic, document unchanged exact; console errors/warnings/page errors = 0/0/0.
+- Commits: implementation `3204999`, fix `5bdc384`. Follow-up scope còn lại (image embedding, arcs, filters, rich text spans, clipping, exact flip matrices) ticket hóa ở #58.
+
 ## 2027-01-02 — #53 component lifecycle + nested component instances — DONE
 
 - Status: **DONE**. Production **App v76 / alpha.48 / port 4248**.
