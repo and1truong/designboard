@@ -399,7 +399,12 @@ function scheduleAutosave(document: DesignDocument) {
         const cloudUser = state.cloudUser;
         if (cloudUser && state.cloudAutoSync) {
           const fingerprint = cloudDocumentFingerprint(document);
-          if (storedCloudFingerprint(cloudUser.id, document.id) !== fingerprint) {
+          // #64: while the realtime room is connected, every mutation is already
+          // persisted server-side per-op — REST snapshot autosave would only race the
+          // advancing server revision and produce 409 noise. When the socket drops,
+          // autosave resumes so local edits made offline still reach the server.
+          const realtimeActive = Boolean(getActivePresenceClient()?.connected);
+          if (!realtimeActive && storedCloudFingerprint(cloudUser.id, document.id) !== fingerprint) {
             queueCloudAutosave(cloudUser.id, document);
           }
         }
