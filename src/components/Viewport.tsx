@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, CopyPlus, Layers, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
+import { VectorEditingOverlay, type VectorNodeSelection } from './VectorEditingOverlay';
 import { PageStrip } from './PageStrip';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
@@ -18,6 +19,8 @@ export function Viewport() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<FabricRenderer | undefined>(undefined);
+  const vectorNodeSelectionRef = useRef<VectorNodeSelection | undefined>(undefined);
+  const [rendererInstance, setRendererInstance] = useState<FabricRenderer | undefined>(undefined);
   const document = useEditorStore((state) => state.document);
   const zoom = useEditorStore((state) => state.zoom);
   const selectedIds = useEditorStore((state) => state.selectedIds);
@@ -51,6 +54,7 @@ export function Viewport() {
       onTextEditingChange: (id) => useEditorStore.getState().setRichTextTarget(id),
     });
     rendererRef.current = renderer;
+    setRendererInstance(renderer);
     useEditorStore.getState().registerRenderer(renderer);
 
     let didInitialFit = false;
@@ -72,6 +76,7 @@ export function Viewport() {
       useEditorStore.getState().registerRenderer(undefined);
       renderer.dispose();
       rendererRef.current = undefined;
+      setRendererInstance(undefined);
     };
   }, []);
 
@@ -142,8 +147,23 @@ export function Viewport() {
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
+        const nodeSelection = vectorNodeSelectionRef.current;
+        const vector = nodeSelection ? state.document.elements.find((element) => element.id === nodeSelection.id) : undefined;
+        if (nodeSelection && vector?.type === 'vector' && state.selectedIds.includes(vector.id)) {
+          const result = state.execute({ type: 'vector.deleteNode', payload: { id: vector.id, index: nodeSelection.index } });
+          if (result.ok) vectorNodeSelectionRef.current = undefined;
+          return;
+        }
         state.deleteSelected();
         return;
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && key === 'c' && state.selectedIds.length === 1) {
+        const vector = state.document.elements.find((element) => element.id === state.selectedIds[0]);
+        if (vector?.type === 'vector') {
+          event.preventDefault();
+          state.execute({ type: 'vector.setClosed', payload: { id: vector.id, closed: !vector.closed } });
+          return;
+        }
       }
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === 'v') state.setActiveTool('select');
@@ -164,6 +184,10 @@ export function Viewport() {
     if (!renderer) return;
     renderer.setZoom(renderer.getZoom() * factor);
   };
+
+  const handleVectorNodeSelection = useCallback((selection: VectorNodeSelection | undefined) => {
+    vectorNodeSelectionRef.current = selection;
+  }, []);
 
   const runValidation = () => {
     const result = validateDesign();
@@ -187,6 +211,7 @@ export function Viewport() {
     <main className="viewport-shell">
       <div ref={hostRef} className="canvas-host">
         <canvas ref={canvasRef} />
+        <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} onNodeSelectionChange={handleVectorNodeSelection} />
       </div>
 
       <PageStrip />

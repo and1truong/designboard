@@ -1290,6 +1290,7 @@ export function PropertiesPanel() {
                 <input aria-label="Closed path" type="checkbox" checked={selected.closed} onChange={(event) => execute({ type: 'vector.setClosed', payload: { id: selected.id, closed: event.target.checked } })} />
               </label>
               <button className="mini-button" onClick={() => setVectorEditorOpen(true)}>Edit vector nodes</button>
+              <p className="helper-text">Canvas: drag nodes directly. Click a node for Bézier handles; Delete removes the selected node; C toggles open/closed.</p>
             </>
           )}
           {selected.type === 'image' && <ImageProperties element={selected} update={update} />}

@@ -1288,6 +1288,133 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('edits vector nodes and Bézier handles directly on canvas under zoom pan and rotation', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 320, height: 240, name: 'vector-direct-regression' } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.getByTitle('Vector (P)').click();
+    await clickScene(page, 160, 120);
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.type === 'vector'));
+    let doc = await documentState(page);
+    const vector = doc.elements.find((element: any) => element.type === 'vector');
+    const initialPoints = structuredClone(vector.points);
+    const overlay = page.getByTestId('vector-editing-overlay');
+    await overlay.waitFor({ state: 'visible' });
+    await page.getByTestId('vector-node-0').waitFor({ state: 'visible' });
+
+    const dragOverlayPoint = async (testId: string, dx: number, dy: number) => {
+      const target = page.getByTestId(testId);
+      await target.waitFor({ state: 'visible' });
+      const box = await target.boundingBox();
+      if (!box) throw new Error(`Missing overlay target ${testId}`);
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + dx, cy + dy, { steps: 8 });
+      await page.mouse.up();
+    };
+
+    const zoom = async () => Number(await page.locator('.zoom-value').getAttribute('data-zoom'));
+
+    await dragOverlayPoint('vector-node-0', 40 * await zoom(), 20 * await zoom());
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return Math.abs(element?.points?.[0]?.x - 0.6667) < 0.01 && Math.abs(element?.points?.[0]?.y - 0.1111) < 0.01;
+    }, vector.id);
+    doc = await documentState(page);
+    expect(elementById(doc, vector.id).points).toHaveLength(3);
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(({ id, expected }) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return JSON.stringify(element?.points) === JSON.stringify(expected);
+    }, { id: vector.id, expected: initialPoints });
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return Math.abs(element?.points?.[0]?.x - 0.6667) < 0.01;
+    }, vector.id);
+
+    await page.getByTestId('vector-handle-out-0').waitFor({ state: 'visible' });
+    await dragOverlayPoint('vector-handle-out-0', 20 * await zoom(), -30 * await zoom());
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return Math.abs(element?.points?.[0]?.outX - 0.2433) < 0.01 && Math.abs(element?.points?.[0]?.outY + 0.1667) < 0.01;
+    }, vector.id);
+
+    await page.keyboard.press('c');
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.closed === false, vector.id);
+    await page.keyboard.press('c');
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.closed === true, vector.id);
+
+    await page.evaluate((id) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id, rotation: 30 } });
+      if (!result.ok) throw new Error(result.error);
+    }, vector.id);
+    await page.getByTitle('Zoom out').click();
+    await page.waitForTimeout(120);
+
+    const emptyPoint = await page.evaluate(() => {
+      const rect = (document.querySelector('.upper-canvas') as HTMLCanvasElement).getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    await page.keyboard.down('Space');
+    await page.mouse.move(emptyPoint.x, emptyPoint.y);
+    await page.mouse.down();
+    await page.mouse.move(emptyPoint.x - 42, emptyPoint.y - 28, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(160);
+
+    doc = await documentState(page);
+    const rotatedVector = elementById(doc, vector.id);
+    const beforePoint = structuredClone(rotatedVector.points[0]);
+    const dxViewport = 35;
+    const dyViewport = -25;
+    await dragOverlayPoint('vector-node-0', dxViewport, dyViewport);
+    const zoomAfterPan = await zoom();
+    const sceneDx = dxViewport / zoomAfterPan;
+    const sceneDy = dyViewport / zoomAfterPan;
+    const radians = 30 * Math.PI / 180;
+    const localDx = sceneDx * Math.cos(radians) + sceneDy * Math.sin(radians);
+    const localDy = -sceneDx * Math.sin(radians) + sceneDy * Math.cos(radians);
+    const expectedX = Math.max(0, Math.min(1, beforePoint.x + localDx / rotatedVector.width));
+    const expectedY = Math.max(0, Math.min(1, beforePoint.y + localDy / rotatedVector.height));
+    await page.waitForFunction(({ id, expectedX, expectedY }) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return Math.abs(element?.points?.[0]?.x - expectedX) < 0.015 && Math.abs(element?.points?.[0]?.y - expectedY) < 0.015;
+    }, { id: vector.id, expectedX, expectedY });
+
+    await page.getByTestId('vector-node-0').click();
+    await page.keyboard.press('c');
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.closed === false, vector.id);
+    await page.keyboard.press('Delete');
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.points?.length === 2, vector.id);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.points?.length === 3, vector.id);
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.waitForFunction((id) => (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id)?.points?.length === 2, vector.id);
+
+    await page.getByTitle('Save locally').click();
+    await page.waitForTimeout(250);
+    const savedDocument = await documentState(page);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('.upper-canvas');
+    await page.waitForFunction(() => typeof (window as any).wrivenStudio?.inspect === 'function');
+    await page.waitForFunction((expected) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === expected.id);
+      return element?.points?.length === expected.points && element?.rotation === expected.rotation;
+    }, { id: vector.id, points: 2, rotation: 30 });
+    doc = await documentState(page);
+    const persisted = elementById(doc, vector.id);
+    expect(persisted.points).toEqual(elementById(savedDocument, vector.id).points);
+    expect(persisted.closed).toBe(false);
+    await page.context().close();
+  }, 45000);
+
   it('edits image mask, pan and adjustments through the GUI with agent and render parity', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(300, 200, 'C3 image edit regression');

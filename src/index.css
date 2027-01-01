@@ -438,6 +438,49 @@ button:disabled {
   background-color: #e8eaee;
 }
 
+
+.vector-editing-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.vector-editing-overlay .vector-node,
+.vector-editing-overlay .vector-handle {
+  pointer-events: auto;
+  vector-effect: non-scaling-stroke;
+}
+
+.vector-editing-overlay .vector-node {
+  fill: #ffffff;
+  stroke: #6366f1;
+  stroke-width: 2;
+  cursor: move;
+}
+
+.vector-editing-overlay .vector-node.selected {
+  fill: #6366f1;
+  stroke: #ffffff;
+}
+
+.vector-editing-overlay .vector-handle {
+  fill: #f59e0b;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  cursor: crosshair;
+}
+
+.vector-editing-overlay .vector-handle-line {
+  stroke: #f59e0b;
+  stroke-width: 1.25;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
 .canvas-host canvas {
   display: block;
 }
