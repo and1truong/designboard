@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production final hiện là App v51 port `4224` recording pass. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
+**C8 · DONE — AI visual critique offline/mock.** Implementation `88f0507`, browser workflow `1c4c2cf`, CLI/MCP surfaces `8e6a616`, release/deploy `f708cfb`; production App v49 port `4222` recording pass; UX follow-up #56 fixed trong `64df870`/`59bf084`; browser multi-page/contrast follow-up #54 fixed trong `79709d2`, release/deploy `4cc9d1f` và production hiện là App v52 port `4225` recording pass sau UX follow-up #39. `design.critique` là read-only core command trả findings gắn element ID và canonical repair command suggestions; visual repair service ngoài core dùng offline provider + raster preview, whitelist safe commands, retest tối đa 3 rounds và rollback original document khi thất bại. Browser raster evaluator giờ evaluate mọi page với per-page dimensions và contrast trên uniform backing; evaluated raster contrast supersede structural artboard-only false positives. GUI/CLI/MCP parity pass; registry hiện 79 commands. Controlled production browser export vs shared headless CLI byte-identical. Follow-up còn lại là external multimodal provider #55. Mục C1–C8 hiện đã hoàn thành; các việc tiếp theo là tickets/tech debt hoặc quyết định scope mới.
 
 **C7 · DONE — components và design tokens.** Implementation `c1cb78c`, regression `3af05c4`/`009616f`, validation hardening `017b43e`, release/deploy `07fead5`; production App v48 port `4221` recording pass. Color/text-style tokens và hidden component master definitions propagate vào flat editable instances; direct concrete edit unlink token reference, direct instance edit lưu per-field `componentOverrides`, detach nguyên instance và undo re-link atomic. Registry hiện 78 commands với 8 canonical token/component commands qua SDK/CLI/MCP generic surfaces. Controlled production headless-browser export vs shared headless CLI byte-identical. Follow-ups là SVG metadata roundtrip #50, override reset UX #51, positional propagation semantics #52 và nested/lifecycle management #53. Mục tiếp theo là C8 AI visual critique/LLM.
 
@@ -37,7 +37,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `4cc9d1f Release alpha.27 multi-page visual critique` (alpha.27), production App v51 port `4224`; v50 port `4223` đã stop sau traffic switch
+- Commit production đang chạy: `0fe6fd3 Release alpha.28 validation status copy` (alpha.28), production App v52 port `4225`; v51 port `4224` đã stop sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
@@ -104,6 +104,15 @@ Phạm vi đợt này: critique offline/mock trước, không gọi model ngoài
 - Recording `/home/ubuntu/screencasts/rec-679842c5-c50e-4312-8ae0-ec6ffc5e1689/rec-679842c5-c50e-4312-8ae0-ec6ffc5e1689-edited.mp4`, SHA256 `15a6c7c23200e73d489178fe4348f00eca4ecacb6da23dd623e4a6468f4a3c48`.
 - Machine results `/home/ubuntu/wriven-v51-multipage-critique-results.json`, SHA256 `c3ad136cd3bbde984bcf7d5bc3bd197f31c3eaa5c7aabf3659916e1f9247ec63`; composite `/home/ubuntu/screenshots/wriven_v51_multipage_contrast_composite.png`, SHA256 `d932848b28237a2e37ad990959b5ebd9f3f678718a7e68a8d7c9b90d074d54b4`.
 - Issue [#54](https://github.com/and1truong/designboard/issues/54) đã đóng kèm evidence. Non-blocking `OVERLAPPING_ELEMENTS` warning vẫn hiện khi full-page backing cố ý overlap text; warnings không fail visual critique.
+
+### Production follow-up evidence App v52 · issue #39
+
+- Implementation `69db417`, release/deploy `0fe6fd3`, alpha.28, production App v52 port `4225`; v51 port `4224` stopped sau traffic switch. Validation popover giờ phân biệt clean valid, warning-only valid và error states: warning-only title exact `Document hợp lệ — có 1 cảnh báo`, clean title `Document hợp lệ`, clean copy nói rõ không có lỗi/cảnh báo validation.
+- Browser regression mới trong mixed-size OUT_OF_BOUNDS fixture PASS trong 5.487s; full suite alpha.28 PASS **25/25 files, 216/216 tests** trong **173.07s**; bundle budget **299,661/300,000 bytes**.
+- Production recording trên `http://127.0.0.1:4225` pass: SDK `1.0.0-alpha.28`; warning-only rectangle fixture hiện exact title + row `OUT_OF_BOUNDS`, clean replacement document hiện plain valid title/copy và preview image. Console errors/warnings/page errors **0/0/0**; `/api/health` HTTP 200.
+- Recording `/home/ubuntu/screencasts/rec-04c58f2f-ce68-4980-a3e1-97566a46a243/rec-04c58f2f-ce68-4980-a3e1-97566a46a243-edited.mp4`, SHA256 `47ee0f521e1c98f9bf685b88a1970531b64373c13e3f6678c69dc28881c2da8e`.
+- Machine results `/home/ubuntu/wriven-v52-validation-results.json`, SHA256 `28f999cfad2176b66991499e6819c84c56c3870e838230129889799e3184955e`; composite `/home/ubuntu/screenshots/wriven_v52_validation_composite.png`, SHA256 `bca309a5faa1edeba8712b1fefc6eb1ff4b9a987e1c69f48f30825da199e87c2`.
+- Issue [#39](https://github.com/and1truong/designboard/issues/39) đã đóng kèm evidence.
 
 ### Giới hạn/chưa nghiệm thu trong phạm vi này
 

@@ -40,7 +40,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 
 ## Tickets đang mở
 
-Các ticket đã đóng gần nhất: #54 browser multi-page/raster contrast critique, #56 critique finding persistence, #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
+Các ticket đã đóng gần nhất: #39 warning-aware validation summary, #54 browser multi-page/raster contrast critique, #56 critique finding persistence, #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
 - #55 — External multimodal visual critique provider decision/integration: https://github.com/and1truong/designboard/issues/55
@@ -54,7 +54,6 @@ Các ticket đã đóng gần nhất: #54 browser multi-page/raster contrast cri
 - #46 — Direct canvas interaction for auto-layout frames and child reordering: https://github.com/and1truong/designboard/issues/46
 - #45 — Support nested auto-layout containers: https://github.com/and1truong/designboard/issues/45
 - #44 — Direct canvas vector node and Bézier handle editing UX: https://github.com/and1truong/designboard/issues/44
-- #39 — Clarify validation summary when only warnings are present: https://github.com/and1truong/designboard/issues/39
 - #41 — Cloud design rows ellipsize long workspace metadata: https://github.com/and1truong/designboard/issues/41
 - #32 — Expand SVG import/export fidelity beyond initial subset: https://github.com/and1truong/designboard/issues/32
 - #31 — Invalid or empty mutation commands can report success/create undo history: https://github.com/and1truong/designboard/issues/31
