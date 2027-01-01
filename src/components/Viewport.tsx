@@ -20,6 +20,7 @@ export function Viewport() {
   const hostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<FabricRenderer | undefined>(undefined);
   const vectorNodeSelectionRef = useRef<VectorNodeSelection | undefined>(undefined);
+  const [vectorNodeSelection, setVectorNodeSelection] = useState<VectorNodeSelection | undefined>(undefined);
   const [rendererInstance, setRendererInstance] = useState<FabricRenderer | undefined>(undefined);
   const document = useEditorStore((state) => state.document);
   const zoom = useEditorStore((state) => state.zoom);
@@ -152,7 +153,14 @@ export function Viewport() {
         const vector = nodeSelection ? state.document.elements.find((element) => element.id === nodeSelection.id) : undefined;
         if (nodeSelection && vector?.type === 'vector' && state.selectedIds.includes(vector.id)) {
           const result = state.execute({ type: 'vector.deleteNode', payload: { id: vector.id, index: nodeSelection.index } });
-          if (result.ok) vectorNodeSelectionRef.current = undefined;
+          if (result.ok) {
+            const nextVector = useEditorStore.getState().document.elements.find((element) => element.id === vector.id);
+            const nextSelection = nextVector?.type === 'vector' && nextVector.points.length
+              ? { id: vector.id, index: Math.min(nodeSelection.index, nextVector.points.length - 1) }
+              : undefined;
+            vectorNodeSelectionRef.current = nextSelection;
+            setVectorNodeSelection(nextSelection);
+          }
           return;
         }
         state.deleteSelected();
@@ -188,6 +196,7 @@ export function Viewport() {
 
   const handleVectorNodeSelection = useCallback((selection: VectorNodeSelection | undefined) => {
     vectorNodeSelectionRef.current = selection;
+    setVectorNodeSelection(selection);
   }, []);
 
   const runValidation = () => {
@@ -213,7 +222,7 @@ export function Viewport() {
     <main className="viewport-shell">
       <div ref={hostRef} className="canvas-host">
         <canvas ref={canvasRef} />
-        {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} onNodeSelectionChange={handleVectorNodeSelection} />}
+        {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} selectedNodeIndex={vectorNodeSelection?.id === selectedIds[0] ? vectorNodeSelection.index : undefined} onNodeSelectionChange={handleVectorNodeSelection} />}
       </div>
 
       <PageStrip />

@@ -113,9 +113,11 @@ function replacePoint(points: VectorPoints, index: number, replace: (point: Vect
 
 export function VectorEditingOverlay({
   renderer,
+  selectedNodeIndex,
   onNodeSelectionChange,
 }: {
   renderer: FabricRenderer | undefined;
+  selectedNodeIndex: number | undefined;
   onNodeSelectionChange: (selection: VectorNodeSelection | undefined) => void;
 }) {
   const document = useEditorStore((state) => state.document);
@@ -124,7 +126,6 @@ export function VectorEditingOverlay({
   const execute = useEditorStore((state) => state.execute);
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<DragState | undefined>(undefined);
-  const [selectedNodeIndex, setSelectedNodeIndex] = useState<number | undefined>();
   const transform = useViewportTransform(renderer);
 
   const vector = useMemo(() => {
@@ -136,7 +137,6 @@ export function VectorEditingOverlay({
   if (!vector || !renderer) return null;
 
   const selectNode = (index: number) => {
-    setSelectedNodeIndex(index);
     onNodeSelectionChange({ id: vector.id, index });
   };
 
