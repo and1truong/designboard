@@ -47,7 +47,8 @@ function PageThumbnail({ document, page }: { document: DesignDocument; page: Des
     }
     let cancelled = false;
     setDataUrl(undefined);
-    void exportService.render(document, 'png', scale, page.id)
+    void (window.document.fonts?.ready ?? Promise.resolve())
+      .then(() => exportService.render(document, 'png', scale, page.id))
       .then((rendered) => {
         if (cancelled) return;
         rememberThumbnail(key, rendered);

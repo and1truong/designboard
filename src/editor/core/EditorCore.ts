@@ -853,8 +853,9 @@ export class EditorCore {
         const edge = String(payload.edge ?? payload.axis ?? 'centerX');
         const elements = ids.map((id) => this.requireElement(id));
         if (!elements.length) throw new Error('layout.align requires at least one element');
-        const frame = elements.length === 1
-          ? { x: 0, y: 0, ...(() => { const pageFrame = getPageFrame(this.document, elements[0].pageId); return { width: pageFrame.width, height: pageFrame.height }; })() }
+        const singlePageFrame = elements.length === 1 ? getPageFrame(this.document, elements[0].pageId) : undefined;
+        const frame = singlePageFrame
+          ? { x: 0, y: 0, width: singlePageFrame.width, height: singlePageFrame.height }
           : {
               x: Math.min(...elements.map((element) => element.x)),
               y: Math.min(...elements.map((element) => element.y)),

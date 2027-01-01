@@ -49,7 +49,7 @@ Phạm vi đợt này: optional per-page width/height/background overrides với
 - `PageStrip` bottom strip render raster thumbnails thật qua shared Fabric export pipeline theo effective aspect/background, click select page, HTML5 drag/drop reorder vào canonical `page.reorder`; statusbar/fit dùng effective active frame.
 - Properties panel tách Document defaults khỏi Active page; GUI chỉnh Page width/height/background và inherit size/background qua `page.update`.
 - Fabric artboard/snapping/guides/dirty-render area, browser export/headless render, MCP preview, SVG export và WebM export đều dùng `getPageFrame` cho active/target page.
-- Browser regression targeted pass: mixed-size thumbnails đúng aspect/background/layers, click page đổi statusbar/fit zoom, Validate bắt `OUT_OF_BOUNDS` theo 400px page thay vì document 800px, GUI center trong page frame, edit 500×650/background, drag reorder + undo/redo, save/reload mixed document, browser export vs headless exact `0/325000` pixels khác.
+- Browser regression targeted pass: mixed-size thumbnails đúng aspect/background/layers, click page đổi statusbar/fit zoom, Validate bắt `OUT_OF_BOUNDS` theo 400px page thay vì document 800px, GUI center trong page frame, edit 500×650/background, drag reorder + undo/redo, save/reload mixed document, browser export vs headless exact `0/325000` pixels khác. CLI `render --all-pages` regression xuất reordered pages đúng tên/thứ tự và dimensions 400×700 + 800×600.
 - Regression hiện có cần cập nhật selector exact cho Width/Height vì page settings thêm `Page width`/`Page height`; targeted legacy page tests đã pass sau cập nhật.
 
 ## C4 — SVG import/export

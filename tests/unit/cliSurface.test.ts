@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -126,4 +126,37 @@ describe('design CLI audit surface', () => {
     const output = JSON.parse(await readFile(input, 'utf8'));
     expect(output.elements).toEqual([]);
   }, 30000);
+
+  it('renders reordered mixed-size pages headlessly with per-page dimensions', async () => {
+    const input = join(directory, 'mixed-pages.design.json');
+    const commandsPath = join(directory, 'mixed-page-commands.json');
+    const outputDir = join(directory, 'page-renders');
+    await writeFile(input, serializeDocument(createEmptyDocument(800, 600, 'CLI mixed pages')), 'utf8');
+    await writeFile(commandsPath, JSON.stringify({
+      transaction: true,
+      name: 'Create mixed pages',
+      commands: [
+        { type: 'element.create', payload: { id: 'base_box', type: 'rectangle', pageId: 'page_1', x: 20, y: 20, width: 100, height: 80, fill: '#6366F1' } },
+        { type: 'page.add', payload: { id: 'page_tall', name: 'Tall page', width: 400, height: 700, background: '#102030' } },
+        { type: 'element.create', payload: { id: 'tall_box', type: 'rectangle', pageId: 'page_tall', x: 30, y: 30, width: 120, height: 90, fill: '#EF4444' } },
+        { type: 'page.reorder', payload: { id: 'page_tall', index: 0 } },
+      ],
+    }), 'utf8');
+
+    const applied = await runCli(['apply', input, commandsPath]);
+    expect(JSON.parse(applied.stdout).ok).toBe(true);
+    const rendered = await runCli(['render', input, '--all-pages', '--output-dir', outputDir]);
+    const result = JSON.parse(rendered.stdout);
+    expect(result).toMatchObject({ ok: true, pages: 2 });
+    const outputs = result.outputs as string[];
+    expect(outputs.map((output) => output.split('/').pop())).toEqual(['01-tall-page.png', '02-page-1.png']);
+    const dimensions = [];
+    for (const output of outputs) {
+      const png = await readFile(output);
+      dimensions.push([png.readUInt32BE(16), png.readUInt32BE(20)]);
+    }
+    expect(dimensions).toEqual([[400, 700], [800, 600]]);
+    expect(await readdir(outputDir)).toHaveLength(2);
+  }, 60000);
+
 });
