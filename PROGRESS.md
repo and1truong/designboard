@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**#49 · DONE — grouped elements không thể là auto-layout children (validation/rejection).** Implementation và release alpha.38; production App v63/v66 port `4238` recording pass. `layout.apply`/`layout.addChild` reject atomic grouped children với error "ungroup"; `element.group` reject atomic layout children; GUI Auto layout button hiện error đỏ visible thay vì fail silently; legacy documents migrate bằng cách ungroup members trong layout (unit-tested). Positive control: ungroup xong apply thành công. Full suite **228/228 tests pass**, console 0/0/0. Atomic group-as-child semantics (Figma-style group là một child) là hướng mở rộng lớn hơn chưa implement — rejection là thiết kế hiện tại theo ticket.
+
 **#48 · DONE — recursive duplication semantics for auto-layout frames.** Implementation và release alpha.37; production App v62/v65 port `4237` recording pass. `element.duplicate` của layout frame recursive clone children với remapped ids + constraints preserved + offset consistent (frame và children cùng +24), một undo xóa cả batch; GUI copy/paste/duplicate chỉ cần select frame — children tự động đi kèm (paste offset +28 exact), một undo/redo exact. Save/reload persist 12 elements/3 layouts identical JSON. Full suite **225/225 tests pass**. Giới hạn: nested layout trong layout chưa hỗ trợ (#45) nên recursion hiện flat một cấp theo schema hiện tại.
 
 **#46 · DONE — direct canvas auto-layout interactions.** Implementation và release alpha.36; production App v61/v64 port `4236` recording pass. Drag layout child dọc main-axis reorder qua canonical `layout.setChildren` (giữ per-child constraints, một undo), indigo drop indicator line 3px tại insertion slot; drag frame kéo children theo live trong lúc drag và solver cascade consistent tại commit; vertical layout reorder cũng pass. Production evidence: order A,B,C→B,A,C exact, frame+children delta dx50/dy29.5 exact, undo/redo exact, save/reload persist, console 0/0/0. Full suite **224/224 tests pass**. Notes: Auto layout button default vertical là design choice; phát hiện rounding noise ±1px width/height khi drag đã ticket hóa. "Resize cursors" trong scope issue gốc chưa implement — còn lại là polish.
@@ -47,7 +49,7 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: release alpha.37 recursive layout duplication, production App v62/v65 port `4237`; v61 port `4236` stopped sau traffic switch
+- Commit production đang chạy: release alpha.38 grouped-layout validation, production App v63/v66 port `4238`; v62 port `4237` stopped sau traffic switch
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
