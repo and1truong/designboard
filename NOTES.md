@@ -43,6 +43,9 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
+- #56 — Preserve critique findings when selecting a finding layer: https://github.com/and1truong/designboard/issues/56
+- #55 — External multimodal visual critique provider decision/integration: https://github.com/and1truong/designboard/issues/55
+- #54 — Browser visual critique active-page/contrast parity: https://github.com/and1truong/designboard/issues/54
 - #53 — Nested component instances and lifecycle management: https://github.com/and1truong/designboard/issues/53
 - #52 — Positional master propagation semantics for components: https://github.com/and1truong/designboard/issues/52
 - #51 — Component override reset/reconcile UX: https://github.com/and1truong/designboard/issues/51
