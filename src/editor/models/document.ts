@@ -306,7 +306,7 @@ export const DOCUMENT_COMPLEXITY_LIMITS = Object.freeze({
   elements: 1000,
   pages: 100,
   assets: 100,
-  totalAssetBytes: 24 * 1024 * 1024,
+  totalAssetBytes: 20 * 1024 * 1024,
   textLength: 20_000,
   styleRangesPerText: 500,
   serializedDocumentBytes: 28 * 1024 * 1024,
