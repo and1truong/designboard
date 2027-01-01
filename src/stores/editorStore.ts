@@ -3,6 +3,7 @@ import { EditorCore, type CommandResult, type EditorCommand, type TransactionRes
 import {
   cloneDocument,
   createId,
+  assertDocumentComplexity,
   createStarterDocument,
   parseDocument,
   serializeDocument,
@@ -761,6 +762,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (isSharedViewer()) return false;
     try {
       const document = parseDocument(json);
+      assertDocumentComplexity(document);
       core.replaceDocument(document, 'document.open');
       set({ selectedIds: [], activeTool: 'select' });
       fitActivePage(document);

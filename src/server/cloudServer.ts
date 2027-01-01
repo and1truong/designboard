@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { validateDocument, type DesignDocument } from '../editor/models/document';
+import { DocumentComplexityError, validateDocumentForWrite, type DesignDocument } from '../editor/models/document';
 
 export interface CloudUser {
   id: string;
@@ -153,8 +153,19 @@ function sendJson(response: ServerResponse, status: number, value: unknown, head
   response.end(JSON.stringify(value));
 }
 
-function sendError(response: ServerResponse, status: number, message: string): void {
-  sendJson(response, status, { ok: false, error: message });
+function sendError(response: ServerResponse, status: number, message: string, extra: Record<string, unknown> = {}): void {
+  sendJson(response, status, { ok: false, error: message, ...extra });
+}
+
+function sendDocumentValidationError(response: ServerResponse, error: unknown): void {
+  if (error instanceof DocumentComplexityError) {
+    sendError(response, 413, error.message, {
+      code: error.issues[0]?.code ?? 'DOCUMENT_COMPLEXITY_LIMIT',
+      issues: error.issues,
+    });
+    return;
+  }
+  sendError(response, 400, `Document không hợp lệ: ${error instanceof Error ? error.message : String(error)}`);
 }
 
 function parseCookies(request: IncomingMessage): Record<string, string> {
@@ -240,8 +251,9 @@ function normalizeWorkspaceBackup(input: unknown): WorkspaceBackupImportInput {
     if (!sourceId) throw new Error(`Backup design ${designIndex + 1} is missing an id`);
     let document: DesignDocument;
     try {
-      document = validateDocument(row.document);
+      document = validateDocumentForWrite(row.document);
     } catch (error) {
+      if (error instanceof DocumentComplexityError) throw error;
       const detail = error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240);
       throw new Error(`Backup design ${sourceId} is invalid: ${detail}`);
     }
@@ -989,9 +1001,9 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const body = await readBody(request) as { document?: unknown; baseRevision?: unknown };
       let document: DesignDocument;
       try {
-        document = validateDocument(body.document);
+        document = validateDocumentForWrite(body.document);
       } catch (error) {
-        return sendError(response, 400, `Document không hợp lệ: ${error instanceof Error ? error.message : String(error)}`);
+        return sendDocumentValidationError(response, error);
       }
       if (document.id !== access.designId) return sendError(response, 400, 'Shared document id mismatch');
       if (Number(body.baseRevision) !== access.revision) {
@@ -1226,6 +1238,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       try {
         backup = normalizeWorkspaceBackup(body.backup);
       } catch (error) {
+        if (error instanceof DocumentComplexityError) return sendDocumentValidationError(response, error);
         return sendError(response, 400, error instanceof Error ? error.message : 'Invalid workspace backup');
       }
       const name = String(body.name ?? backup.sourceWorkspaceName).trim();
@@ -1258,6 +1271,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const workspace = { id: createId('workspace'), name, ownerId: user.id, createdAt };
       const idMap: Record<string, string> = {};
       let restoredComments = 0;
+      try {
       transaction(() => {
         database.prepare('INSERT INTO workspaces (id, name, owner_id, created_at) VALUES (?, ?, ?, ?)')
           .run(workspace.id, workspace.name, workspace.ownerId, workspace.createdAt);
@@ -1266,7 +1280,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         for (const designInput of backup.designs) {
           const designId = createId('design');
           idMap[designInput.sourceId] = designId;
-          const restoredDocument = validateDocument({ ...designInput.document, id: designId });
+          const restoredDocument = validateDocumentForWrite({ ...designInput.document, id: designId });
           database.prepare(`
             INSERT INTO designs (id, user_id, workspace_id, name, width, height, revision, document_json, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1310,6 +1324,10 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
           comments: restoredComments,
         });
       });
+      } catch (error) {
+        if (error instanceof DocumentComplexityError) return sendDocumentValidationError(response, error);
+        throw error;
+      }
       return sendJson(response, 200, {
         ok: true,
         workspace: { ...workspace, role: 'owner', memberCount: 1, usage: workspaceUsagePayload(workspace.id) },
@@ -1579,9 +1597,9 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const body = await readBody(request) as { document?: unknown; baseRevision?: unknown; workspaceId?: unknown };
       let document: DesignDocument;
       try {
-        document = validateDocument(body.document);
+        document = validateDocumentForWrite(body.document);
       } catch (error) {
-        return sendError(response, 400, `Document không hợp lệ: ${error instanceof Error ? error.message : String(error)}`);
+        return sendDocumentValidationError(response, error);
       }
       const workspaceId = typeof body.workspaceId === 'string' && body.workspaceId.trim() ? body.workspaceId.trim() : null;
       let role: WorkspaceRole = 'owner';
