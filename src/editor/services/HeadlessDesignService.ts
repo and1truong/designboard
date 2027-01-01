@@ -118,7 +118,7 @@ export async function createHeadlessRenderSession(width: number, height: number,
     await page.addScriptTag({ content: harnessJs });
     await page.evaluate(`(async () => {
       const sample = 'Thiết kế tiếng Việt: nhanh, rõ, ấm áp';
-      await Promise.all([400, 500, 600, 700, 800].map((weight) => document.fonts.load('normal ' + weight + ' 400px "Inter"', sample)));
+      await Promise.all([400, 500, 600, 700, 800, 900].map((weight) => document.fonts.load('normal ' + weight + ' 400px "Inter"', sample)));
       await document.fonts.ready;
     })()`);
     return {
