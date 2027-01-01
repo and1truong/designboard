@@ -181,6 +181,7 @@ export class FabricRenderer {
   private artboardKey = '';
   private panStartTransform: number[] | undefined;
   private panOffset = { x: 0, y: 0 };
+  private panSelectionBackup: FabricObject[] | undefined;
   private movePreviousRect: SceneRect | undefined;
   private pendingMoveDirtyRects: SceneRect[] = [];
   private moveRenderFrame = 0;
@@ -899,7 +900,10 @@ export class FabricRenderer {
     this.canvas.on('mouse:down:before', (event) => {
       const native = event.e as MouseEvent;
       this.commitZoomPreview();
-      if (this.spacePressed || native.button === 1 || native.altKey) this.canvas.skipTargetFind = true;
+      if (this.spacePressed || native.button === 1 || native.altKey) {
+        this.canvas.skipTargetFind = true;
+        this.panSelectionBackup = this.canvas.getActiveObjects();
+      }
     });
 
     this.canvas.on('mouse:down', (event) => {
@@ -946,6 +950,14 @@ export class FabricRenderer {
         this.panOffset = { x: 0, y: 0 };
         this.canvas.wrapperEl.style.transform = '';
         this.canvas.wrapperEl.style.willChange = '';
+        if (this.panSelectionBackup?.length && !this.canvas.getActiveObjects().length) {
+          const restored = this.panSelectionBackup.length === 1
+            ? this.panSelectionBackup[0]
+            : new ActiveSelection(this.panSelectionBackup, { canvas: this.canvas });
+          this.canvas.setActiveObject(restored);
+          this.handleSelection(this.panSelectionBackup);
+        }
+        this.panSelectionBackup = undefined;
         this.canvas.renderAll();
         event?.e.preventDefault();
         return;

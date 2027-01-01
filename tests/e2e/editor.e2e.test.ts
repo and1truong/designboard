@@ -1368,6 +1368,7 @@ describe('Wriven Studio browser regression', () => {
     await page.mouse.up();
     await page.keyboard.up('Space');
     await page.waitForTimeout(160);
+    await page.getByTestId('vector-node-0').waitFor({ state: 'visible', timeout: 5000 });
 
     doc = await documentState(page);
     const rotatedVector = elementById(doc, vector.id);
