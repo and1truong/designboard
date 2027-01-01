@@ -62,6 +62,37 @@ describe('SVG import/export subset', () => {
     expect(dot).toMatchObject({ type: 'ellipse', x: 130, y: 90, width: 20, height: 20, fill: '#0000FF' });
   });
 
+  it('applies viewBox aspect-ratio mapping, visibility, metadata and negative-slope lines', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'SVG details'));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 100 100"><rect id="box" x="10" y="10" width="20" height="20" visibility="hidden"/><line id="diag" x1="80" y1="30" x2="90" y2="10" stroke="black"/></svg>`;
+    const result = core.execute<{ warnings: string[] }>({ type: 'svg.import', payload: { svg } });
+    expect(result.ok).toBe(true);
+    expect(result.data?.warnings).toEqual([]);
+    expect(core.getDocument().elements.find((element) => element.id === 'svg_box')).toMatchObject({ x: 60, y: 10, width: 20, height: 20, visible: false });
+    expect(core.getDocument().elements.find((element) => element.id === 'svg_diag')).toMatchObject({ type: 'line', flipY: true });
+  });
+
+  it('restores Wriven background metadata on exported SVG import', () => {
+    const core = new EditorCore(createEmptyDocument(200, 100, 'Background'));
+    expect(core.execute({ type: 'document.background', payload: { color: '#112233' } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.create', payload: { id: 'box', type: 'rectangle', x: 5, y: 5, width: 20, height: 20 } }).ok).toBe(true);
+    const exported = core.execute<{ svg: string }>({ type: 'svg.export', payload: {} });
+    const target = new EditorCore(createEmptyDocument(200, 100, 'Target'));
+    const imported = target.execute({ type: 'svg.import', payload: { svg: exported.data?.svg ?? '' } });
+    expect(imported.ok).toBe(true);
+    expect(target.getDocument().background).toBe('#112233');
+  });
+
+  it('uses SVG paint defaults, round-trips letter spacing and warns for unsupported transform functions', () => {
+    const core = new EditorCore(createEmptyDocument(400, 300, 'SVG details 2'));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="plain" x="1" y="1" width="10" height="10"/><text id="spaced" x="20" y="40" font-size="20" letter-spacing="2">ABC</text><rect id="skewed" x="50" y="50" width="10" height="10" transform="skewX(20)"/></svg>`;
+    const result = core.execute<{ warnings: string[] }>({ type: 'svg.import', payload: { svg } });
+    expect(result.ok).toBe(true);
+    expect(core.getDocument().elements.find((element) => element.id === 'svg_plain')).toMatchObject({ fill: '#000000', strokeWidth: 0 });
+    expect(core.getDocument().elements.find((element) => element.id === 'svg_spaced')).toMatchObject({ letterSpacing: 2 });
+    expect(result.data?.warnings.join('\n')).toContain('unsupported transform function "skewX" ignored');
+  });
+
   it('warns for unsupported elements and attributes instead of silently pretending support', () => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'Warnings'));
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect id="box" x="1" y="2" width="20" height="10" stroke-dasharray="2 2"/><path d="M0 0L10 10"/><image href="data:image/png;base64,AAAA"/></svg>`;
@@ -79,6 +110,7 @@ describe('SVG import/export subset', () => {
     ['event handler', '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" onload="alert(1)"/></svg>', 'event handler'],
     ['external href', '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>', 'external reference'],
     ['external paint url', '<svg xmlns="https://www.w3.org/2000/svg"><rect width="10" height="10" fill="url(https://evil.example/p.svg#x)"/></svg>', 'external paint'],
+    ['external stylesheet content', '<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://evil.example/x.css)</style><rect width="10" height="10"/></svg>', 'external or script reference'],
     ['doctype/entity', '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', 'doctype/entity'],
   ])('blocks unsafe SVG input: %s', (_label, svg, message) => {
     const core = new EditorCore(createEmptyDocument(400, 300, 'Unsafe'));
