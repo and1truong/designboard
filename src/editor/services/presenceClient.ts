@@ -1,0 +1,89 @@
+export type PresenceUserState = {
+  clientId: string;
+  userId: string;
+  name: string;
+  color: string;
+  x?: number;
+  y?: number;
+  pageId?: string;
+  selectionIds?: string[];
+};
+
+export type PresenceClientHandlers = {
+  onRoster: (self: string, users: PresenceUserState[]) => void;
+  onJoin: (user: PresenceUserState) => void;
+  onPresence: (user: PresenceUserState) => void;
+  onLeave: (clientId: string) => void;
+  onClose?: () => void;
+};
+
+export type PresenceClient = {
+  report: (state: { x?: number; y?: number; pageId?: string; selectionIds?: string[] }) => void;
+  close: () => void;
+  readonly connected: boolean;
+};
+
+// Realtime presence channel (#10): relays cursor/selection state between editors of the
+// same cloud design. Best-effort with reconnect; presence data is ephemeral by design.
+export function connectPresenceClient(input: { designId: string; workspaceId?: string | null }, handlers: PresenceClientHandlers): PresenceClient {
+  let socket: WebSocket | undefined;
+  let closed = false;
+  let reconnectTimer: number | undefined;
+  let lastState: { x?: number; y?: number; pageId?: string; selectionIds?: string[] } = {};
+  let attempts = 0;
+
+  const url = () => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const params = new URLSearchParams({ designId: input.designId });
+    if (input.workspaceId) params.set('workspaceId', input.workspaceId);
+    return `${protocol}//${window.location.host}/ws/presence?${params.toString()}`;
+  };
+
+  const connect = () => {
+    if (closed) return;
+    socket = new WebSocket(url());
+    socket.onmessage = (event) => {
+      let message: Record<string, unknown>;
+      try {
+        message = JSON.parse(String(event.data)) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (message.type === 'roster') {
+        attempts = 0;
+        handlers.onRoster(String(message.self ?? ''), (Array.isArray(message.users) ? message.users : []) as PresenceUserState[]);
+      } else if (message.type === 'join') {
+        handlers.onJoin(message as unknown as PresenceUserState);
+      } else if (message.type === 'presence') {
+        handlers.onPresence(message as unknown as PresenceUserState);
+      } else if (message.type === 'leave') {
+        handlers.onLeave(String(message.clientId ?? ''));
+      }
+    };
+    socket.onclose = () => {
+      handlers.onClose?.();
+      if (closed) return;
+      attempts += 1;
+      const delay = Math.min(10000, 500 * 2 ** Math.min(attempts, 5));
+      reconnectTimer = window.setTimeout(connect, delay);
+    };
+  };
+  connect();
+
+  return {
+    report(state) {
+      lastState = { ...lastState, ...state };
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'presence', ...state }));
+      }
+    },
+    close() {
+      closed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      socket?.close();
+    },
+    get connected() {
+      return socket?.readyState === WebSocket.OPEN;
+    },
+  };
+}

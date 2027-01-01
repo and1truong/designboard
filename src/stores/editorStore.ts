@@ -46,6 +46,10 @@ interface EditorState {
   cloudBilling?: CloudBillingStatus;
   cloudWorkspaces: CloudWorkspace[];
   cloudWorkspaceId: string | null;
+  livePresences: Record<string, import('../editor/services/presenceClient').PresenceUserState>;
+  upsertLivePresence: (user: import('../editor/services/presenceClient').PresenceUserState) => void;
+  removeLivePresence: (clientId: string) => void;
+  clearLivePresences: () => void;
   cloudError?: string;
   cloudAutoSync: boolean;
   cloudShares: CloudShare[];
@@ -503,6 +507,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   cloudBilling: undefined,
   cloudWorkspaces: [],
   cloudWorkspaceId: storedCloudWorkspaceId(),
+  livePresences: {},
   cloudError: undefined,
   cloudAutoSync: typeof window !== 'undefined' && window.localStorage.getItem('wriven.cloudAutoSync') === 'true',
   cloudShares: [],
@@ -603,6 +608,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set(revisionFlags());
   },
   setActiveTool: (tool) => set((state) => ({ activeTool: tool, imagePanModeId: tool === 'select' ? state.imagePanModeId : undefined })),
+  upsertLivePresence: (user) => set((state) => ({ livePresences: { ...state.livePresences, [user.clientId]: { ...state.livePresences[user.clientId], ...user } } })),
+  removeLivePresence: (clientId) => set((state) => {
+    const next = { ...state.livePresences };
+    delete next[clientId];
+    return { livePresences: next };
+  }),
+  clearLivePresences: () => set({ livePresences: {} }),
   setSelectedIds: (ids) => set((state) => ({
     selectedIds: ids,
     richTextTargetId: state.richTextTargetId && ids.includes(state.richTextTargetId) ? state.richTextTargetId : undefined,

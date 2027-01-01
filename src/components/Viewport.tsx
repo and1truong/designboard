@@ -7,6 +7,7 @@ import { PageStrip } from './PageStrip';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
 import { installStudioSdk } from '../editor/sdk';
 import { useEditorStore } from '../stores/editorStore';
+import { connectPresenceClient, type PresenceClient } from '../editor/services/presenceClient';
 
 const FormatPresetDialog = lazy(() => import('./FormatPresetDialog').then((module) => ({ default: module.FormatPresetDialog })));
 const CreateVariantsDialog = lazy(() => import('./CreateVariantsDialog').then((module) => ({ default: module.CreateVariantsDialog })));
@@ -35,6 +36,50 @@ export function Viewport() {
   const [preview, setPreview] = useState<string | undefined>();
   const [duplicateFormatOpen, setDuplicateFormatOpen] = useState(false);
   const [variantsOpen, setVariantsOpen] = useState(false);
+  const presenceClientRef = useRef<PresenceClient | undefined>(undefined);
+  const lastPresenceReportRef = useRef(0);
+  const livePresences = useEditorStore((state) => state.livePresences);
+  const cloudUser = useEditorStore((state) => state.cloudUser);
+  const cloudWorkspaceId = useEditorStore((state) => state.cloudWorkspaceId);
+  const activePageId = getActivePageId(document);
+  const [presenceTick, setPresenceTick] = useState(0);
+
+  // Realtime presence channel (#10): connect while a cloud design is open for a signed-in user.
+  const documentId = document.id;
+  const cloudDesigns = useEditorStore((state) => state.cloudDesigns);
+  useEffect(() => {
+    if (!cloudUser) return;
+    if (!cloudDesigns.some((design) => design.id === documentId)) return; // local-only document: no presence room exists
+    const client = connectPresenceClient(
+      { designId: documentId, workspaceId: cloudWorkspaceId },
+      {
+        onRoster: (_self, users) => {
+          useEditorStore.getState().clearLivePresences();
+          for (const user of users) useEditorStore.getState().upsertLivePresence(user);
+        },
+        onJoin: (user) => useEditorStore.getState().upsertLivePresence(user),
+        onPresence: (user) => useEditorStore.getState().upsertLivePresence(user),
+        onLeave: (clientId) => useEditorStore.getState().removeLivePresence(clientId),
+      },
+    );
+    presenceClientRef.current = client;
+    return () => {
+      client.close();
+      presenceClientRef.current = undefined;
+      useEditorStore.getState().clearLivePresences();
+    };
+  }, [documentId, cloudUser, cloudWorkspaceId, cloudDesigns]);
+
+  // Report selection changes as presence state.
+  useEffect(() => {
+    presenceClientRef.current?.report({ selectionIds: selectedIds.slice(0, 20) });
+  }, [selectedIds]);
+
+  // Re-render remote cursor positions when the viewport pan/zoom changes.
+  useEffect(() => {
+    const interval = window.setInterval(() => setPresenceTick((tick) => (tick + 1) % 100000), 500);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     installStudioSdk();
@@ -64,6 +109,14 @@ export function Viewport() {
         state.setImagePanMode(state.imagePanModeId === targetId ? undefined : targetId);
       },
       onTextEditingChange: (id) => useEditorStore.getState().setRichTextTarget(id),
+      onScenePointerMove: (point) => {
+        const client = presenceClientRef.current;
+        if (!client) return;
+        const now = Date.now();
+        if (now - lastPresenceReportRef.current < 80) return;
+        lastPresenceReportRef.current = now;
+        client.report({ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10, pageId: getActivePageId(useEditorStore.getState().document) });
+      },
     });
     rendererRef.current = renderer;
     setRendererInstance(renderer);
@@ -238,6 +291,17 @@ export function Viewport() {
         <canvas ref={canvasRef} />
         {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} selectedNodeIndex={vectorNodeSelection?.id === selectedIds[0] ? vectorNodeSelection.index : undefined} onNodeSelectionChange={handleVectorNodeSelection} />}
         {imagePanModeId && <ImagePanOverlay key={imagePanModeId} renderer={rendererInstance} imageId={imagePanModeId} />}
+        {rendererInstance && Object.values(livePresences).filter((person) => person.x !== undefined && person.y !== undefined && (!person.pageId || person.pageId === activePageId)).map((person) => {
+          const point = rendererInstance.sceneToClient({ x: person.x ?? 0, y: person.y ?? 0 });
+          return (
+            <div key={person.clientId} className="remote-presence-cursor" data-testid="remote-presence" data-user={person.name} style={{ left: point.x, top: point.y, borderColor: person.color }}>
+              <svg width="14" height="18" viewBox="0 0 14 18" style={{ display: 'block', filter: `drop-shadow(0 1px 1px rgba(0,0,0,0.4))` }}>
+                <path d="M1 1 L1 15 L5 11 L8 17 L10.5 15.5 L7.5 9.5 L13 9.5 Z" fill={person.color} stroke="#fff" strokeWidth="1" />
+              </svg>
+              <span className="remote-presence-name" style={{ background: person.color }}>{person.name}</span>
+            </div>
+          );
+        })}
       </div>
 
       <PageStrip />

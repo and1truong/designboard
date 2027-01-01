@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DocumentComplexityError, validateDocumentForWrite, type DesignDocument } from '../editor/models/document';
+import { WebSocketServer, type WebSocket } from 'ws';
 
 export interface CloudUser {
   id: string;
@@ -1802,6 +1803,117 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     })();
   });
 
+  // ---- realtime presence (websocket) ----
+  const presenceColors = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
+  const colorForUser = (userId: string): string => {
+    let hash = 0;
+    for (const char of userId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return presenceColors[hash % presenceColors.length];
+  };
+  type PresenceState = { x?: number; y?: number; pageId?: string; selectionIds?: string[] };
+  type PresenceClient = {
+    clientId: string;
+    user: CloudUser;
+    socket: WebSocket;
+    state: PresenceState;
+  };
+  const presenceRooms = new Map<string, Map<string, PresenceClient>>();
+  const wss = new WebSocketServer({ noServer: true });
+  const designAccessible = (designId: string, workspaceId: string | null, user: CloudUser): boolean => {
+    if (workspaceId) {
+      const row = database.prepare('SELECT 1 as ok FROM designs WHERE id = ? AND workspace_id = ? LIMIT 1').get(designId, workspaceId);
+      return Boolean(row) && Boolean(workspaceRoleFor(user.id, workspaceId));
+    }
+    if (database.prepare('SELECT 1 as ok FROM designs WHERE id = ? AND user_id = ? AND workspace_id IS NULL LIMIT 1').get(designId, user.id)) return true;
+    // any workspace design the user can see through membership
+    const shared = database.prepare(`
+      SELECT 1 as ok FROM designs d
+      JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ?
+      WHERE d.id = ? LIMIT 1
+    `).get(user.id, designId);
+    return Boolean(shared);
+  };
+  const broadcastPresence = (room: Map<string, PresenceClient>, message: Record<string, unknown>, exceptClientId?: string) => {
+    const raw = JSON.stringify(message);
+    for (const client of room.values()) {
+      if (client.clientId === exceptClientId) continue;
+      if (client.socket.readyState === 1) client.socket.send(raw);
+    }
+  };
+  server.on('upgrade', (request, socket, head) => {
+    const url = new URL(request.url ?? '', 'http://localhost');
+    if (url.pathname !== '/ws/presence') {
+      socket.destroy();
+      return;
+    }
+    const user = userForRequest(request);
+    const designId = url.searchParams.get('designId') ?? '';
+    const workspaceId = url.searchParams.get('workspaceId') || null;
+    if (!user || !designId || !designAccessible(designId, workspaceId, user)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      const roomKey = `${workspaceId ?? 'personal'}:${designId}`;
+      let room = presenceRooms.get(roomKey);
+      if (!room) {
+        room = new Map();
+        presenceRooms.set(roomKey, room);
+      }
+      const client: PresenceClient = {
+        clientId: randomBytes(8).toString('base64url'),
+        user,
+        socket: ws,
+        state: {},
+      };
+      room.set(client.clientId, client);
+      ws.send(JSON.stringify({
+        type: 'roster',
+        self: client.clientId,
+        users: [...room.values()].filter((other) => other.clientId !== client.clientId).map((other) => ({
+          clientId: other.clientId,
+          userId: other.user.id,
+          name: other.user.name,
+          color: colorForUser(other.user.id),
+          ...other.state,
+        })),
+      }));
+      broadcastPresence(room, { type: 'join', clientId: client.clientId, userId: user.id, name: user.name, color: colorForUser(user.id) }, client.clientId);
+      ws.on('message', (data) => {
+        let message: Record<string, unknown>;
+        try {
+          message = JSON.parse(String(data)) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (message.type !== 'presence') return;
+        const next: PresenceState = {};
+        if (typeof message.x === 'number' && Number.isFinite(message.x)) next.x = message.x;
+        if (typeof message.y === 'number' && Number.isFinite(message.y)) next.y = message.y;
+        if (typeof message.pageId === 'string') next.pageId = message.pageId;
+        if (Array.isArray(message.selectionIds)) next.selectionIds = message.selectionIds.filter((id): id is string => typeof id === 'string').slice(0, 50);
+        if (!Object.keys(next).length) return;
+        client.state = { ...client.state, ...next };
+        broadcastPresence(room!, {
+          type: 'presence',
+          clientId: client.clientId,
+          userId: user.id,
+          name: user.name,
+          color: colorForUser(user.id),
+          ...next,
+        }, client.clientId);
+      });
+      ws.on('close', () => {
+        const current = presenceRooms.get(roomKey);
+        if (!current) return;
+        current.delete(client.clientId);
+        broadcastPresence(current, { type: 'leave', clientId: client.clientId });
+        if (!current.size) presenceRooms.delete(roomKey);
+      });
+    });
+  });
+
   await new Promise<void>((resolveListen, rejectListen) => {
     server.once('error', rejectListen);
     server.listen(options.port ?? 0, () => resolveListen());
@@ -1814,6 +1926,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     close: () => new Promise((resolveClose, rejectClose) => {
       clearInterval(sessionCleanupTimer);
       database.close();
+      wss.close();
       server.close((error) => error ? rejectClose(error) : resolveClose());
     }),
   };

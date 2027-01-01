@@ -13,6 +13,7 @@ interface FabricRendererCallbacks {
   onElementDoubleClick?: (targetId?: string) => void;
   onZoomChange: (zoom: number) => void;
   onTextEditingChange?: (id?: string) => void;
+  onScenePointerMove?: (point: { x: number; y: number }) => void;
 }
 
 export interface TextSelectionSnapshot {
@@ -933,6 +934,9 @@ export class FabricRenderer {
     });
 
     this.canvas.on('mouse:move', (event) => {
+      if (this.callbacks.onScenePointerMove && event.scenePoint) {
+        this.callbacks.onScenePointerMove({ x: event.scenePoint.x, y: event.scenePoint.y });
+      }
       if (!this.panning || !this.lastPanClient) return;
       const native = event.e as MouseEvent;
       const dx = native.clientX - this.lastPanClient.x;
@@ -979,6 +983,15 @@ export class FabricRenderer {
       }
     };
     this.canvas.on('mouse:up', endPan);
+  }
+
+  sceneToClient(point: { x: number; y: number }): { x: number; y: number } {
+    const transform = this.canvas.viewportTransform;
+    if (!transform) return point;
+    return {
+      x: transform[0] * point.x + transform[2] * point.y + transform[4],
+      y: transform[1] * point.x + transform[3] * point.y + transform[5],
+    };
   }
 
   private snapMovingObject(object: FabricObject): void {

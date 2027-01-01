@@ -2059,3 +2059,20 @@ code {
 .override-chip-reset:hover {
   color: #dc2626;
 }
+
+.remote-presence-cursor {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  transform: translate(0, 0);
+}
+.remote-presence-name {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}

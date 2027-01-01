@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import WebSocket from 'ws';
+import { startCloudServer, type CloudServerHandle } from '../../src/server/cloudServer';
+import { createEmptyDocument } from '../../src/editor/models/document';
+
+let server: CloudServerHandle;
+let directory: string;
+let baseUrl: string;
+
+async function api(path: string, init: RequestInit = {}, cookie = ''): Promise<{ status: number; body: any; cookie: string }> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: {
+      ...(init.body ? { 'content-type': 'application/json' } : {}),
+      ...(cookie ? { cookie } : {}),
+    },
+  });
+  return {
+    status: response.status,
+    body: await response.json(),
+    cookie: response.headers.get('set-cookie')?.split(';')[0] ?? cookie,
+  };
+}
+
+function connectPresence(cookie: string, designId: string): Promise<{ ws: WebSocket; roster: any }> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws/presence?designId=${designId}`, { headers: { cookie } });
+    ws.once('message', (data) => {
+      const roster = JSON.parse(String(data));
+      resolvePromise({ ws, roster });
+    });
+    ws.once('error', rejectPromise);
+    setTimeout(() => rejectPromise(new Error('presence connect timeout')), 4000);
+  });
+}
+
+function nextMessage(ws: WebSocket): Promise<any> {
+  return new Promise((resolvePromise) => ws.once('message', (data) => resolvePromise(JSON.parse(String(data)))));
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'wriven-presence-'));
+  server = await startCloudServer({ port: 0, dataDir: directory, billingSandbox: true });
+  baseUrl = `http://127.0.0.1:${server.port}`;
+});
+
+afterEach(async () => {
+  await server.close();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe('realtime presence websocket (#10)', () => {
+  it('rejects unauthenticated and inaccessible connections', async () => {
+    await expect(connectPresence('', 'missing')).rejects.toThrow();
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'a@example.com', password: 'password123', name: 'Ana' }) });
+    await expect(connectPresence(signup.cookie, 'design-not-mine')).rejects.toThrow();
+  });
+
+  it('relays cursor presence between two editors of the same design', async () => {
+    const anaSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'ana@example.com', password: 'password123', name: 'Ana' }) });
+    const document = createEmptyDocument(640, 480, 'Presence design');
+    const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, anaSignup.cookie);
+    expect(saved.status).toBe(200);
+
+    const ana = await connectPresence(anaSignup.cookie, document.id);
+    expect(ana.roster.type).toBe('roster');
+    expect(ana.roster.users).toEqual([]);
+
+    const benSignup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'ben@example.com', password: 'password123', name: 'Ben' }) });
+    // Ben cannot access Ana personal design
+    await expect(connectPresence(benSignup.cookie, document.id)).rejects.toThrow();
+
+    // second session of same user can join (same account, two tabs)
+    const ana2Join = nextMessage(ana.ws);
+    const ana2 = await connectPresence(anaSignup.cookie, document.id);
+    expect(ana2.roster.users.length).toBe(1);
+    expect(ana2.roster.users[0]).toMatchObject({ name: 'Ana' });
+    expect((await ana2Join).type).toBe('join');
+
+    // presence relay one-directional: sender does not receive own echo
+    const received = nextMessage(ana.ws);
+    ana2.ws.send(JSON.stringify({ type: 'presence', x: 120.5, y: 88, pageId: 'page_1', selectionIds: ['el_1'] }));
+    const message = await received;
+    expect(message).toMatchObject({ type: 'presence', name: 'Ana', x: 120.5, y: 88, pageId: 'page_1', selectionIds: ['el_1'] });
+    expect(typeof message.color).toBe('string');
+
+    // leave broadcast on close
+    const leaveNotice = nextMessage(ana.ws);
+    ana2.ws.close();
+    expect((await leaveNotice)).toMatchObject({ type: 'leave' });
+    ana.ws.close();
+  });
+
+  it('sanitizes malformed presence payloads without crashing', async () => {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'cat@example.com', password: 'password123', name: 'Cat' }) });
+    const document = createEmptyDocument(640, 480, 'Sanitize');
+    await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, signup.cookie);
+    const cat1 = await connectPresence(signup.cookie, document.id);
+    const joinNotice = nextMessage(cat1.ws);
+    const cat2 = await connectPresence(signup.cookie, document.id);
+    expect((await joinNotice).type).toBe('join');
+    cat2.ws.send('not json at all');
+    cat2.ws.send(JSON.stringify({ type: 'presence', x: 'junk', y: null, selectionIds: 'nope' })); // fully invalid: nothing relayed
+    cat2.ws.send(JSON.stringify({ type: 'presence', x: 'junk2', y: 6 })); // partial: only valid fields relayed
+    const sanitized = await nextMessage(cat1.ws);
+    expect(sanitized).toMatchObject({ type: 'presence', y: 6 });
+    expect(sanitized.x).toBeUndefined();
+    const valid = nextMessage(cat1.ws);
+    cat2.ws.send(JSON.stringify({ type: 'presence', x: 5, y: 6 }));
+    expect(await valid).toMatchObject({ x: 5, y: 6 });
+    cat1.ws.close();
+    cat2.ws.close();
+  });
+});
