@@ -2,6 +2,15 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #58 SVG arcs + embedded image round-trip — DONE
+
+- Status: **DONE**. Production **App v79 / alpha.50 / port 4251**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
+- Implementation: arc commands A/a → cubic Bézier theo SVG spec F.6.5 (radii correction, x-axis-rotation, degenerate collapse thành line); `<image>` data-URI bitmaps import thành editable image elements + document assets; export embed `<image href="data:...">` với crop/pan/mask/adjustments metadata — round-trip exact.
+- Bugs caught by production evidence: (1) SVG fill semantics — paths quay về start point phải implicitly closed kể cả không có `Z`; fix xong verify 3.345 green pixels render, closed:true, cubic handles editable. (2) external href blocking vẫn atomic.
+- Validation: full suite **26 files / 252 tests pass**; build 0 TS errors; gzip 208.94 kB. Console production 0/0/0.
+- Evidence: rec-1dc090e3 (FAIL arc), rec-2b2db7f2 (PASS arc fix), image round-trip exact geometry 20,30,100×80 + 1 asset; security reject document unchanged.
+- Scope còn lại (filters, rich text spans, clipping, exact flip matrices, preserveAspectRatio) ở #59.
+
 ## 2027-01-02 — #32 SVG import/export fidelity expansion — DONE
 
 - Status: **DONE**. Production **App v77 / alpha.49 / port 4249**, live tại https://wriven-studio--owm78puo.preview.devinapps.com
