@@ -260,7 +260,41 @@ export type ElementPatch = Partial<Omit<TextElement, 'type' | 'id'>> &
   Partial<Omit<VectorElement, 'type' | 'id'>> &
   Partial<Omit<LayoutElement, 'type' | 'id'>>;
 
+// #63: realtime collaboration needs deterministic id generation — every replica
+// executing the same validated command at the same revision must produce identical
+// ids. While a generator context is active (set by EditorCore around command
+// execution), createId/createUniqueId derive ids from the context seed instead of
+// crypto randomness. Outside command execution, ids stay cryptographically random.
+type IdGeneratorContext = { seed: number; counter: number };
+let activeIdGenerator: IdGeneratorContext | undefined;
+
+export function fnv1a(input: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+export function withIdGenerator<T>(seed: number, run: () => T): T {
+  const previous = activeIdGenerator;
+  activeIdGenerator = { seed: seed >>> 0, counter: 0 };
+  try {
+    return run();
+  } finally {
+    activeIdGenerator = previous;
+  }
+}
+
+function deterministicId(prefix: string, context: IdGeneratorContext): string {
+  context.counter += 1;
+  const hash = fnv1a(`${context.seed}:${context.counter}`).toString(16).padStart(8, '0');
+  return `${prefix}_${hash}${context.counter.toString(16).padStart(4, '0')}`;
+}
+
 export function createId(prefix = 'el'): string {
+  if (activeIdGenerator) return deterministicId(prefix, activeIdGenerator);
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}_${crypto.randomUUID()}`;
   }

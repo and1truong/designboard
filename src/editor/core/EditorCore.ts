@@ -3,7 +3,7 @@ import {
   createEmptyDocument,
   assertDocumentComplexity,
   DocumentComplexityError,
-  createId,
+  createId, fnv1a, withIdGenerator,
   createUniqueId,
   validateDocument,
   getActivePageId,
@@ -302,7 +302,10 @@ export class EditorCore {
     const before = cloneDocument(this.document);
     try {
       this.pushHistory(command.type, before);
-      const data = this.applyCommand(command) as T;
+      // #63: ids generated during execution derive deterministically from the command
+      // and pre-execution revision, so every realtime replica produces identical ids.
+      const seed = fnv1a(`${JSON.stringify(command)}${this.document.revision}`);
+      const data = withIdGenerator(seed, () => this.applyCommand(command) as T);
       applyDerivedDocumentPatches(this.document);
       this.document = validateDocument(this.document);
       assertDocumentComplexity(this.document);
