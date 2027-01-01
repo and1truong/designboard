@@ -122,4 +122,15 @@ describe('semantic vector paths', () => {
     expect(curve.points[1].inX).toBeCloseTo((80 - 100) / 90, 5);
     expect(curve.points[1].inY).toBeCloseTo((60 - 60) / 70, 5);
   });
+
+  it('preserves the incoming control of an explicit SVG closing cubic endpoint', () => {
+    const core = new EditorCore(createEmptyDocument(200, 200, 'Closed cubic'));
+    const result = core.execute({ type: 'svg.import', payload: { svg: '<svg xmlns="http://www.w3.org/2000/svg"><path id="closed" d="M 10 10 C 40 10 90 40 90 90 C 90 130 10 130 10 10 Z" fill="#000000"/></svg>' } });
+    expect(result).toMatchObject({ ok: true });
+    const curve = core.getDocument().elements.find((element) => element.id === 'svg_closed');
+    if (!curve || curve.type !== 'vector') throw new Error('missing closed curve');
+    expect(curve.points).toHaveLength(2);
+    expect(curve.points[0].inX).toBeCloseTo(0, 5);
+    expect(curve.points[0].inY).toBeCloseTo((130 - 10) / 80, 5);
+  });
 });

@@ -444,7 +444,10 @@ function parseSvgPathData(data: string, matrix: Matrix, warnings: string[], id: 
   }
   if (closed && nodes.length > 1) {
     const last = nodes[nodes.length - 1];
-    if (Math.hypot(last.x - start.x, last.y - start.y) < 0.001) nodes.pop();
+    if (Math.hypot(last.x - start.x, last.y - start.y) < 0.001) {
+      if (last.inControl) nodes[0].inControl = last.inControl;
+      nodes.pop();
+    }
   }
   if (nodes.length < 2) return undefined;
   for (const node of nodes) {

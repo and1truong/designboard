@@ -40,6 +40,7 @@ Curated review notes for decisions, caveats, tech debt và operational gotchas. 
 Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience parity, #14 command registry, #15 interaction/undo performance, #16 GUI regression gaps, #17 raster visual evaluation, #18 raster geometry/contrast, #24 cloud autosync revisions/errors, #25 trusted proxy rate-limit identity, #27 collision-resistant IDs, #28 document complexity limits, #29 initial bundle splitting. Danh sách dưới đây chỉ giữ ticket mở.
 
 
+- #44 — Direct canvas vector node and Bézier handle editing UX: https://github.com/and1truong/designboard/issues/44
 - #39 — Clarify validation summary when only warnings are present: https://github.com/and1truong/designboard/issues/39
 - #41 — Cloud design rows ellipsize long workspace metadata: https://github.com/and1truong/designboard/issues/41
 - #32 — Expand SVG import/export fidelity beyond initial subset: https://github.com/and1truong/designboard/issues/32
@@ -59,6 +60,14 @@ Các ticket đã đóng gần nhất: #11 render parity, #12 GUI convenience par
 - #9 — Real Stripe production billing: https://github.com/and1truong/designboard/issues/9
 - #10 — Realtime collaboration beyond polling snapshots: https://github.com/and1truong/designboard/issues/10
 - #13 — Real GPU/input-latency/memory benchmark coverage: https://github.com/and1truong/designboard/issues/13
+
+## Vector/Bézier implementation notes từ C5
+
+- Vector node positions là normalized `0..1` trong semantic element frame; handle offsets cũng normalized theo width/height. Đừng serialize pixel coordinates vào document nếu không resize sẽ phá geometry semantics.
+- Fabric `Path` tự normalize quanh Bézier bounding box (`pathOffset`). Muốn frame semantic giữ đúng ngay cả khi handle/curve vượt khỏi node bbox, render path trong fixed-size Group và đặt path center bằng `pathOffset - frame/2`; không dùng trực tiếp `left=x/top=y` của Path.
+- `strokeUniform: true` là bắt buộc khi vector/path bị scale theo frame; nếu không stroke width bị nhân theo scaleX và che fill hoàn toàn.
+- SVG subset hiện chỉ hỗ trợ vector path M/L/C/Z cubic; nhiều subpath, H/V/Q/S/T/A và transform phức tạp phải warning/skip, không silently đổi hình học.
+- Advanced cloud/share/collaboration panels đang lazy-load để giữ initial gzip dưới 300k sau khi thêm vector core/parser. Không inline lại các panel này nếu chưa kiểm tra `scripts/checkBundleBudget.ts`.
 
 ## Renderer/performance notes từ B2 interaction hardening
 
