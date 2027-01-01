@@ -1159,7 +1159,7 @@ export class EditorCore {
           const offsetX = Number(payload.offsetX ?? 24);
           const offsetY = Number(payload.offsetY ?? 24);
           const spawned: DesignElement[] = [];
-          const cloneSubtree = (sourceElement: DesignElement): typeof copy.children[number] | undefined => {
+          const cloneSubtree = (sourceElement: DesignElement): { id: string } | undefined => {
             const childCopy = cloneElement(sourceElement);
             childCopy.id = createUniqueId(sourceElement.type, taken);
             taken.add(childCopy.id);

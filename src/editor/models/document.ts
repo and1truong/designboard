@@ -609,7 +609,6 @@ export function validateDocument(input: unknown): DesignDocument {
         if (childIds.has(child.id)) throw new Error(`Duplicate component layout child ${child.id} in ${component.id}`);
         childIds.add(child.id);
         if (!nodeIds.has(child.id)) throw new Error(`Component layout ${node.id} references child ${child.id} outside component ${component.id}`);
-        const target = component.elements.find((candidate) => candidate.id === child.id);
         const owner = componentLayoutOwners.get(child.id);
         if (owner) throw new Error(`Component layout child ${child.id} belongs to both ${owner} and ${node.id}`);
         componentLayoutOwners.set(child.id, node.id);
