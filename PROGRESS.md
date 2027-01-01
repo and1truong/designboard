@@ -4,9 +4,11 @@
 
 ## Trạng thái điều phối
 
-**C4a–C4c · PLANNED** — Giữ C3 rồi C4. Tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `3a93d36`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
+**C4a–C4c · PLANNED** — Sau C4, tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `3a93d36`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
 
-**C2 · DONE — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`, release/deploy `2904fca`; production App v38 port `4211` recording pass. Browser regression và production đều có rotated preview/export exact `0/150000` pixels khác; full suite **108/108** pass. Mục tiếp theo là C3 mask/clipping/chỉnh ảnh; follow-up rich-text #19–#21 và visual gradient editor UX #22.
+**C3 · DONE — mask, clipping và chỉnh ảnh.** Implementation `846798b`, release/deploy `7337280`; production App v39 port `4212` recording pass. GUI/agent rectangle+ellipse mask, frame-space pan và brightness/contrast; remove mask/reset adjustments giữ crop và khôi phục treatment gốc. Browser regression preview/export/headless exact `0/60000` pixels khác; full suite final **115/115** pass. Mục tiếp theo là C4 SVG import/export; follow-up direct visual pan-drag UX #23.
+
+**C2 · DONE — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`, release/deploy `2904fca`; production App v38 port `4211` recording pass. Browser regression và production đều có rotated preview/export exact `0/150000` pixels khác; full suite **108/108** pass. Follow-up rich-text #19–#21 và visual gradient editor UX #22.
 
 ## Kết quả các đợt trước
 
@@ -23,12 +25,48 @@
 
 - App production: https://wriven-studio--owm78puo.preview.devinapps.com
 - Branch local: `main`
-- Commit production đang chạy: `2904fca chore: release semantic paint alpha14` (alpha.14)
+- Commit production đang chạy: `7337280 chore: release image editing alpha15` (alpha.15)
 - Repo remote: https://github.com/and1truong/designboard
 - App là Devin App gắn với session quản lý; archive/end session thì app offline cho tới khi session mở lại.
 
 
 
+
+
+## C3 — mask, clipping và chỉnh ảnh
+
+Phạm vi đợt này: semantic geometric mask rectangle radius/ellipse, frame-space pan, brightness/contrast adjustments, GUI và agent parity, undo/reopen/legacy compatibility, render/export regression. Không làm arbitrary vector/path mask, inverted mask, direct visual pan-drag hay filter ngoài brightness/contrast trong đợt này.
+
+### Kết quả code/test
+
+- `846798b`: schema `src/editor/models/imageEdit.ts` cho rectangle/ellipse mask và adjustments -1..1; image schema thêm `panX/panY` default 0, `mask`, `adjustments`; legacy image thiếu các trường parse được với pan 0 và không mask/adjustments.
+- Registry `element.create`/`element.update` nhận crop/pan/mask/adjustments qua zod schema và expose qua SDK/CLI/MCP generic. `style.copy` copy mask/pan/adjustments giữa hai images nhưng không copy crop.
+- Fabric renderer giữ direct `FabricImage` khi không cần clipping; khi có mask hoặc pan nonzero dùng fixed-size `Group`, relative clip path centered trong frame, child image evented/selectable false và Fabric Brightness/Contrast filters. Ảnh masked vẫn drag/select/undo như một layer.
+- GUI Properties có Pan X/Y, Mask None/Rectangle/Ellipse, Mask radius, Brightness/Contrast sliders, Reset pan và Reset adjustments. Pan là frame pixels, độc lập source-space crop.
+- Browser regression GUI commit crop/pan/ellipse mask, slider brightness/contrast, reset adjustments phục hồi pixel gốc, remove mask lộ pixel đã clip, reset pan giữ crop, drag masked group + undo restore x/y; agent tạo rotated masked/adjusted image và semantic reopen giữ fields.
+- Render regression production-shape fixture: preview(300) vs exportPng(1) exact `0/60000` pixels khác và browser export vs shared headless export exact `0/60000`, maxDelta 0.
+- Unit CLI/MCP surface fixtures chứa asset/image mask/pan/adjustments; manual CLI smoke `create/apply/render` xuất PNG hợp lệ 300×200. Registry JSON schema giờ generate input-side nên zod defaults không bị liệt kê required sai cho agent.
+
+### Validation đợt cuối
+
+- `npm run lint` PASS; chỉ còn dynamic-import/chunk warnings đã có trước.
+- `npm run build` PASS.
+- Targeted browser regression `edits image mask, pan and adjustments` PASS sau khi thêm group drag và preview comparison.
+- `npm test` PASS **115/115** trên 14 files trong final run alpha.15.
+- `7337280`: package/SDK/MCP/README bump `1.0.0-alpha.15`; input-side registry schema fix, docs/capability updates và regression polish included.
+
+### Production evidence App v39
+
+- Production App v39 port `4212` deployed từ commit `7337280`; old port `4211` đã stop sau traffic switch.
+- Localhost-backed production regression pass trong isolated browser profile, không dùng cloud auth/data: SDK exact `1.0.0-alpha.15`.
+- GUI commit cropX `20`, cropWidth `60`, panX `30`, panY `10`, ellipse mask. Masked export 300×200 có center red `[255,0,0]`, clipped frame-left/corner white.
+- Brightness `0.2` + contrast `0.1` đổi center thành `[255,34,34]`; Reset adjustments xóa field và center về `[255,0,0]` trong khi crop/pan giữ nguyên.
+- Masked image drag từ `100,100` thành `130,120`; undo restore `100,100`. Mask removal giữ crop/pan và expose green `[0,255,0]` ở corner trước đó bị ellipse clip. Reset pan giữ cropX/cropWidth.
+- Agent SDK tạo rotated masked image với crop/pan/ellipse/adjustments đúng semantic; cả hai images selectable/editable; `document.open` serialized document giữ fields.
+- Final export nonblank 300×200, 3706 bytes, mean 227.297/stddev 77.526, nonwhite 9880, red 4720, green 5058. Production preview/export exact `0/60000` pixels khác, maxDelta 0.
+- App console errors/warnings/page errors = 0. Raw console có 4 Chromium `GPU stall due to ReadPixels` notices do test harness pixel sampling, không phải app warning/error.
+- Recording `/home/ubuntu/screencasts/rec-786c72eb-0476-4b80-9ea4-0b5c508fb7fb/rec-786c72eb-0476-4b80-9ea4-0b5c508fb7fb-edited.mp4`; composite `/home/ubuntu/screenshots/wriven_v39_image_composite.png`; machine results `/home/ubuntu/wriven-v39-image-results.json`.
+- Giới hạn: pan hiện là numeric GUI/API, chưa direct visual drag inside frame; follow-up #23. Chưa hỗ trợ arbitrary vector/path/inverted mask hay filter ngoài brightness/contrast.
 
 ## C2 — gradient, viền và bóng
 

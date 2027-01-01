@@ -6,7 +6,7 @@ Thực hiện theo thứ tự danh sách bên dưới, với C4a–C4c sau C4 v�
 
 - **C1 · P0** — Typography và rich text · DONE App v37
 - **C2 · P0** — Gradient, viền và bóng · DONE App v38
-- **C3 · P0** — Mask, clipping và chỉnh ảnh
+- **C3 · P0** — Mask, clipping và chỉnh ảnh · DONE App v39
 - **C4 · P0** — SVG import/export
 - **C4a · P0** — Quản lý nhiều trang, kích thước và nền riêng từng trang
 - **C4b · P0** — Preset mạng xã hội và mẫu bố cục chỉnh sửa được
@@ -20,7 +20,7 @@ Thực hiện theo thứ tự danh sách bên dưới, với C4a–C4c sau C4 v�
 
 - Chứng minh hai chiều GUI ↔ agent bằng tài liệu mẫu chỉnh sửa được. Kiểm tra SDK, CLI và MCP qua lệnh chung hoặc API tương ứng. Cập nhật registry, ma trận và test hồi quy theo [AGENTS](AGENTS.md).
 - Kiểm tra undo/redo, lưu rồi mở lại, tương thích tài liệu cũ và so preview với xuất headless. Ghi SHA, lệnh, kết quả, giới hạn và tình trạng deploy riêng trong [PROGRESS](PROGRESS.md).
-- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. C1/C2 đã xong; tiếp tục C3 trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
+- A1–A3 đã công bố. B1, B3–B6 đã có kết quả theo phạm vi ghi trong backlog. B2 còn [#13](https://github.com/and1truong/designboard/issues/13) về GPU thật và độ trễ thiết bị. C1/C2/C3 đã xong; tiếp tục C4 trong khi chờ thiết bị. Giữ sửa lỗi và bảo mật, tạm hoãn thương mại phase 6 đến khi đánh giá B1/B2 và chốt lại ưu tiên.
 
 ## Năm hướng phát triển
 
