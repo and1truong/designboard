@@ -44,7 +44,7 @@ function commonAttributes(element: DesignElement): string {
 }
 
 function paintAttributes(element: ShapeElement | VectorElement, warnings: string[]): string {
-  const fill = element.gradient ? element.fill : element.fill;
+  const fill = element.fill;
   if (element.gradient) warnings.push(`${element.id}: SVG export subset does not support gradients; solid fill fallback used`);
   const stroke = element.strokeWidth > 0 ? ` stroke="${element.stroke}" stroke-width="${numberText(element.strokeWidth)}"` : ' stroke="none"';
   const strokeOpacity = element.strokeWidth > 0 && element.strokeOpacity < 1 ? ` stroke-opacity="${numberText(element.strokeOpacity)}"` : '';

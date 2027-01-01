@@ -107,7 +107,7 @@ export function VectorNodeDialog({ element, onClose }: { element: VectorElement;
         </div>
         {handleFields('in')}
         {handleFields('out')}
-        <p className="helper-text">Node coordinates and Bézier handles are normalized 0–1 frame coordinates; resizing the vector scales the geometry.</p>
+        <p className="helper-text">Node coordinates are normalized 0–1 frame coordinates; Bézier handles are normalized frame-relative offsets. Resizing the vector scales the geometry.</p>
       </div>
     </div>
   );

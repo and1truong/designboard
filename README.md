@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.21.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.22.
 
 The product is built around a shared editor engine for two clients:
 
