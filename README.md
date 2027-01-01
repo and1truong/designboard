@@ -1,6 +1,6 @@
 # Wriven Studio
 
-Agent-native, browser-based 2D design editor v1.0.0-alpha.26.
+Agent-native, browser-based 2D design editor v1.0.0-alpha.27.
 
 The product is built around a shared editor engine for two clients:
 
@@ -136,7 +136,7 @@ npm run design -- generate --visual --prompt "Create a luxury coffee poster" --o
 
 `--visual` first applies the fast structural evaluator, then renders visible text layers in isolation through the same Fabric export pipeline. It measures real glyph ink bounds with rotation-aware geometry on an expanded analysis canvas, catches horizontal/vertical/off-artboard overflow that font-size estimates miss, detects actual glyph overlap, scores raster contrast only when the local backing is uniform enough to avoid guesses, maps findings back to element IDs, and feeds them into the same bounded revise/repair/retest loop. The visual path is intentionally CLI/CI-only for generation; GUI/MCP generation keep the synchronous structural gate.
 
-Existing designs can also be audited and repaired through the C8 visual critique workflow. `design.critique` is a read-only core command returning element-linked structural findings plus canonical repair command suggestions. Browser GUI, CLI `critique` and MCP `critique_design` use an offline provider plus raster preview evaluation outside the core, whitelist only safe element movement/update/resize commands, retest for at most three rounds, write the final PNG preview artifact on CLI/MCP, and return the original document with `rolledBack: true` when convergence fails. Browser raster critique currently evaluates the active page and does not score contrast; Node CLI/MCP use the fuller raster evaluator. External multimodal critique providers are intentionally absent until a provider decision and credentials exist.
+Existing designs can also be audited and repaired through the C8 visual critique workflow. `design.critique` is a read-only core command returning element-linked structural findings plus canonical repair command suggestions. Browser GUI, CLI `critique` and MCP `critique_design` use an offline provider plus raster preview evaluation outside the core, whitelist only safe element movement/update/resize commands, retest for at most three rounds, write the final PNG preview artifact on CLI/MCP, and return the original document with `rolledBack: true` when convergence fails. Browser raster critique evaluates every page with per-page dimensions and scores contrast only on uniform local backing; Node CLI/MCP use the fuller headless raster evaluator. External multimodal critique providers are intentionally absent until a provider decision and credentials exist.
 
 ## Editor capabilities
 

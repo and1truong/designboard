@@ -44,7 +44,7 @@ GUI ở bảng này có nghĩa “có control GUI trực tiếp cho đúng comma
 | `data.apply` | data | V | V | V | V | GUI Preview first row có browser click regression B5; core C1, surface CLI/MCP/SDK. |
 | `bulk.generate` | data | V | V | V | V | GUI bulk pages E2E; core C1; CLI/MCP generic. |
 | `design.generate` | generation | V | V | V | V | GUI generate E2E hiển thị provider/quality; CLI generate và CLI `generate --visual` raster quality; MCP generate_design; core C1 + generationQuality tests cho provider injection/mock repair/max-round atomic failure + visualGenerationQuality tests cho raster overflow/rotated/off-artboard/contrast defect và repair loop. |
-| `design.critique` | generation | V | V | V | V | GUI critique/repair browser regression C8; CLI `critique` và MCP `critique_design` visual repair/preview artifact; unit coverage cho read-only structural findings gắn element ID, canonical repair commands, provider sanitization, max-3-round loop và rollback khi thất bại. |
+| `design.critique` | generation | V | V | V | V | GUI critique/repair browser regression C8, gồm non-active mixed-size page raster contrast repair; CLI `critique` và MCP `critique_design` visual repair/preview artifact; unit coverage cho read-only structural findings gắn element ID, canonical repair commands, raster-contrast precedence, provider sanitization, max-3-round loop và rollback khi thất bại. |
 | `template.apply` | generation | V | V | V | V | GUI template E2E; core C1; generic agent surfaces. |
 | `document.create` | document | G | V | V | V | GUI New có code path; chưa có click regression riêng. Core C1. |
 | `document.open` | document | V | V | V | V | GUI mở JSON agent-generated E2E; schema roundtrip C1. |
