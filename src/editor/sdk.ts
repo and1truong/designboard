@@ -39,7 +39,7 @@ export interface WrivenStudioSdk {
 
 export function createStudioSdk(): WrivenStudioSdk {
   return {
-    version: '1.0.0-alpha.34',
+    version: '1.0.0-alpha.35',
     execute: (command) => useEditorStore.getState().execute(command),
     commandRegistry: () => commandRegistrySnapshot(),
     generate: (prompt, width, height) => useEditorStore.getState().generateDesign(prompt, width, height),
