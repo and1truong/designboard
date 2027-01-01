@@ -4,6 +4,8 @@
 
 ## Trạng thái điều phối
 
+**C4a–C4c · PLANNED** — Giữ C3 rồi C4. Tiếp theo mở rộng hệ thống trang v0.3 cho carousel và chiến dịch đa định dạng theo [backlog](BACKLOG.md). Tại `3a93d36`, mỗi trang chỉ lưu ID và tên, kích thước và nền thuộc tài liệu. Chưa nghiệm thu các chức năng mở rộng.
+
 **C2 · DONE — gradient, viền và bóng.** Implementation `ee4b3cd`, regression `395ad4f`, metadata/polish `12382f9`, release/deploy `2904fca`; production App v38 port `4211` recording pass. Browser regression và production đều có rotated preview/export exact `0/150000` pixels khác; full suite **108/108** pass. Mục tiếp theo là C3 mask/clipping/chỉnh ảnh; follow-up rich-text #19–#21 và visual gradient editor UX #22.
 
 ## Kết quả các đợt trước

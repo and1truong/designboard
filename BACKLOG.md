@@ -8,10 +8,31 @@
 - [x] **C2 · P0** · Gradient, viền và bóng · DONE trong `ee4b3cd`/`2904fca`. Linear/radial multi-stop gradient qua GUI và agent; stroke/element/shadow opacity, blur và offset độc lập; undo/reopen/legacy regression và rotated preview/export/headless comparison pass trong production App v38. Visual editor UX nâng cao ở #22.
 - [ ] **C3 · P0** · Mask, clipping và chỉnh ảnh · Áp mặt nạ hình học, dịch ảnh trong khung và chỉnh sáng, tương phản. Gỡ mặt nạ và đặt lại hiệu chỉnh phải phục hồi ảnh gốc, giữ crop đã lưu.
 - [ ] **C4 · P0** · SVG import/export · Công bố tập hỗ trợ ban đầu gồm hình cơ bản, chữ, nhóm và transform. Xuất rồi nhập lại vẫn sửa từng lớp. Cảnh báo thuộc tính chưa hỗ trợ, chặn script và tham chiếu ngoài.
+- [ ] **C4a · P0** · Mở rộng trang v0.3. Thêm thumbnail, kéo đổi thứ tự và lệnh tương đương theo ID. Cho từng trang ghi đè chiều rộng, chiều cao và nền. Trang cũ kế thừa mặc định tài liệu. Khi nhân bản, giữ lớp và nhóm độc lập. Kiểm tra đổi trang, fit, căn chỉnh, kiểm tra tràn, undo/redo và lưu/mở trên cả tài liệu cũ lẫn tài liệu nhiều kích thước.
+- [ ] **C4b · P0** · Cho chọn định dạng khi tạo tài liệu, thêm trang hoặc nhân bản sang tỷ lệ khác. Hiển thị tên, kích thước, tỷ lệ và preview. Có kích thước tùy chỉnh và lựa chọn trang trắng hoặc mẫu editable. Hỗ trợ agent liệt kê và áp dụng preset theo ID. Xem danh mục bên dưới.
+- [ ] **C4c · P0** · Từ trang gốc tạo các bản sao theo preset trong một transaction. Giữ tỷ lệ ảnh, cho chỉnh vùng crop, cảnh báo chữ tràn và nội dung ngoài vùng an toàn. Xem trước từng trang, xuất trang hiện tại, trang được chọn hoặc tất cả thành PNG/JPEG riêng, tải ZIP theo thứ tự với tên không trùng. Hỗ trợ xuất headless theo page ID. Giữ nguyên nguồn, undo một lần cho cả lần tạo biến thể. C6 sẽ bổ sung tự bố trí theo constraints.
 - [ ] **C5 · P1** · Vector và Bézier · Thêm, di chuyển, xóa nút, chỉnh tay nắm và đóng/mở đường. Kiểm tra undo từng thao tác và xuất/nhập SVG giữ hình học.
 - [ ] **C6 · P1** · Auto layout và constraints · Bố trí ngang/dọc, chỉnh padding, gap và neo cạnh. Thử đổi khung từ vuông sang dọc và thay tiêu đề dài, kiểm tra vị trí và báo tràn.
 - [ ] **C7 · P1** · Components và design tokens · Liên kết hai instance với một mẫu. Đổi màu và kiểu chữ qua token, giữ override riêng khi sửa mẫu. Kiểm tra tách instance và undo.
 - [ ] **C8 · P1** · AI visual critique và LLM · Dùng preview để đánh giá bố cục, trả nhận xét gắn ID lớp và đề xuất lệnh sửa. Kiểm tra lại sau tối đa 3 vòng, rollback khi thất bại. Dùng mock trước, giữ offline. Chỉ gọi model ngoài khi có quyết định và credentials. Ghi riêng kết quả model thật.
+
+## Danh mục khởi đầu cho C4b
+
+Kích thước gợi ý cho thiết kế, có thể chỉnh. Mỗi preset có ID ổn định, phiên bản, kích thước pixel và vùng an toàn nếu có. Lưu kích thước thực trong trang để cập nhật danh mục không làm đổi tài liệu cũ. Kiểm tra hướng dẫn từng nền tảng và ghi nguồn, ngày kiểm tra trước khi phát hành.
+
+| Định dạng | Kích thước gợi ý (px) | Bố cục mẫu |
+|---|---|---|
+| Instagram Post / Carousel | 1080 × 1080 hoặc 1080 × 1350 | Bìa, nội dung, lời kêu gọi hành động |
+| Instagram / Facebook Story | 1080 × 1920 | Ảnh dọc, tiêu đề và nút nằm trong vùng an toàn |
+| X Post | 1600 × 900 | Ảnh ngang và tiêu đề ngắn |
+| Facebook Page Cover / Banner | 1640 × 624 | Logo, tiêu đề, xem trước vùng cắt desktop và mobile |
+| Facebook Photos | 1080 × 1080 hoặc 1080 × 1350 | Ảnh chính và chú thích |
+| Facebook Post | 1080 × 1080 hoặc 1200 × 630 | Ảnh sản phẩm, ưu đãi và lời kêu gọi hành động |
+
+Mỗi mẫu có lớp ảnh, chữ và hình riêng với vai trò ngữ nghĩa. Vùng an toàn chỉ hiển thị trong editor. Kiểm thử qua GUI, SDK, CLI và MCP theo tiêu chí chung của [roadmap](ROADMAP.md).
+
+- **Carousel** — Tạo 5 trang Instagram 1:1, đổi thứ tự, sửa trang 3 và xuất đúng 5 ảnh 1080 × 1080 theo thứ tự mới. Cảnh báo nếu chọn lẫn tỷ lệ khi xuất carousel.
+- **Chiến dịch** — Nhân bản bài Instagram sang X Post và Facebook Cover, chỉnh riêng tiêu đề tiếng Việt. Mở lại và xuất đúng 3 kích thước. So preview với ảnh headless, kiểm tra lớp gốc, crop và liên kết bình luận theo ID sau khi đổi thứ tự.
 
 ## Cam kết cần kiểm chứng hoặc hoàn thiện
 

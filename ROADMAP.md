@@ -2,12 +2,15 @@
 
 ## Mốc hiện tại — Mở rộng trình thiết kế 2D
 
-Thực hiện theo thứ tự C1 → C8. [Backlog](BACKLOG.md) chứa tiêu chí nghiệm thu và trạng thái từng mục.
+Thực hiện theo thứ tự danh sách bên dưới, với C4a–C4c sau C4 và trước C5. [Backlog](BACKLOG.md) chứa tiêu chí nghiệm thu và trạng thái từng mục.
 
 - **C1 · P0** — Typography và rich text · DONE App v37
 - **C2 · P0** — Gradient, viền và bóng · DONE App v38
 - **C3 · P0** — Mask, clipping và chỉnh ảnh
 - **C4 · P0** — SVG import/export
+- **C4a · P0** — Quản lý nhiều trang, kích thước và nền riêng từng trang
+- **C4b · P0** — Preset mạng xã hội và mẫu bố cục chỉnh sửa được
+- **C4c · P0** — Tạo biến thể đa kênh, carousel và xuất hàng loạt
 - **C5 · P1** — Vector và Bézier
 - **C6 · P1** — Auto layout và constraints
 - **C7 · P1** — Components và design tokens
