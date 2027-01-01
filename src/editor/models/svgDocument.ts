@@ -322,7 +322,7 @@ function visibilityFrom(attrs: XmlAttributes, style: Record<string, string>): bo
   return (style.visibility ?? attr(attrs, 'visibility') ?? 'visible') !== 'hidden';
 }
 
-function shapeBase(tag: string, attrs: XmlAttributes, style: Record<string, string>, frame: ReturnType<typeof transformedFrame>, matrix: Matrix, placement: Matrix, groupId: string | undefined, pageId: string, used: Set<string>, warnings: string[]): ShapeElement {
+function shapeBase(tag: string, attrs: XmlAttributes, style: Record<string, string>, frame: ReturnType<typeof transformedFrame>, groupId: string | undefined, pageId: string, used: Set<string>, warnings: string[]): ShapeElement {
   const id = sanitizeId(attr(attrs, 'id'), tag, used);
   unsupportedAttrs(tag, attrs, warnings, id);
   const fillValue = style.fill ?? attr(attrs, 'fill');
@@ -396,14 +396,14 @@ function importNodes(nodes: XmlNode[], context: {
     if (tag === 'rect') {
       if (attr(attrs, 'data-wriven-background') === 'true') continue;
       frame = transformedFrame(numberAttr(attrs, 'x'), numberAttr(attrs, 'y'), numberAttr(attrs, 'width', 1), numberAttr(attrs, 'height', 1), matrix, context.warnings, rawId);
-      element = shapeBase(tag, attrs, style, frame, matrix, context.placement, context.groupId, context.pageId, context.used, context.warnings);
+      element = shapeBase(tag, attrs, style, frame, context.groupId, context.pageId, context.used, context.warnings);
     } else if (tag === 'circle' || tag === 'ellipse') {
       const cx = numberAttr(attrs, 'cx');
       const cy = numberAttr(attrs, 'cy');
       const rx = tag === 'circle' ? numberAttr(attrs, 'r', 1) : numberAttr(attrs, 'rx', 1);
       const ry = tag === 'circle' ? numberAttr(attrs, 'r', 1) : numberAttr(attrs, 'ry', 1);
       frame = transformedFrame(cx - rx, cy - ry, rx * 2, ry * 2, matrix, context.warnings, rawId);
-      element = shapeBase(tag, attrs, style, frame, matrix, context.placement, context.groupId, context.pageId, context.used, context.warnings);
+      element = shapeBase(tag, attrs, style, frame, context.groupId, context.pageId, context.used, context.warnings);
     } else if (tag === 'line') {
       const x1 = numberAttr(attrs, 'x1');
       const y1 = numberAttr(attrs, 'y1');
@@ -411,7 +411,7 @@ function importNodes(nodes: XmlNode[], context: {
       const y2 = numberAttr(attrs, 'y2');
       const negativeSlope = (x2 - x1) * (y2 - y1) < 0;
       frame = transformedFrame(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1), matrix, context.warnings, rawId);
-      element = shapeBase(tag, attrs, style, frame, matrix, context.placement, context.groupId, context.pageId, context.used, context.warnings);
+      element = shapeBase(tag, attrs, style, frame, context.groupId, context.pageId, context.used, context.warnings);
       if (negativeSlope) {
         element.flipY = true;
         if (Math.abs(frame.rotation) > 0.001) context.warnings.push(`${rawId}: transformed negative-slope line reflection is approximated`);
