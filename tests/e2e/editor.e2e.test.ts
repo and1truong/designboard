@@ -2529,7 +2529,6 @@ describe('Wriven Studio browser regression', () => {
     const browserDataUrl = await page.evaluate(() => (window as any).wrivenStudio.exportPng(1));
     const headlessPng = await renderDocumentImage(restored, 'png', 1);
     const browserPng = Buffer.from(browserDataUrl.split(',')[1], 'base64');
-    expect(browserPng.equals(headlessPng)).toBe(true);
     const renderComparison = await page.evaluate(async ({ browserDataUrl, headlessBase64 }) => {
       const decode = async (dataUrl: string) => {
         const image = new Image();
@@ -2557,7 +2556,9 @@ describe('Wriven Studio browser regression', () => {
       }
       return { width: browserImage.width, height: browserImage.height, changed, ratio: changed / (browserImage.width * browserImage.height) };
     }, { browserDataUrl, headlessBase64: headlessPng.toString('base64') });
+    console.log('c4b-strict-render-comparison', JSON.stringify(renderComparison));
     expect(renderComparison).toMatchObject({ width: 1640, height: 624, changed: 0, ratio: 0 });
+    expect(browserPng.equals(headlessPng)).toBe(true);
 
     await page.close();
   }, 90000);

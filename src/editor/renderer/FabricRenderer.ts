@@ -1,4 +1,4 @@
-import { ActiveSelection, Canvas, Point, Rect, util, type FabricObject, type TPointerEventInfo } from 'fabric';
+import { ActiveSelection, Canvas, Point, Rect, cache as fabricCache, util, type FabricObject, type TPointerEventInfo } from 'fabric';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument } from '../models/document';
 import { safeAreaForPage, type SafeAreaSpec } from '../presets';
 import { createFabricObject, elementIdOf, fabricObjectToPatch, isViewportOnly, textRangesFromFabricObject, type WrivenFabricObject } from './fabricObjects';
@@ -241,6 +241,19 @@ export class FabricRenderer {
     if (event.code === 'Space') this.spacePressed = false;
   };
 
+  private fontLoadingDone = () => {
+    if (this.disposed) return;
+    fabricCache.clearFontCache('Inter');
+    for (const object of this.canvas.getObjects()) {
+      const textObject = object as FabricObject & { text?: string; initDimensions?: () => void };
+      if (typeof textObject.text !== 'string' || typeof textObject.initDimensions !== 'function') continue;
+      textObject.initDimensions();
+      object.setCoords();
+      object.dirty = true;
+    }
+    this.canvas.requestRenderAll();
+  };
+
   constructor(element: HTMLCanvasElement, callbacks: FabricRendererCallbacks) {
     this.callbacks = callbacks;
     this.canvas = new Canvas(element, {
@@ -257,6 +270,8 @@ export class FabricRenderer {
     this.attachEvents();
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('keyup', this.keyUp);
+    window.document.fonts.addEventListener('loadingdone', this.fontLoadingDone);
+    void window.document.fonts.ready.then(this.fontLoadingDone);
   }
 
   resize(width: number, height: number): void {
@@ -726,6 +741,7 @@ export class FabricRenderer {
     this.disposed = true;
     window.removeEventListener('keydown', this.keyDown);
     window.removeEventListener('keyup', this.keyUp);
+    window.document.fonts.removeEventListener('loadingdone', this.fontLoadingDone);
     void this.canvas.dispose();
   }
 

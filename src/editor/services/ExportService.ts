@@ -1,13 +1,23 @@
-import { StaticCanvas } from 'fabric';
+import { StaticCanvas, cache as fabricCache } from 'fabric';
 import { getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignPage } from '../models/document';
 import { createFabricObject } from '../renderer/fabricObjects';
 import { createZipArchive, dataUrlToBytes, sanitizeExportName } from './zipArchive';
 
 export type ExportFormat = 'png' | 'jpeg';
 
+const INTER_FONT_WEIGHTS = [400, 500, 600, 700, 800, 900] as const;
+
+async function ensureInterFonts(document: DesignDocument, pageId: string): Promise<void> {
+  const sample = `${getPageElements(document, pageId).filter((element) => element.type === 'text').map((element) => element.content).join('\n')}\nThiết kế tiếng Việt: nhanh, rõ, ấm áp, Đoàn viên`;
+  await Promise.all(INTER_FONT_WEIGHTS.map((weight) => window.document.fonts.load(`normal ${weight} 400px "Inter"`, sample)));
+  await window.document.fonts.ready;
+  fabricCache.clearFontCache('Inter');
+}
+
 export class ExportService {
   async render(document: DesignDocument, format: ExportFormat = 'png', multiplier = 1, pageId = getActivePageId(document)): Promise<string> {
     if (!document.pages.some((page) => page.id === pageId)) throw new Error(`Page not found: ${pageId}`);
+    await ensureInterFonts(document, pageId);
     const frame = getPageFrame(document, pageId);
     const host = window.document.createElement('canvas');
     host.width = frame.width;
