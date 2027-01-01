@@ -4,7 +4,7 @@
 
 ## Trạng thái điều phối
 
-**C4a · IN PROGRESS** — Multi-page frames/thumbnails/reorder. Increment core đang làm: schema page có optional `width`/`height`/`background` override, legacy pages inherit document defaults, canonical `page.update`/`page.reorder` qua registry/CLI/MCP generic, duplicate page copy overrides và bulk pages inherit source page overrides. GUI thumbnails/drag/settings và renderer/export effective-frame hardening đã implement; browser regression mixed-size đã pass targeted, còn full validation/deploy chưa chạy.
+**C4a · IN PROGRESS — implementation/regression complete, production validation pending.** Increment core/UI/render đã xong: schema page có optional `width`/`height`/`background` override, legacy pages inherit document defaults, canonical `page.update`/`page.reorder` qua registry/CLI/MCP generic, duplicate page copy overrides và bulk pages inherit source page overrides. GUI thumbnails/drag/settings và renderer/export effective-frame hardening đã implement; browser regression mixed-size và full validation pass, còn deploy/production evidence chưa chạy.
 
 **C4 · DONE — SVG import/export.** Implementation commits `9ddc938`/`b024e6f`, GUI regression `5276c00`, docs `89f0430`, release/deploy `d937ecc`; production App v40 port `4213` recording pass. Canonical `svg.export`/`svg.import` qua registry, GUI/SDK/CLI/MCP surfaces; full suite final **131/131** pass. Mục tiếp theo là C4a multi-page size/background expansion; fidelity expansion SVG ở #32.
 
@@ -51,6 +51,8 @@ Phạm vi đợt này: optional per-page width/height/background overrides với
 - Fabric artboard/snapping/guides/dirty-render area, browser export/headless render, MCP preview, SVG export và WebM export đều dùng `getPageFrame` cho active/target page.
 - Browser regression targeted pass: mixed-size thumbnails đúng aspect/background/layers, click page đổi statusbar/fit zoom, Validate bắt `OUT_OF_BOUNDS` theo 400px page thay vì document 800px, GUI center trong page frame, edit 500×650/background, drag reorder + undo/redo, save/reload mixed document, browser export vs headless exact `0/325000` pixels khác. CLI `render --all-pages` regression xuất reordered pages đúng tên/thứ tự và dimensions 400×700 + 800×600.
 - Regression hiện có cần cập nhật selector exact cho Width/Height vì page settings thêm `Page width`/`Page height`; targeted legacy page tests đã pass sau cập nhật.
+- Full validation trước release: lint/build pass, `npm test` PASS **137/137** trên 15 files. Hai failure đầu được phân tích là test-harness issues: drag assertion quá tight dưới fractional fit zoom sau khi page strip thu nhỏ viewport, workspace test chờ text `workspace-owner` có thể match account email trước khi member details load; cả hai đã harden và focused pass. Final thumbnail state cleanup lint clean và focused C4a browser regression pass lại.
+- Version release candidate: package/SDK/MCP `1.0.0-alpha.17`; production deploy/evidence chưa hoàn tất.
 
 ## C4 — SVG import/export
 

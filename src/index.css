@@ -1361,21 +1361,6 @@ code {
   box-shadow: 0 1px 3px rgb(15 23 42 / 0.2);
 }
 
-.page-thumb-element {
-  position: absolute;
-  overflow: hidden;
-  box-sizing: border-box;
-  pointer-events: none;
-}
-
-.page-thumb-text {
-  white-space: nowrap;
-}
-
-.page-thumb-image {
-  object-fit: cover;
-}
-
 .page-card-meta {
   width: 92px;
   display: flex;

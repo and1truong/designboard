@@ -37,26 +37,19 @@ function PageThumbnail({ document, page }: { document: DesignDocument; page: Des
   const width = Math.max(24, frame.width * scale);
   const height = Math.max(24, frame.height * scale);
   const key = thumbnailKey(document, page);
-  const [dataUrl, setDataUrl] = useState(() => thumbnailCache.get(key));
+  const [renderedThumbnail, setRenderedThumbnail] = useState<{ key: string; dataUrl: string } | undefined>();
+  const dataUrl = thumbnailCache.get(key) ?? (renderedThumbnail?.key === key ? renderedThumbnail.dataUrl : undefined);
 
   useEffect(() => {
-    const cached = thumbnailCache.get(key);
-    if (cached) {
-      setDataUrl(cached);
-      return;
-    }
+    if (thumbnailCache.has(key)) return;
     let cancelled = false;
-    setDataUrl(undefined);
     void (window.document.fonts?.ready ?? Promise.resolve())
       .then(() => exportService.render(document, 'png', scale, page.id))
       .then((rendered) => {
-        if (cancelled) return;
         rememberThumbnail(key, rendered);
-        setDataUrl(rendered);
+        if (!cancelled) setRenderedThumbnail({ key, dataUrl: rendered });
       })
-      .catch(() => {
-        if (!cancelled) setDataUrl(undefined);
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
