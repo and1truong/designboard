@@ -186,6 +186,20 @@ describe('typography phase 1 document semantics', () => {
     ]);
   });
 
+
+  it('uses the shared hex color schema for rich text style ranges', () => {
+    const document = createEmptyDocument(400, 300, 'Rich text color schema');
+    const raw = JSON.parse(serializeDocument(document)) as Record<string, any>;
+    raw.elements = [{
+      id: 'rich_color_text', type: 'text', content: 'Color', x: 20, y: 20, width: 200, height: 60,
+      styleRanges: [{ start: 0, end: 2, style: { color: '#1234' } }],
+    }];
+    expect(validateDocument(raw).elements[0]).toMatchObject({ styleRanges: [{ style: { color: '#1234' } }] });
+
+    raw.elements[0].styleRanges = [{ start: 0, end: 2, style: { color: '#12345' } }];
+    expect(() => validateDocument(raw)).toThrow();
+  });
+
   it('rejects invalid typography values at document validation', () => {
     const document = createEmptyDocument(400, 300, 'Invalid typography');
     const raw = JSON.parse(serializeDocument(document)) as Record<string, unknown>;
