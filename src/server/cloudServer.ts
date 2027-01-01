@@ -70,6 +70,7 @@ export interface CloudServerOptions {
   jsonLimitBytes?: number;
   billingSandbox?: boolean;
   disableRateLimit?: boolean;
+  trustedProxies?: string[];
 }
 
 export interface CloudServerHandle {
@@ -330,9 +331,29 @@ function isLoopbackHost(host: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname.endsWith('.localhost');
 }
 
-function clientRateLimitKey(request: IncomingMessage, scope: string, identity = ''): string {
-  const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim();
-  const remote = forwarded || request.socket.remoteAddress || 'unknown';
+function normalizeIpAddress(address: string): string {
+  const normalized = address.trim().toLowerCase();
+  return normalized.startsWith('::ffff:') ? normalized.slice('::ffff:'.length) : normalized;
+}
+
+function trustedForwardedClientAddress(request: IncomingMessage, trustedProxies: readonly string[]): string | undefined {
+  if (!trustedProxies.length) return undefined;
+  const socketAddress = normalizeIpAddress(request.socket.remoteAddress ?? '');
+  const trusted = new Set(trustedProxies.map(normalizeIpAddress));
+  if (!socketAddress || !trusted.has(socketAddress)) return undefined;
+
+  const forwarded = String(request.headers['x-forwarded-for'] ?? '')
+    .split(',')
+    .map((part) => normalizeIpAddress(part))
+    .filter(Boolean);
+  for (let index = forwarded.length - 1; index >= 0; index -= 1) {
+    if (!trusted.has(forwarded[index])) return forwarded[index];
+  }
+  return undefined;
+}
+
+function clientRateLimitKey(request: IncomingMessage, scope: string, identity = '', trustedProxies: readonly string[] = []): string {
+  const remote = trustedForwardedClientAddress(request, trustedProxies) || request.socket.remoteAddress || 'unknown';
   return `${scope}:${remote}:${identity}`;
 }
 
@@ -518,6 +539,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
   const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? '';
   const billingSandboxEnabled = options.billingSandbox === true || process.env.WRIVEN_BILLING_SANDBOX === 'true';
 
+  const trustedProxies = options.trustedProxies ?? [];
   const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
   const serverStartedAt = Date.now();
 
@@ -932,7 +954,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (mutationRejectedByOrigin(request)) return sendError(response, 403, 'Cross-site mutation rejected');
 
     if (pathname === '/api/auth/signup' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'signup'), 5, 10 * 60 * 1000)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'signup', '', trustedProxies), 5, 10 * 60 * 1000)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const email = normalizeEmail(body.email);
       const password = String(body.password ?? '');
@@ -951,7 +973,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (pathname === '/api/auth/login' && method === 'POST') {
       const bodyForLimit = await readBody(request) as Record<string, unknown>;
       const emailForLimit = normalizeEmail(bodyForLimit.email);
-      if (rateLimited(response, clientRateLimitKey(request, 'login', emailForLimit), 10, 5 * 60 * 1000)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'login', emailForLimit, trustedProxies), 10, 5 * 60 * 1000)) return;
       const body = bodyForLimit;
       const email = emailForLimit;
       const password = String(body.password ?? '');
@@ -985,7 +1007,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       const access = shareAccess(decodeURIComponent(sharedDocumentMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
       if (access.role !== 'editor') return sendError(response, 403, 'Share link is view-only');
-      if (rateLimited(response, clientRateLimitKey(request, 'shared-document', access.token), 180)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-document', access.token, trustedProxies), 180)) return;
       const body = await readBody(request) as { document?: unknown; baseRevision?: unknown };
       let document: DesignDocument;
       try {
@@ -1011,7 +1033,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (sharedCommentsMatch && method === 'POST') {
       const access = shareAccess(decodeURIComponent(sharedCommentsMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
-      if (rateLimited(response, clientRateLimitKey(request, 'shared-comment', access.token), 40)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-comment', access.token, trustedProxies), 40)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const text = String(body.body ?? '').trim();
       if (!text) return sendError(response, 400, 'Comment body is required');
@@ -1043,7 +1065,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (sharedResolveMatch && method === 'POST') {
       const access = shareAccess(decodeURIComponent(sharedResolveMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
-      if (rateLimited(response, clientRateLimitKey(request, 'shared-resolve', access.token), 80)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-resolve', access.token, trustedProxies), 80)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const resolvedAt = body.resolved === false ? null : new Date().toISOString();
       const result = database.prepare('UPDATE comments SET resolved_at = ? WHERE id = ? AND design_id = ? AND owner_id = ?')
@@ -1056,7 +1078,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (sharedPresenceMatch && method === 'POST') {
       const access = shareAccess(decodeURIComponent(sharedPresenceMatch[1]));
       if (!access) return sendError(response, 404, 'Share link not found or revoked');
-      if (rateLimited(response, clientRateLimitKey(request, 'shared-presence', access.token), 120)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'shared-presence', access.token, trustedProxies), 120)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const clientId = String(body.clientId ?? '').trim();
       if (!clientId) return sendError(response, 400, 'clientId is required');
@@ -1131,7 +1153,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
 
     if (pathname === '/api/billing/sandbox-plan' && method === 'POST') {
       if (!billingSandboxEnabled) return sendError(response, 404, 'API route not found');
-      if (rateLimited(response, clientRateLimitKey(request, 'sandbox-plan', user.id), 20)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'sandbox-plan', user.id, trustedProxies), 20)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const plan: BillingPlanId = body.plan === 'pro' ? 'pro' : 'free';
       updateUserBilling(user.id, {
@@ -1146,7 +1168,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/billing/checkout' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'billing-checkout', user.id), 20)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'billing-checkout', user.id, trustedProxies), 20)) return;
       if (!stripeSecretKey || !stripeProPriceId) return sendError(response, 503, 'Stripe checkout is not configured');
       const row = billingUser(user.id);
       const origin = requestPublicOrigin(request);
@@ -1171,7 +1193,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/billing/portal' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'billing-portal', user.id), 20)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'billing-portal', user.id, trustedProxies), 20)) return;
       if (!stripeSecretKey) return sendError(response, 503, 'Stripe portal is not configured');
       const row = billingUser(user.id);
       if (!row?.stripeCustomerId) return sendError(response, 409, 'No Stripe customer is linked to this account');
@@ -1191,7 +1213,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/workspaces' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'create-workspace', user.id), 20)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'create-workspace', user.id, trustedProxies), 20)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const name = String(body.name ?? '').trim();
       if (name.length < 2 || name.length > 80) return sendError(response, 400, 'Workspace name needs 2-80 characters');
@@ -1220,7 +1242,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/workspaces/import' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'import-workspace', user.id), 10)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'import-workspace', user.id, trustedProxies), 10)) return;
       const body = await readBody(request) as Record<string, unknown>;
       let backup: WorkspaceBackupImportInput;
       try {
@@ -1319,7 +1341,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/workspaces/accept-invite' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'accept-invite', user.id), 30)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'accept-invite', user.id, trustedProxies), 30)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const token = String(body.token ?? '').trim();
       if (!token || token.length > 200) return sendError(response, 400, 'Invite token is required');
@@ -1367,7 +1389,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (workspaceInvitesMatch && method === 'POST') {
       const workspaceId = decodeURIComponent(workspaceInvitesMatch[1]);
       if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can invite members');
-      if (rateLimited(response, clientRateLimitKey(request, 'workspace-invite', user.id), 40)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'workspace-invite', user.id, trustedProxies), 40)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const email = normalizeEmail(body.email);
       const role = body.role === 'viewer' ? 'viewer' : 'editor';
@@ -1473,7 +1495,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (workspaceExportMatch && method === 'POST') {
       const workspaceId = decodeURIComponent(workspaceExportMatch[1]);
       if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can export workspace backups');
-      if (rateLimited(response, clientRateLimitKey(request, 'workspace-export', user.id), 20)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'workspace-export', user.id, trustedProxies), 20)) return;
       const workspace = database.prepare('SELECT owner_id as ownerId FROM workspaces WHERE id = ?').get(workspaceId) as { ownerId: string } | undefined;
       if (!workspace) return sendError(response, 404, 'Workspace not found');
       if (workspace.ownerId !== user.id) return sendError(response, 403, 'Only the current workspace owner can export workspace backups');
@@ -1487,7 +1509,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     if (workspaceDeleteMatch && method === 'POST') {
       const workspaceId = decodeURIComponent(workspaceDeleteMatch[1]);
       if (workspaceRoleFor(user.id, workspaceId) !== 'owner') return sendError(response, 403, 'Only workspace owners can delete workspaces');
-      if (rateLimited(response, clientRateLimitKey(request, 'workspace-delete', user.id), 10)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'workspace-delete', user.id, trustedProxies), 10)) return;
       const body = await readBody(request) as Record<string, unknown>;
       const workspace = database.prepare('SELECT name, owner_id as ownerId FROM workspaces WHERE id = ?').get(workspaceId) as { name: string; ownerId: string } | undefined;
       if (!workspace) return sendError(response, 404, 'Workspace not found');
@@ -1575,7 +1597,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (pathname === '/api/designs' && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'cloud-save', user.id), 180)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'cloud-save', user.id, trustedProxies), 180)) return;
       const body = await readBody(request) as { document?: unknown; baseRevision?: unknown; workspaceId?: unknown };
       let document: DesignDocument;
       try {
@@ -1647,7 +1669,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     }
 
     if (sharesMatch && method === 'POST') {
-      if (rateLimited(response, clientRateLimitKey(request, 'create-share', user.id), 30)) return;
+      if (rateLimited(response, clientRateLimitKey(request, 'create-share', user.id, trustedProxies), 30)) return;
       const id = decodeURIComponent(sharesMatch[1]);
       const access = findAccessibleDesign(id, user);
       if (!access) return sendError(response, 404, 'Design not found');
@@ -1765,6 +1787,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT ?? 4179);
   const staticDir = process.env.WRIVEN_STATIC_DIR ?? resolve('dist');
   if (!existsSync(staticDir)) console.warn(`Static directory does not exist yet: ${staticDir}`);
-  const handle = await startCloudServer({ port, staticDir, dataDir: process.env.WRIVEN_DATA_DIR });
+  const handle = await startCloudServer({
+    port,
+    staticDir,
+    dataDir: process.env.WRIVEN_DATA_DIR,
+    trustedProxies: String(process.env.WRIVEN_TRUSTED_PROXIES ?? '').split(',').map((value) => value.trim()).filter(Boolean),
+  });
   console.log(`Wriven cloud server listening on http://localhost:${handle.port}`);
 }

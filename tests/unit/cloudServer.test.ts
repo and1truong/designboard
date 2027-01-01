@@ -221,6 +221,56 @@ describe('cloud server', () => {
     expect(limited.status).toBe(429);
   });
 
+
+  it('ignores spoofed X-Forwarded-For for rate limits unless the peer is trusted', async () => {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const response = await api('/api/auth/login', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': `203.0.113.${attempt}` },
+        body: JSON.stringify({ email: 'xff-spoof@example.com', password: 'wrong-password' }),
+      });
+      statuses.push(response.status);
+    }
+    expect(statuses.slice(0, 10)).toEqual(Array.from({ length: 10 }, () => 401));
+    expect(statuses.slice(10)).toEqual([429, 429]);
+  });
+
+  it('honors X-Forwarded-For only from configured trusted proxies', async () => {
+    const trustedDirectory = await mkdtemp(join(tmpdir(), 'wriven-cloud-trusted-'));
+    const trustedServer = await startCloudServer({ port: 0, dataDir: trustedDirectory, trustedProxies: ['127.0.0.1', '::1'] });
+    const originalBaseUrl = baseUrl;
+    baseUrl = `http://127.0.0.1:${trustedServer.port}`;
+    try {
+      const fixedStatuses: number[] = [];
+      for (let attempt = 0; attempt < 11; attempt += 1) {
+        const response = await api('/api/auth/login', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '198.51.100.10' },
+          body: JSON.stringify({ email: 'xff-fixed@example.com', password: 'wrong-password' }),
+        });
+        fixedStatuses.push(response.status);
+      }
+      expect(fixedStatuses.slice(0, 10)).toEqual(Array.from({ length: 10 }, () => 401));
+      expect(fixedStatuses[10]).toBe(429);
+
+      const rotatingStatuses: number[] = [];
+      for (let attempt = 0; attempt < 11; attempt += 1) {
+        const response = await api('/api/auth/login', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': `198.51.100.${attempt + 20}` },
+          body: JSON.stringify({ email: 'xff-rotating@example.com', password: 'wrong-password' }),
+        });
+        rotatingStatuses.push(response.status);
+      }
+      expect(rotatingStatuses).toEqual(Array.from({ length: 11 }, () => 401));
+    } finally {
+      baseUrl = originalBaseUrl;
+      await trustedServer.close();
+      await rm(trustedDirectory, { recursive: true, force: true });
+    }
+  });
+
   it('rejects oversized JSON bodies with 413 instead of a generic server error', async () => {
     const smallDirectory = await mkdtemp(join(tmpdir(), 'wriven-cloud-small-limit-'));
     const smallServer = await startCloudServer({ port: 0, dataDir: smallDirectory, jsonLimitBytes: 1024 });

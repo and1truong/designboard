@@ -37,6 +37,8 @@ npm run build
 PORT=4179 npm run start
 ```
 
+When deploying behind a reverse proxy or CDN, rate limiting uses the direct socket peer by default and ignores client-supplied `X-Forwarded-For`. Set `WRIVEN_TRUSTED_PROXIES` to a comma-separated list of exact proxy IP addresses (for example `127.0.0.1,::1`) only when those proxies are the immediate peer. The proxy/CDN must append or rewrite `X-Forwarded-For` with the real downstream peer; Wriven then strips trusted proxy hops from the right and uses the first untrusted client address. Do not set this variable for a direct internet-facing server.
+
 Run tests and lint:
 
 ```bash
