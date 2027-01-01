@@ -25,7 +25,7 @@ import { adjustTextStyleRangesForEdit, applyTextStyleRange, normalizeTextStyleRa
 import { normalizeShapeGradient } from '../models/paint';
 import { deleteVectorPoint, insertVectorPoint, moveVectorPoint, setVectorPointHandles } from '../models/vector';
 import { exportDocumentToSvg, importSvgToElements } from '../models/svgDocument';
-import { applyAutoLayoutPatches, autoLayoutFrameForChildren, normalizeLayoutChildren, moveLayoutBehindChildren, removeLayoutChildReferences, remapLayoutChildIds, validateLayoutChildSelection, type LayoutChildInput } from '../models/autoLayout';
+import { applyAutoLayoutPatches, autoLayoutFrameForChildren, layoutForChild, normalizeLayoutChildren, moveLayoutBehindChildren, removeLayoutChildReferences, remapLayoutChildIds, validateLayoutChildSelection, type LayoutChildInput } from '../models/autoLayout';
 import { applyComponentPatches, createComponentDefinition, refreshComponentDefinitionBounds, detachComponentInstance, instantiateComponent, linkComponentInstance, markComponentOverrides, remapComponentInstanceIds } from '../models/components';
 import { applyDesignTokenPatches, normalizeTokenForUpsert, tokenReferenceField, unlinkTokenReferencesForPatch, tokenTypeForTarget, type TokenApplyTarget } from '../models/designTokens';
 import { createPresetDocument, createPresetPagePayload, findFormatPreset, getFormatPreset, instantiateTemplateElements, listFormatPresets, safeAreaForPage, scaleElementsToFrame } from '../presets';
@@ -1129,6 +1129,9 @@ export class EditorCore {
       case 'element.group': {
         const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [String(payload.id)];
         if (ids.length < 2) throw new Error('element.group requires at least two element ids');
+        for (const id of ids) {
+          if (layoutForChild(this.document, id)) throw new Error(`Element ${id} is an auto layout child; remove it from the layout before grouping`);
+        }
         const groupId = String(payload.groupId ?? createId('group'));
         const updated = ids.map((id) => this.updateElement(id, { groupId }));
         return { groupId, elements: updated };

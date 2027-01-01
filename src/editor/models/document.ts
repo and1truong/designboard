@@ -522,6 +522,8 @@ export function validateDocument(input: unknown): DesignDocument {
       const target = parsed.elements.find((candidate) => candidate.id === child.id);
       if (!target) throw new Error(`Auto layout ${element.id} references missing child ${child.id}`);
       if (target.type === 'layout') throw new Error(`Nested auto layout child ${child.id} is not supported`);
+      // Legacy migration: grouped elements cannot be layout children; ungroup deterministically.
+      if (target.groupId) delete target.groupId;
       if (target.pageId !== element.pageId) throw new Error(`Auto layout child ${child.id} must be on the same page as ${element.id}`);
       const owner = layoutOwners.get(child.id);
       if (owner) throw new Error(`Auto layout child ${child.id} belongs to both ${owner} and ${element.id}`);

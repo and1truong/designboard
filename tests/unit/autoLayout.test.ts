@@ -167,6 +167,46 @@ describe('auto layout semantic model and commands', () => {
     expect(layout(core, 'empty_layout').padding).toEqual({ top: 24, right: 24, bottom: 24, left: 8 });
   });
 
+  it('rejects grouped elements as layout children atomically and migrates legacy documents', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'element.group', payload: { ids: ['title', 'body'], groupId: 'grp_1' } }).ok).toBe(true);
+    const before = serializeDocument(core.getDocument());
+    const result = core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body', 'cta'], direction: 'vertical' } });
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/ungroup/);
+    // Atomic: no layout created, grouping intact.
+    expect(serializeDocument(core.getDocument())).toBe(before);
+    expect(core.getDocument().elements.some((item) => item.type === 'layout')).toBe(false);
+
+    // layout.addChild path also rejects.
+    expect(core.execute({ type: 'element.ungroup', payload: { ids: ['title', 'body'] } }).ok).toBe(true);
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['cta'], direction: 'vertical' } }).ok).toBe(true);
+    expect(core.execute({ type: 'element.group', payload: { ids: ['title', 'body'], groupId: 'grp_2' } }).ok).toBe(true);
+    const addResult = core.execute({ type: 'layout.addChild', payload: { id: 'layout_main', childId: 'title' } });
+    expect(addResult.ok).toBe(false);
+    expect(addResult.error).toMatch(/ungroup/);
+    expect(layout(core).children.map((entry) => entry.id)).toEqual(['cta']);
+
+    // Grouping existing layout children is rejected atomically.
+    const groupResult = core.execute({ type: 'element.group', payload: { ids: ['cta', 'body'], groupId: 'grp_3' } });
+    expect(groupResult.ok).toBe(false);
+    expect(groupResult.error).toMatch(/auto layout child/);
+    expect(element(core, 'cta').groupId).toBeUndefined();
+  });
+
+  it('migrates legacy documents with grouped layout children by ungrouping them', () => {
+    const core = seedCore();
+    expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title', 'body'], direction: 'vertical' } }).ok).toBe(true);
+    const legacy = structuredClone(core.getDocument());
+    const title = legacy.elements.find((item) => item.id === 'title')!;
+    title.groupId = 'legacy_group';
+    const migrated = validateDocument(legacy);
+    const migratedTitle = migrated.elements.find((item) => item.id === 'title')!;
+    expect(migratedTitle.groupId).toBeUndefined();
+    const migratedLayout = migrated.elements.find((item) => item.id === 'layout_main')!;
+    expect((migratedLayout as LayoutElement).children.map((entry) => entry.id)).toEqual(['title', 'body']);
+  });
+
   it('serializes layout documents and rejects dangling child references', () => {
     const core = seedCore();
     expect(core.execute({ type: 'layout.apply', payload: { id: 'layout_main', childIds: ['title'], padding: 20 } }).ok).toBe(true);

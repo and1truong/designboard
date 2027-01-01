@@ -2015,3 +2015,13 @@ code {
   cursor: grabbing;
   border-color: #6366f1;
 }
+
+.helper-text {
+  font-size: 11px;
+  color: #64748b;
+  margin: 4px 0 0;
+}
+
+.error-text {
+  color: #dc2626;
+}

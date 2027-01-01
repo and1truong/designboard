@@ -1416,6 +1416,46 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('rejects grouped elements in auto layout with a visible error', async () => {
+    const page = await createEditorPage();
+    const blank = createEmptyDocument(500, 300, 'C6 grouped rejection regression');
+    await page.evaluate((designDocument) => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.open', payload: { document: designDocument } });
+      if (!result.ok) throw new Error(result.error);
+    }, blank);
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.transaction('grouped fixture', [
+        { type: 'element.create', payload: { id: 'grp_a', type: 'rectangle', x: 100, y: 100, width: 60, height: 40, fill: '#EF4444' } },
+        { type: 'element.create', payload: { id: 'grp_b', type: 'rectangle', x: 180, y: 100, width: 60, height: 40, fill: '#22C55E' } },
+        { type: 'element.group', payload: { ids: ['grp_a', 'grp_b'], groupId: 'grp_pair' } },
+      ]);
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.waitForTimeout(300);
+
+    // Select both grouped elements and click Auto layout — expect visible rejection, no layout created.
+    await page.keyboard.press('Control+a');
+    await page.waitForTimeout(200);
+    const button = page.getByRole('button', { name: 'Auto layout', exact: true });
+    await button.scrollIntoViewIfNeeded();
+    await button.click();
+    await page.waitForTimeout(300);
+    const errorVisible = await page.locator('[data-testid="auto-layout-error"]').isVisible();
+    expect(errorVisible).toBe(true);
+    const errorText = await page.locator('[data-testid="auto-layout-error"]').textContent();
+    expect(errorText).toMatch(/ungroup/i);
+    const state = await page.evaluate(() => {
+      const doc = (window as any).wrivenStudio.getDocument();
+      return {
+        layouts: doc.elements.filter((item: any) => item.type === 'layout').length,
+        grouped: doc.elements.filter((item: any) => item.groupId === 'grp_pair').length,
+      };
+    });
+    expect(state.layouts).toBe(0);
+    expect(state.grouped).toBe(2);
+    await page.close();
+  }, 45000);
+
   it('duplicates auto layout frames recursively with remapped children', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(500, 300, 'C6 duplicate regression');

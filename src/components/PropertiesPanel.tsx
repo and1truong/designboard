@@ -1184,6 +1184,7 @@ export function PropertiesPanel() {
   const reorderSelected = useEditorStore((state) => state.reorderSelected);
   const execute = useEditorStore((state) => state.execute);
   const transaction = useEditorStore((state) => state.transaction);
+  const [autoLayoutError, setAutoLayoutError] = useState<string | undefined>(undefined);
   const selectElements = useEditorStore((state) => state.selectElements);
   const [styleSourceId, setStyleSourceId] = useState<string | null>(null);
   const [vectorEditorOpen, setVectorEditorOpen] = useState(false);
@@ -1247,15 +1248,26 @@ export function PropertiesPanel() {
                   onClick={() => {
                     if (!canApply) return;
                     if (existingLayout) {
-                      transaction('Add to auto layout', childCandidates.map((child) => ({ type: 'layout.addChild', payload: { id: existingLayout.id, childId: child.id } })));
-                      selectElements([existingLayout.id]);
+                      const added = transaction('Add to auto layout', childCandidates.map((child) => ({ type: 'layout.addChild', payload: { id: existingLayout.id, childId: child.id } })));
+                      if (added.ok) {
+                        setAutoLayoutError(undefined);
+                        selectElements([existingLayout.id]);
+                      } else {
+                        setAutoLayoutError(added.error ?? 'Could not add elements to auto layout');
+                      }
                       return;
                     }
                     const result = execute({ type: 'layout.apply', payload: { childIds: childCandidates.map((element) => element.id), direction: 'vertical', padding: 20, gap: 12 } });
                     const layout = (result.data as { layout?: LayoutElement } | undefined)?.layout;
-                    if (result.ok && layout) selectElements([layout.id]);
+                    if (result.ok && layout) {
+                      setAutoLayoutError(undefined);
+                      selectElements([layout.id]);
+                    } else if (!result.ok) {
+                      setAutoLayoutError(result.error ?? 'Could not create auto layout');
+                    }
                   }}
                 >Auto layout</button>
+                {autoLayoutError && <p className="helper-text error-text" data-testid="auto-layout-error" role="alert">{autoLayoutError}</p>}
               </div>
             );
           })()}

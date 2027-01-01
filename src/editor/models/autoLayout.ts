@@ -40,6 +40,7 @@ export function validateLayoutChildSelection(document: Pick<DesignDocument, 'ele
     const child = byId.get(childId);
     if (!child) throw new Error(`Element not found: ${childId}`);
     if (child.type === 'layout') throw new Error('Nested auto layout containers are not supported yet');
+    if (child.groupId) throw new Error(`Element ${childId} belongs to group ${child.groupId}; ungroup it before adding it to an auto layout`);
     const owner = layoutForChild(document, childId);
     if (owner && owner.id !== existingLayoutId) throw new Error(`Element ${childId} already belongs to auto layout ${owner.id}`);
     if (pageId && child.pageId !== pageId) throw new Error(`Auto layout child ${childId} must be on the same page as its container`);
