@@ -6,7 +6,7 @@
 
 - DONE: vector masks giờ author được trực tiếp trong GUI — nút "Draw vector mask" trong Mask section tạo full-box 4-node vector mask rồi vào edit mode; overlay amber dashed outline + node/handle drag (reuse interaction model của #44); click outline segment insert node; Delete xóa node đã chọn (floor 3 nodes); Esc thoát; một undo mỗi thao tác qua `element.update` mask patch.
 - Bug thật tìm được qua probe loop: chromium không hit-test svg stroke dưới root `pointer-events:none` (nodes thì được vì class CSS, stroke paths thì không kể cả opacity 1) — insertion chuyển sang capture-phase window listener tự hit-test geometric, swallow click gần outline trước khi fabric/selection thấy; click lên node circle được loại trừ khỏi insertion vì node nằm trên outline.
-- Validation: **28 files / 272 tests pass** (+1 e2e: draw/drag/undo/redo/insert/delete/Esc full cycle). Regression tiền tồn: svg path getBoundingClientRect phủ stroke width nên bbox-bottom click lệch — test dùng midpoint giữa node circles thay vì bbox.
+- Validation: **27 files / 272 tests pass** (+1 e2e: draw/drag/undo/redo/insert/delete/Esc full cycle). Regression tiền tồn: svg path getBoundingClientRect phủ stroke width nên bbox-bottom click lệch — test dùng midpoint giữa node circles thay vì bbox.
 
 ## 2027-01-02 — Realtime reconciliation (divergence detect + manual resync) DONE (App v92 / alpha.56, port 4264)
 
