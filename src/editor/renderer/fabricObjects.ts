@@ -26,7 +26,7 @@ import {
 import type { DesignDocument, DesignElement, ShapeElement, VectorElement } from '../models/document';
 import type { ShapeGradient } from '../models/paint';
 import { normalizeTextStyleRanges, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
-import { vectorFramePathData } from '../models/vector';
+import { vectorFramePathData, vectorScenePathData } from '../models/vector';
 
 const fabricImageElementCache = new Map<string, Promise<HTMLImageElement>>();
 
@@ -129,8 +129,7 @@ function applyImageFilters(image: FabricImage, element: Extract<DesignElement, {
   image.applyFilters();
 }
 
-function imageMaskClipPath(element: Extract<DesignElement, { type: 'image' }>): FabricObject {
-  const mask = element.mask ?? { type: 'rectangle' as const, radius: 0 };
+function maskClipPath(mask: NonNullable<DesignElement['mask']>, width: number, height: number): FabricObject {
   const common = {
     left: 0,
     top: 0,
@@ -142,18 +141,39 @@ function imageMaskClipPath(element: Extract<DesignElement, { type: 'image' }>): 
   if (mask.type === 'ellipse') {
     return new Ellipse({
       ...common,
-      rx: Math.max(1, element.width / 2),
-      ry: Math.max(1, element.height / 2),
+      rx: Math.max(1, width / 2),
+      ry: Math.max(1, height / 2),
     });
   }
-  const radius = Math.min(mask.radius, element.width / 2, element.height / 2);
+  if (mask.type === 'vector') {
+    const pathData = vectorScenePathData({ points: mask.points, closed: mask.closed, x: 0, y: 0, width, height });
+    const path = new Path(pathData, {
+      fill: '#000000',
+      stroke: 'transparent',
+      absolutePositioned: false,
+      inverted: false,
+    });
+    const pathOffset = (path as unknown as { pathOffset?: { x: number; y: number } }).pathOffset ?? { x: 0, y: 0 };
+    path.set({
+      left: pathOffset.x - width / 2,
+      top: pathOffset.y - height / 2,
+      originX: 'center',
+      originY: 'center',
+    });
+    return path;
+  }
+  const radius = Math.min(mask.radius, width / 2, height / 2);
   return new Rect({
     ...common,
-    width: Math.max(1, element.width),
-    height: Math.max(1, element.height),
+    width: Math.max(1, width),
+    height: Math.max(1, height),
     rx: radius,
     ry: radius,
   });
+}
+
+function imageMaskClipPath(element: Extract<DesignElement, { type: 'image' }>): FabricObject {
+  return maskClipPath(element.mask ?? { type: 'rectangle' as const, radius: 0 }, element.width, element.height);
 }
 
 function groupImageInFrame(image: FabricImage, element: Extract<DesignElement, { type: 'image' }>): Group {
@@ -315,6 +335,12 @@ export function textRangesFromFabricObject(object: FabricObject): TextStyleRange
 function mark(object: FabricObject, element: DesignElement): WrivenFabricObject {
   const target = object as WrivenFabricObject;
   target.data = { elementId: element.id, elementType: element.type };
+  // Vector/ellipse/rectangle masks apply to every element type through fabric's
+  // native clipPath. Image elements already receive their frame clip inside
+  // groupImageInFrame; reassigning the same geometry here is a no-op visually.
+  if (element.mask && element.type !== 'image') {
+    object.clipPath = maskClipPath(element.mask, Math.max(1, element.width), Math.max(1, element.height));
+  }
   return target;
 }
 

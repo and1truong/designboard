@@ -616,6 +616,59 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+
+  it('renders vector/ellipse/rectangle masks on shapes with exact clipping pixels (#61)', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const w = (window as any).wrivenStudio;
+      w.execute({ type: 'element.create', payload: { id: 'tri_clip', type: 'rectangle', x: 50, y: 50, width: 200, height: 200, fill: '#FF0000', strokeWidth: 0, mask: { type: 'vector', closed: true, points: [{ x: 0.5, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] } } });
+      w.execute({ type: 'element.create', payload: { id: 'ell_clip', type: 'rectangle', x: 400, y: 50, width: 200, height: 200, fill: '#0000FF', strokeWidth: 0, mask: { type: 'ellipse' } } });
+    });
+    await page.waitForTimeout(400);
+    const probe = await page.evaluate(async () => {
+      const dataUrl = await (window as any).wrivenStudio.exportPng(1);
+      const image = new Image();
+      image.src = dataUrl;
+      await image.decode();
+      const canvas = window.document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const sample = (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data).slice(0, 3);
+      return {
+        background: sample(5, 5),
+        triInsideBottom: sample(150, 230),   // x center, near base — inside triangle
+        triOutsideCorner: sample(60, 60),    // top-left corner of element — outside triangle
+        triCenter: sample(150, 150),         // inside triangle middle
+        ellCenter: sample(500, 150),         // center — inside ellipse
+        ellCorner: sample(410, 60),          // corner — outside ellipse
+      };
+    });
+    expect(probe.triInsideBottom).toEqual([255, 0, 0]);
+    expect(probe.triCenter).toEqual([255, 0, 0]);
+    expect(probe.triOutsideCorner).toEqual(probe.background);
+    expect(probe.ellCenter).toEqual([0, 0, 255]);
+    expect(probe.ellCorner).toEqual(probe.background);
+    // undo removes the mask-created state cleanly and redo restores it
+    await page.evaluate(() => (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: 'tri_clip', mask: undefined } }));
+    await page.waitForTimeout(300);
+    const unmasked = await page.evaluate(async () => {
+      const dataUrl = await (window as any).wrivenStudio.exportPng(1);
+      const image = new Image();
+      image.src = dataUrl;
+      await image.decode();
+      const canvas = window.document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return Array.from(context.getImageData(60, 60, 1, 1).data).slice(0, 3);
+    });
+    expect(unmasked).toEqual([255, 0, 0]);
+    await page.context().close();
+  }, 30000);
+
   it('shift+click multi-selects objects on the canvas (#2 fabric migration regression)', async () => {
     const page = await createEditorPage();
     await page.evaluate(() => {

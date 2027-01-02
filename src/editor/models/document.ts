@@ -71,6 +71,7 @@ const baseElementSchema = z.object({
   strokeTokenId: z.string().min(1).optional(),
   colorTokenId: z.string().min(1).optional(),
   textStyleTokenId: z.string().min(1).optional(),
+  mask: imageMaskSchema.optional(),
   ...semanticFields,
 });
 
@@ -98,7 +99,6 @@ export const imageElementSchema = baseElementSchema.extend({
   cropHeight: z.number().positive().optional(),
   panX: z.number().default(0),
   panY: z.number().default(0),
-  mask: imageMaskSchema.optional(),
   adjustments: imageAdjustmentsSchema.optional(),
 });
 

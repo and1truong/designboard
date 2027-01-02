@@ -1732,6 +1732,7 @@ export class EditorCore {
       role: payload.role === undefined ? undefined : String(payload.role),
       description: payload.description === undefined ? undefined : String(payload.description),
       tags: Array.isArray(payload.tags) ? payload.tags.map(String) : [],
+      mask: payload.mask === undefined ? undefined : structuredClone(payload.mask) as DesignElement['mask'],
     };
     if (this.document.elements.some((element) => element.id === base.id)) {
       throw new Error(`Duplicate element id: ${base.id}`);
@@ -1766,7 +1767,6 @@ export class EditorCore {
         cropHeight: payload.cropHeight === undefined ? undefined : Number(payload.cropHeight),
         panX: Number(payload.panX ?? 0),
         panY: Number(payload.panY ?? 0),
-        mask: payload.mask === undefined ? undefined : structuredClone(payload.mask) as Extract<DesignElement, { type: 'image' }>['mask'],
         adjustments: payload.adjustments === undefined ? undefined : structuredClone(payload.adjustments) as Extract<DesignElement, { type: 'image' }>['adjustments'],
       };
     }

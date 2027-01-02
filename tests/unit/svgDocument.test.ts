@@ -431,3 +431,116 @@ describe('SVG fidelity expansion (#32)', () => {
     }
   });
 });
+
+describe('SVG clipPath / vector masks (#61)', () => {
+  const triangleMask = {
+    type: 'vector' as const,
+    closed: true,
+    points: [
+      { x: 0.5, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ],
+  };
+
+  it('exports vector masks as objectBoundingBox clipPath and round-trips exactly', () => {
+    const core = new EditorCore(createEmptyDocument());
+    expect(core.execute({
+      type: 'element.create',
+      payload: { id: 'clip_shape', type: 'rectangle', x: 40, y: 60, width: 200, height: 100, fill: '#FF0000', mask: triangleMask },
+    }).ok).toBe(true);
+    const exported = exportDocumentToSvg(core.getDocument());
+    expect(exported.svg).toContain('<clipPath id="wriven-clip-clip_shape" clipPathUnits="objectBoundingBox">');
+    expect(exported.svg).toContain('clip-path="url(#wriven-clip-clip_shape)"');
+    expect(exported.svg).toContain('data-wriven-mask=');
+    const imported = importSvgToElements(exported.svg, { pageId: 'page_1' });
+    const shape = imported.elements.find((element) => element.id === 'svg_clip_shape');
+    expect(shape?.mask).toBeTruthy();
+    expect(shape?.mask?.type).toBe('vector');
+    if (shape?.mask?.type === 'vector') {
+      expect(shape.mask.points.length).toBe(3);
+      expect(shape.mask.points[0]?.x).toBeCloseTo(0.5, 3);
+      expect(shape.mask.points[0]?.y).toBeCloseTo(0, 3);
+      expect(shape.mask.closed).toBe(true);
+    }
+  });
+
+  it('round-trips rectangle and ellipse masks exactly', () => {
+    const core = new EditorCore(createEmptyDocument());
+    core.execute({ type: 'element.create', payload: { id: 'mrect', type: 'rectangle', x: 0, y: 0, width: 100, height: 80, mask: { type: 'rectangle', radius: 12 } } });
+    core.execute({ type: 'element.create', payload: { id: 'mtext', type: 'text', x: 0, y: 200, width: 200, height: 40, content: 'clipped', mask: { type: 'ellipse' } } });
+    const exported = exportDocumentToSvg(core.getDocument());
+    const imported = importSvgToElements(exported.svg, { pageId: 'page_1' });
+    const rect = imported.elements.find((element) => element.id === 'svg_mrect');
+    const text = imported.elements.find((element) => element.id === 'svg_mtext');
+    expect(rect?.mask).toMatchObject({ type: 'rectangle', radius: 12 });
+    expect(text?.mask).toMatchObject({ type: 'ellipse' });
+  });
+
+  it('imports third-party userSpaceOnUse rect clipPath as normalized vector mask', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs>
+        <clipPath id="half" clipPathUnits="userSpaceOnUse">
+          <rect x="100" y="50" width="100" height="100"/>
+        </clipPath>
+      </defs>
+      <rect id="clipped" x="100" y="50" width="200" height="100" fill="#00FF00" clip-path="url(#half)"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const shape = result.elements.find((element) => element.id === 'svg_clipped');
+    expect(shape?.mask?.type).toBe('vector');
+    if (shape?.mask?.type === 'vector') {
+      // clip rect covers left half of the element: x 0..0.5, y 0..1
+      const xs = shape.mask.points.map((point) => point.x);
+      const ys = shape.mask.points.map((point) => point.y);
+      expect(Math.min(...xs)).toBeCloseTo(0, 2);
+      expect(Math.max(...xs)).toBeCloseTo(0.5, 2);
+      expect(Math.min(...ys)).toBeCloseTo(0, 2);
+      expect(Math.max(...ys)).toBeCloseTo(1, 2);
+    }
+  });
+
+  it('imports full-box objectBoundingBox circle clip as semantic ellipse mask', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs>
+        <clipPath id="circleclip">
+          <circle cx="0.5" cy="0.5" r="0.5"/>
+        </clipPath>
+      </defs>
+      <rect id="dot" x="10" y="10" width="100" height="100" fill="#0000FF" clip-path="url(#circleclip)"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const shape = result.elements.find((element) => element.id === 'svg_dot');
+    expect(shape?.mask).toMatchObject({ type: 'ellipse' });
+  });
+
+  it('imports partial objectBoundingBox rect clip as normalized vector mask', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs>
+        <clipPath id="quarter">
+          <rect x="0.25" y="0" width="0.75" height="1"/>
+        </clipPath>
+      </defs>
+      <rect id="partial" x="0" y="0" width="200" height="100" fill="#FF00FF" clip-path="url(#quarter)"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const shape = result.elements.find((element) => element.id === 'svg_partial');
+    expect(shape?.mask?.type).toBe('vector');
+    if (shape?.mask?.type === 'vector') {
+      const xs = shape.mask.points.map((point) => point.x);
+      expect(Math.min(...xs)).toBeCloseTo(0.25, 2);
+      expect(Math.max(...xs)).toBeCloseTo(1, 2);
+    }
+  });
+
+  it('warns and ignores unresolvable clip-path references without blocking import', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <rect id="broken" x="0" y="0" width="50" height="50" fill="#123456" clip-path="url(#missing)"/>
+    </svg>`;
+    const result = importSvgToElements(svg, { pageId: 'page_1' });
+    const shape = result.elements.find((element) => element.id === 'svg_broken');
+    expect(shape).toBeTruthy();
+    expect(shape?.mask).toBeUndefined();
+    expect(result.warnings.some((warning) => warning.includes('clip-path reference'))).toBe(true);
+  });
+});

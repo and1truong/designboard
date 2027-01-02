@@ -1,6 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { createId, getActivePageId, getPageElements, getPageFrame, type DesignDocument, type DesignElement, type ImageElement, type ShapeElement, type TextElement, type VectorElement } from './document';
-import { vectorScenePathData, type VectorPoint } from './vector';
+import { vectorScenePathData, vectorUnitPathData, type VectorPoint } from './vector';
+import { imageMaskSchema } from './imageEdit';
 import { shapeGradientSchema, type ShapeGradient } from './paint';
 
 export const SVG_SUPPORT_SUMMARY = 'Auto-layout containers, component-instance linkage and design-token definitions round-trip through data-wriven metadata. Supported SVG subset: rect, circle, ellipse, line, polygon/polyline, M/L/H/V/C/S/Q/T/A/Z vector paths with cubic Bézier handles (arcs converted), embedded data-image bitmaps, linear/radial gradients, drop shadows (feDropShadow + exact metadata), flip/rotation transforms (exact metadata round-trip), single-style text, nested groups, translate/scale/rotate transforms, solid hex/rgb/named colors. Unsupported SVG features are skipped with warnings; scripts, event handlers, foreignObject, doctype/entities and external references are rejected.';
@@ -65,7 +66,10 @@ function commonAttributes(element: DesignElement): string {
   const flip = `${element.flipX ? ' data-wriven-flip-x="true"' : ''}${element.flipY ? ' data-wriven-flip-y="true"' : ''}`;
   const rotationMeta = element.rotation || element.flipX || element.flipY ? ` data-wriven-rotation="${numberText(element.rotation)}"` : '';
   const frameMeta = ` data-wriven-x="${numberText(element.x)}" data-wriven-y="${numberText(element.y)}" data-wriven-width="${numberText(element.width)}" data-wriven-height="${numberText(element.height)}"`;
-  return ` id="${escapeXml(element.id)}"${opacity}${linkage}${shadow}${flip}${rotationMeta}${frameMeta}`;
+  const clip = element.mask
+    ? ` clip-path="url(#wriven-clip-${escapeXml(element.id)})" data-wriven-mask="${escapeXml(JSON.stringify(element.mask))}"`
+    : '';
+  return ` id="${escapeXml(element.id)}"${opacity}${linkage}${shadow}${flip}${rotationMeta}${frameMeta}${clip}`;
 }
 
 function linearGradientSvgCoords(angle: number): { x1: number; y1: number; x2: number; y2: number } {
@@ -180,6 +184,26 @@ function exportElement(element: DesignElement, warnings: string[], indent: strin
   return `${indent}<line${commonAttributes(element)}${hidden} x1="${numberText(element.x)}" y1="${numberText(element.y)}" x2="${numberText(element.x + element.width)}" y2="${numberText(element.y + element.height)}"${paint}${transformAttribute(element)}/>`;
 }
 
+
+function clipPathDefinition(element: DesignElement): string | undefined {
+  const mask = element.mask;
+  if (!mask) return undefined;
+  const id = `wriven-clip-${escapeXml(element.id)}`;
+  // objectBoundingBox units make the clip independent of the element's own
+  // transform (rotation/flip) and map directly onto normalized mask coordinates.
+  if (mask.type === 'ellipse') {
+    return `    <clipPath id="${id}" clipPathUnits="objectBoundingBox"><ellipse cx="0.5" cy="0.5" rx="0.5" ry="0.5"/></clipPath>`;
+  }
+  if (mask.type === 'vector') {
+    const d = escapeXml(vectorUnitPathData({ points: mask.points, closed: mask.closed }));
+    return `    <clipPath id="${id}" clipPathUnits="objectBoundingBox"><path d="${d}"/></clipPath>`;
+  }
+  const rx = element.width > 0 ? Math.min(mask.radius, element.width / 2) / element.width : 0;
+  const ry = element.height > 0 ? Math.min(mask.radius, element.height / 2) / element.height : 0;
+  const corners = rx || ry ? ` rx="${numberText(rx)}" ry="${numberText(ry)}"` : '';
+  return `    <clipPath id="${id}" clipPathUnits="objectBoundingBox"><rect x="0" y="0" width="1" height="1"${corners}/></clipPath>`;
+}
+
 export function exportDocumentToSvg(document: DesignDocument, pageId?: string): SvgExportResult {
   const warnings: string[] = [];
   const activePageId = pageId ?? getActivePageId(document);
@@ -218,7 +242,10 @@ export function exportDocumentToSvg(document: DesignDocument, pageId?: string): 
       const shadow = element.shadow!;
       return `    <filter id="wriven-shadow-${escapeXml(element.id)}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="${numberText(shadow.offsetX)}" dy="${numberText(shadow.offsetY)}" stdDeviation="${numberText(shadow.blur / 2)}" flood-color="${shadow.color}" flood-opacity="${numberText(shadow.opacity)}"/></filter>`;
     });
-  const allDefs = [...gradientDefs, ...shadowDefs];
+  const clipDefs = elements
+    .map((element) => clipPathDefinition(element))
+    .filter((value): value is string => Boolean(value));
+  const allDefs = [...gradientDefs, ...shadowDefs, ...clipDefs];
   const defsBlock = allDefs.length ? `  <defs>\n${allDefs.join('\n')}\n  </defs>\n` : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${numberText(frame.width)}" height="${numberText(frame.height)}" viewBox="0 0 ${numberText(frame.width)} ${numberText(frame.height)}" data-wriven-version="1"${definitionMetadata}>\n${defsBlock}  <rect id="wriven_background" x="0" y="0" width="${numberText(frame.width)}" height="${numberText(frame.height)}" fill="${frame.background}" data-wriven-background="true"/>\n${body.filter(Boolean).join('\n')}\n</svg>\n`;
   return { svg, warnings: [...new Set(warnings)] };
@@ -846,6 +873,167 @@ function gradientForElement(attrs: XmlAttributes, style: Record<string, string>,
   return undefined;
 }
 
+type ImportedClipMap = Map<string, { units: 'objectBoundingBox' | 'userSpaceOnUse'; shapes: Array<{ tag: string; attrs: XmlAttributes }> }>;
+
+function collectClipPathDefinitions(nodes: XmlNode[], output: ImportedClipMap): void {
+  for (const node of nodes) {
+    const tag = tagName(node)?.toLowerCase();
+    if (!tag || tag === '#text') continue;
+    if (tag === 'clippath') {
+      const attrs = nodeAttributes(node);
+      const id = attr(attrs, 'id');
+      if (id) {
+        const shapes: Array<{ tag: string; attrs: XmlAttributes }> = [];
+        for (const child of nodeChildren(node, tagName(node) ?? tag)) {
+          const childTag = tagName(child)?.toLowerCase();
+          if (childTag && ['rect', 'circle', 'ellipse', 'path', 'polygon', 'polyline'].includes(childTag)) {
+            shapes.push({ tag: childTag, attrs: nodeAttributes(child) });
+          }
+        }
+        if (shapes.length) {
+          output.set(id, {
+            units: attr(attrs, 'clipPathUnits') === 'userSpaceOnUse' ? 'userSpaceOnUse' : 'objectBoundingBox',
+            shapes,
+          });
+        }
+      }
+      continue;
+    }
+    collectClipPathDefinitions(nodeChildren(node, tagName(node) ?? tag), output);
+  }
+}
+
+// Normalize one clip-space point into element-frame normalized coordinates.
+function clipNormalizer(units: 'objectBoundingBox' | 'userSpaceOnUse', frame: { x: number; y: number; width: number; height: number }) {
+  const fx = units === 'objectBoundingBox' ? 0 : frame.x;
+  const fy = units === 'objectBoundingBox' ? 0 : frame.y;
+  const fw = units === 'objectBoundingBox' ? 1 : Math.max(1e-6, frame.width);
+  const fh = units === 'objectBoundingBox' ? 1 : Math.max(1e-6, frame.height);
+  return {
+    x: (value: number) => (value - fx) / fw,
+    y: (value: number) => (value - fy) / fh,
+    scaleX: (value: number) => value / fw,
+    scaleY: (value: number) => value / fh,
+  };
+}
+
+function maskFromClipShape(
+  shape: { tag: string; attrs: XmlAttributes },
+  units: 'objectBoundingBox' | 'userSpaceOnUse',
+  frame: { x: number; y: number; width: number; height: number },
+  warnings: string[],
+  id: string,
+): NonNullable<DesignElement['mask']> | undefined {
+  const norm = clipNormalizer(units, frame);
+  if (attr(shape.attrs, 'transform')) {
+    warnings.push(`${id}: transforms inside clipPath shapes are outside the supported subset; clip ignored`);
+    return undefined;
+  }
+  const isFullBox = (x: number, y: number, width: number, height: number) =>
+    Math.abs(norm.x(x)) < 0.001 && Math.abs(norm.y(y)) < 0.001
+    && Math.abs(norm.x(x + width) - 1) < 0.001 && Math.abs(norm.y(y + height) - 1) < 0.001;
+  if (shape.tag === 'rect') {
+    const x = numberAttr(shape.attrs, 'x', 0);
+    const y = numberAttr(shape.attrs, 'y', 0);
+    const width = numberAttr(shape.attrs, 'width', units === 'objectBoundingBox' ? 1 : frame.width);
+    const height = numberAttr(shape.attrs, 'height', units === 'objectBoundingBox' ? 1 : frame.height);
+    if (width <= 0 || height <= 0) return undefined;
+    if (isFullBox(x, y, width, height)) {
+      const rx = numberAttr(shape.attrs, 'rx', 0);
+      return { type: 'rectangle', radius: Math.max(0, Math.round(rx * (units === 'objectBoundingBox' ? frame.width : 1) * 100) / 100) };
+    }
+    return {
+      type: 'vector',
+      closed: true,
+      points: [
+        { x: norm.x(x), y: norm.y(y) },
+        { x: norm.x(x + width), y: norm.y(y) },
+        { x: norm.x(x + width), y: norm.y(y + height) },
+        { x: norm.x(x), y: norm.y(y + height) },
+      ],
+    };
+  }
+  if (shape.tag === 'circle' || shape.tag === 'ellipse') {
+    const cx = numberAttr(shape.attrs, 'cx', 0);
+    const cy = numberAttr(shape.attrs, 'cy', 0);
+    const rx = shape.tag === 'circle' ? numberAttr(shape.attrs, 'r', 0) : numberAttr(shape.attrs, 'rx', 0);
+    const ry = shape.tag === 'circle' ? numberAttr(shape.attrs, 'r', 0) : numberAttr(shape.attrs, 'ry', 0);
+    if (rx <= 0 || ry <= 0) return undefined;
+    if (isFullBox(cx - rx, cy - ry, rx * 2, ry * 2)) return { type: 'ellipse' };
+    // Four-node cubic Bézier approximation of the ellipse (kappa ≈ 0.5523),
+    // counterclockwise: right → bottom → left → top. Handles are relative offsets
+    // rescaled into element-normalized units.
+    const k = 0.5523;
+    const kx = norm.scaleX(rx * k);
+    const ky = norm.scaleY(ry * k);
+    const points = [
+      { x: norm.x(cx + rx), y: norm.y(cy), inX: 0, inY: ky, outX: 0, outY: -ky },
+      { x: norm.x(cx), y: norm.y(cy + ry), inX: kx, inY: 0, outX: -kx, outY: 0 },
+      { x: norm.x(cx - rx), y: norm.y(cy), inX: 0, inY: -ky, outX: 0, outY: ky },
+      { x: norm.x(cx), y: norm.y(cy - ry), inX: -kx, inY: 0, outX: kx, outY: 0 },
+    ];
+    return { type: 'vector', closed: true, points };
+  }
+  if (shape.tag === 'polygon' || shape.tag === 'polyline') {
+    const numbers = parseNumbers(attr(shape.attrs, 'points') ?? '');
+    if (numbers.length < 6 || numbers.length % 2 !== 0) return undefined;
+    const points: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i + 1 < numbers.length; i += 2) points.push({ x: norm.x(numbers[i]), y: norm.y(numbers[i + 1]) });
+    return { type: 'vector', closed: shape.tag === 'polygon', points };
+  }
+  if (shape.tag === 'path') {
+    const data = attr(shape.attrs, 'd') ?? '';
+    const parsed = parseSvgPathData(data, IDENTITY, warnings, id);
+    if (!parsed) return undefined;
+    // parseSvgPathData normalizes to the path bounding box; rescale into element-frame units.
+    const points = parsed.points.map((point) => {
+      const sceneX = parsed.x + point.x * parsed.width;
+      const sceneY = parsed.y + point.y * parsed.height;
+      const result: { x: number; y: number; inX?: number; inY?: number; outX?: number; outY?: number } = {
+        x: norm.x(sceneX),
+        y: norm.y(sceneY),
+      };
+      if (point.inX !== undefined || point.inY !== undefined) {
+        result.inX = (point.inX ?? 0) * norm.scaleX(parsed.width);
+        result.inY = (point.inY ?? 0) * norm.scaleY(parsed.height);
+      }
+      if (point.outX !== undefined || point.outY !== undefined) {
+        result.outX = (point.outX ?? 0) * norm.scaleX(parsed.width);
+        result.outY = (point.outY ?? 0) * norm.scaleY(parsed.height);
+      }
+      return result;
+    });
+    if (points.length < 3) return undefined;
+    return { type: 'vector', closed: parsed.closed, points };
+  }
+  return undefined;
+}
+
+function maskFromImport(attrs: XmlAttributes, frame: { x: number; y: number; width: number; height: number }, clipDefs: ImportedClipMap | undefined, warnings: string[], id: string): NonNullable<DesignElement['mask']> | undefined {
+  const metadata = attr(attrs, 'data-wriven-mask');
+  if (metadata) {
+    try {
+      const parsed = imageMaskSchema.safeParse(JSON.parse(metadata));
+      if (parsed.success) return parsed.data;
+      warnings.push(`${id}: embedded mask metadata is invalid; mask ignored`);
+    } catch {
+      warnings.push(`${id}: embedded mask metadata is invalid JSON; mask ignored`);
+    }
+    return undefined;
+  }
+  const clipRef = (attr(attrs, 'clip-path') ?? '').match(/^url\(#([^)]+)\)$/);
+  if (!clipRef) return undefined;
+  const definition = clipDefs?.get(clipRef[1]);
+  if (!definition) {
+    warnings.push(`${id}: clip-path reference #${clipRef[1]} could not be resolved; clip ignored`);
+    return undefined;
+  }
+  if (definition.shapes.length > 1) {
+    warnings.push(`${id}: multi-shape clipPath is outside the supported subset; first shape used`);
+  }
+  return maskFromClipShape(definition.shapes[0], definition.units, frame, warnings, id);
+}
+
 function importNodes(nodes: XmlNode[], context: {
   matrix: Matrix;
   placement: Matrix;
@@ -855,6 +1043,7 @@ function importNodes(nodes: XmlNode[], context: {
   warnings: string[];
   output: DesignElement[];
   gradients?: ImportedGradientMap;
+  clipDefs?: ImportedClipMap;
   assets?: DesignDocument['assets'];
 }): void {
   for (const node of nodes) {
@@ -943,6 +1132,10 @@ function importNodes(nodes: XmlNode[], context: {
         ...(mask ? { mask } : {}),
         ...(adjustments ? { adjustments } : {}),
       } as ImageElement;
+      if (!element.mask) {
+        const importedMask = maskFromImport(attrs, { x: element.x, y: element.y, width: element.width, height: element.height }, context.clipDefs, context.warnings, id);
+        if (importedMask) element.mask = importedMask;
+      }
       context.output.push(element);
       continue;
     }
@@ -1193,6 +1386,10 @@ function importNodes(nodes: XmlNode[], context: {
           context.warnings.push(`${element.id}: shadow metadata is invalid JSON and was ignored`);
         }
       }
+      if (!element.mask) {
+        const importedMask = maskFromImport(attrs, { x: element.x, y: element.y, width: element.width, height: element.height }, context.clipDefs, context.warnings, element.id);
+        if (importedMask) element.mask = importedMask;
+      }
       context.output.push(element);
     }
   }
@@ -1281,6 +1478,8 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
   }
     const gradients: ImportedGradientMap = new Map();
   collectGradientDefinitions(nodeChildren(root, 'svg'), gradients);
+  const clipDefs: ImportedClipMap = new Map();
+  collectClipPathDefinitions(nodeChildren(root, 'svg'), clipDefs);
   importNodes(nodeChildren(root, 'svg'), {
     matrix: rootMatrix,
     placement,
@@ -1289,6 +1488,7 @@ export function importSvgToElements(svg: string, options: { pageId: string; exis
     warnings,
     output,
     gradients,
+    clipDefs,
     assets: importedAssets,
   });
   if (!output.length) throw new Error('SVG import did not contain any supported editable layers');

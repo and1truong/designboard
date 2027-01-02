@@ -411,25 +411,7 @@ function ImageProperties({ element, update }: { element: ImageElement; update: (
         <NumberField label="Pan Y" value={element.panY ?? 0} step={5} onCommit={(panY) => update({ panY })} />
       </div>
       <p className="helper-text">Pan shifts the image inside its frame in frame pixels; saved crop values stay unchanged.</p>
-      <div className="field-grid">
-        <label className="field compact">
-          <span>Mask</span>
-          <select
-            value={element.mask?.type ?? 'none'}
-            onChange={(event) => {
-              const type = event.target.value;
-              update({ mask: type === 'none' ? undefined : type === 'ellipse' ? { type: 'ellipse' } : { type: 'rectangle', radius: element.mask?.type === 'rectangle' ? element.mask.radius : 0 } });
-            }}
-          >
-            <option value="none">None</option>
-            <option value="rectangle">Rectangle</option>
-            <option value="ellipse">Ellipse</option>
-          </select>
-        </label>
-        {element.mask?.type === 'rectangle' && (
-          <NumberField label="Mask radius" value={element.mask.radius} min={0} onCommit={(radius) => update({ mask: { type: 'rectangle', radius } })} />
-        )}
-      </div>
+      <MaskProperties element={element} update={update} />
       <div className="field-grid">
         <label className="field compact opacity-field">
           <span>Brightness</span>
@@ -566,6 +548,39 @@ function LayoutProperties({ element, update }: { element: LayoutElement; update:
       ))}
       <p className="helper-text">Children are ordered in flow. Fill uses remaining main-axis space; anchors pin the cross axis when the frame resizes.</p>
     </section>
+  );
+}
+
+function MaskProperties({ element, update }: { element: DesignElement; update: (patch: Record<string, unknown>) => void }) {
+  return (
+    <div className="field-grid">
+      <label className="field compact">
+        <span>Mask</span>
+        <select
+          aria-label="Mask type"
+          value={element.mask?.type ?? 'none'}
+          onChange={(event) => {
+            const type = event.target.value;
+            if (type === 'none') update({ mask: undefined });
+            else if (type === 'ellipse') update({ mask: { type: 'ellipse' } });
+            else if (type === 'rectangle') update({ mask: { type: 'rectangle', radius: element.mask?.type === 'rectangle' ? element.mask.radius : 0 } });
+            // Vector masks are created through the API/SVG import; the select cannot
+            // author them, so choosing the current vector value is a no-op.
+          }}
+        >
+          <option value="none">None</option>
+          <option value="rectangle">Rectangle</option>
+          <option value="ellipse">Ellipse</option>
+          {element.mask?.type === 'vector' && <option value="vector">Vector</option>}
+        </select>
+      </label>
+      {element.mask?.type === 'rectangle' && (
+        <NumberField label="Mask radius" value={element.mask.radius} min={0} onCommit={(radius) => update({ mask: { type: 'rectangle', radius } })} />
+      )}
+      {element.mask?.type === 'vector' && (
+        <p className="helper-text">Vector clip ({element.mask.points.length} nodes) — editable through the vector mask API or by re-importing SVG.</p>
+      )}
+    </div>
   );
 }
 
@@ -1410,6 +1425,12 @@ export function PropertiesPanel() {
         </section>
 
         {selected.type === 'layout' && <LayoutProperties element={selected} update={update} />}
+        {selected.type !== 'image' && (
+          <section>
+            <h3>Mask</h3>
+            <MaskProperties element={selected} update={update} />
+          </section>
+        )}
         <ShadowProperties element={selected} update={update} />
         <AnimationProperties element={selected} update={update} />
         <SemanticProperties key={selected.id} element={selected} update={update} />
