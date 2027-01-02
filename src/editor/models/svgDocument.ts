@@ -454,6 +454,7 @@ function unsupportedAttrs(tag: string, attrs: XmlAttributes, warnings: string[],
   };
   for (const key of Object.keys(attrs)) {
     const name = key.slice(2);
+    if (name === 'clip-path') continue; // clipPath references are resolved through maskFromImport
     if (!supported[tag]?.has(name) && !name.startsWith('data-wriven-')) warnings.push(`${id}: unsupported ${tag} attribute "${name}" ignored`);
   }
 }
