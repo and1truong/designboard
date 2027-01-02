@@ -2,6 +2,12 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #67 per-agent operation history log DONE (App v94 / alpha.56, port 4264)
+
+- DONE: server persist mọi realtime op vào `design_operation_logs` (command type, transaction name+count, actor user/email, clientId, revision, timestamp — không payload vì có thể chứa image data lớn; bounded 1000 entries/design); endpoint `GET /api/designs/:id/operations?limit=N` authenticated owner/workspace-member, newest-first.
+- Scope decision: SDK/CLI/MCP là document-level nên không có surface tự nhiên cho cloud audit — REST là đúng surface cho agent dùng collaboration protocol; không thêm GUI panel (audit-grade, API-first).
+- Validation: **27 files / 275 tests pass** (+3: attribution+REST shape, transaction counts, auth 401/404). Production evidence `rec-8f0997c4`: 5 GUI ops hai tab — types exact (`element.create`/`element.update`/`transaction:Duplicate selection`), revisions 6→2 newest-first, actor email exact, clientId khác nhau giữa hai tab, unauthenticated 401, console 0/0/0.
+
 ## 2027-01-02 — #66 GUI vector mask authoring DONE (App v93 / alpha.56, port 4264)
 
 - DONE: vector masks giờ author được trực tiếp trong GUI — nút "Draw vector mask" trong Mask section tạo full-box 4-node vector mask rồi vào edit mode; overlay amber dashed outline + node/handle drag (reuse interaction model của #44); click outline segment insert node; Delete xóa node đã chọn (floor 3 nodes); Esc thoát; một undo mỗi thao tác qua `element.update` mask patch.

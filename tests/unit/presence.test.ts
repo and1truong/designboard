@@ -269,3 +269,66 @@ describe('realtime reconciliation protocol (#62 follow-up)', () => {
   });
 });
 
+describe('design operation history (#67)', () => {
+  async function setupDesign(email: string) {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email, password: 'password123', name: 'User' }) });
+    const document = createEmptyDocument(400, 300, 'History Test');
+    const save = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, signup.cookie);
+    expect(save.status).toBe(200);
+    return { cookie: signup.cookie, designId: document.id, save };
+  }
+
+  it('logs ops with actor attribution and serves them over REST', async () => {
+    const { cookie, designId } = await setupDesign('hist1@example.com');
+    const { ws } = await connectPresence(cookie, designId);
+    ws.send(JSON.stringify({ type: 'op', command: { type: 'element.create', payload: { type: 'rectangle', x: 10, y: 10, width: 40, height: 30 } } }));
+    await waitForMessage(ws, 'op-ack');
+    ws.send(JSON.stringify({ type: 'op', command: { type: 'page.select', payload: { id: 'page_1' } } }));
+    await waitForMessage(ws, 'op-ack');
+    ws.close();
+
+    const history = await api(`/api/designs/${designId}/operations`, {}, cookie);
+    expect(history.status).toBe(200);
+    expect(history.body.ok).toBe(true);
+    expect(history.body.operations.length).toBeGreaterThanOrEqual(2);
+    const types = history.body.operations.map((entry: any) => entry.commandType);
+    expect(types).toContain('element.create');
+    expect(types).toContain('page.select');
+    const createEntry = history.body.operations.find((entry: any) => entry.commandType === 'element.create');
+    expect(createEntry.actorEmail).toBe('hist1@example.com');
+    expect(createEntry.isTransaction).toBe(false);
+    expect(createEntry.commandCount).toBe(1);
+    expect(typeof createEntry.revision).toBe('number');
+    expect(typeof createEntry.createdAt).toBe('string');
+  });
+
+  it('logs transactions with command counts', async () => {
+    const { cookie, designId } = await setupDesign('hist2@example.com');
+    const { ws } = await connectPresence(cookie, designId);
+    ws.send(JSON.stringify({
+      type: 'op-transaction',
+      name: 'batch-test',
+      commands: [
+        { type: 'element.create', payload: { type: 'rectangle', x: 10, y: 10, width: 40, height: 30 } },
+        { type: 'element.create', payload: { type: 'ellipse', x: 50, y: 50, width: 20, height: 20 } },
+      ],
+    }));
+    await waitForMessage(ws, 'op-ack');
+    ws.close();
+
+    const history = await api(`/api/designs/${designId}/operations`, {}, cookie);
+    const txn = history.body.operations.find((entry: any) => entry.isTransaction);
+    expect(txn).toBeTruthy();
+    expect(txn.commandType).toBe('transaction:batch-test');
+    expect(txn.commandCount).toBe(2);
+  });
+
+  it('rejects unauthenticated and non-owner access', async () => {
+    const { cookie, designId } = await setupDesign('hist3@example.com');
+    const unauthenticated = await api(`/api/designs/${designId}/operations`);
+    expect(unauthenticated.status).toBe(401);
+    const other = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'other@example.com', password: 'password123', name: 'Other' }) });
+    const forbidden = await api(`/api/designs/${designId}/operations`, {}, other.cookie);
+    expect(forbidden.status).toBe(404);
+  });
+});

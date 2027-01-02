@@ -469,6 +469,19 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       PRIMARY KEY (id, user_id)
     );
     CREATE INDEX IF NOT EXISTS designs_user_updated ON designs(user_id, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS design_operation_logs (
+      id TEXT PRIMARY KEY,
+      design_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      command_type TEXT NOT NULL,
+      is_transaction INTEGER NOT NULL DEFAULT 0,
+      command_count INTEGER NOT NULL DEFAULT 1,
+      actor_user_id TEXT NOT NULL,
+      actor_email TEXT NOT NULL,
+      client_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS design_operation_logs_design ON design_operation_logs(design_id, created_at DESC);
     CREATE TABLE IF NOT EXISTS shares (
       token TEXT PRIMARY KEY,
       design_id TEXT NOT NULL,
@@ -659,6 +672,30 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     `).run(document.name, document.width, document.height, serverRevision, JSON.stringify(document), now, access.designId, access.ownerId);
     invalidateRoomCore(access.designId);
     return { serverRevision, updatedAt: now };
+  }
+
+  // Operation history is audit-grade metadata only: command type/count/actor,
+  // never payloads (they can carry megabytes of image data).
+  function logDesignOperation(entry: {
+    designId: string;
+    revision: number;
+    commandType: string;
+    isTransaction: boolean;
+    commandCount: number;
+    actorUserId: string;
+    actorEmail: string;
+    clientId?: string;
+  }): void {
+    database.prepare(`
+      INSERT INTO design_operation_logs (id, design_id, revision, command_type, is_transaction, command_count, actor_user_id, actor_email, client_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(createId('oplog'), entry.designId, entry.revision, entry.commandType, entry.isTransaction ? 1 : 0, entry.commandCount, entry.actorUserId, entry.actorEmail, entry.clientId ?? null, new Date().toISOString());
+    // bound growth: keep the most recent 1000 operations per design
+    database.prepare(`
+      DELETE FROM design_operation_logs WHERE design_id = ? AND id NOT IN (
+        SELECT id FROM design_operation_logs WHERE design_id = ? ORDER BY created_at DESC LIMIT 1000
+      )
+    `).run(entry.designId, entry.designId);
   }
 
   function userForRequest(request: IncomingMessage): CloudUser | undefined {
@@ -1602,6 +1639,33 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
       return sendJson(response, 200, { ok: true });
     }
 
+    const operationsMatch = pathname.match(/^\/api\/designs\/([^/]+)\/operations$/);
+    if (operationsMatch && method === 'GET') {
+      const designId = operationsMatch[1];
+      const personal = personalDesignRow(designId, user.id);
+      let authorized = Boolean(personal);
+      if (!authorized) {
+        const shared = database.prepare(`
+          SELECT d.id FROM designs d
+          JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = ?
+          WHERE d.id = ?
+        `).get(user.id, designId);
+        authorized = Boolean(shared);
+      }
+      if (!authorized) return sendError(response, 404, 'Design not found');
+      const url = new URL(request.url ?? '', 'http://localhost');
+      const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+      const rows = database.prepare(`
+        SELECT revision, command_type as commandType, is_transaction as isTransaction, command_count as commandCount,
+               actor_user_id as actorUserId, actor_email as actorEmail, client_id as clientId, created_at as createdAt
+        FROM design_operation_logs WHERE design_id = ? ORDER BY created_at DESC, revision DESC LIMIT ?
+      `).all(designId, limit) as Array<Record<string, unknown>>;
+      return sendJson(response, 200, {
+        ok: true,
+        operations: rows.map((row) => ({ ...row, isTransaction: Boolean(row.isTransaction) })),
+      });
+    }
+
     if (pathname === '/api/designs' && method === 'GET') {
       const personalRows = database.prepare(`
         SELECT id, user_id, workspace_id, name, width, height, revision, created_at, updated_at
@@ -1966,6 +2030,16 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
               return;
             }
             persistRoomCore();
+            logDesignOperation({
+              designId,
+              revision: roomCore.revision,
+              commandType: `transaction:${txnName}`,
+              isTransaction: true,
+              commandCount: commands.length,
+              actorUserId: user.id,
+              actorEmail: user.email,
+              clientId: client.clientId,
+            });
             const txnHash = cloudDocumentFingerprint(roomCore.getDocument());
             broadcastPresence(currentRoom, { type: 'op-transaction', name: txnName, commands, revision: roomCore.revision, hash: txnHash, clientId: client.clientId, userId: user.id }, client.clientId);
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-ack', revision: roomCore.revision, hash: txnHash }));
@@ -1991,6 +2065,16 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
               return;
             }
             persistRoomCore();
+            logDesignOperation({
+              designId,
+              revision: roomCore.revision,
+              commandType: command.type,
+              isTransaction: false,
+              commandCount: 1,
+              actorUserId: user.id,
+              actorEmail: user.email,
+              clientId: client.clientId,
+            });
             const opHash = cloudDocumentFingerprint(roomCore.getDocument());
             broadcastPresence(currentRoom, { type: 'op', command, revision: roomCore.revision, hash: opHash, clientId: client.clientId, userId: user.id }, client.clientId);
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-ack', revision: roomCore.revision, hash: opHash }));
