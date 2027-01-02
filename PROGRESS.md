@@ -2,6 +2,14 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #2 Fabric.js 7.4.0 migration DONE (App v90 / alpha.54, port 4262)
+
+- DONE: migrated Fabric 6.9.1 → 7.4.0. SVG serialization advisories fixed; remaining npm audit chain is parse5/jsdom — node-only transitive dependency, never loaded at runtime (harness bundles fabric for browser only; server never imports fabric). Documented as accepted residual exposure.
+- Two root causes found and fixed: (1) Fabric 7 changed originX/originY defaults to center/center — restored left/top globally in `fabricObjects.ts`, the shared import root for BOTH the app renderer and the headless export harness (first attempt patched only FabricRenderer.ts, which broke parity because the harness never imports it — key architectural insight); (2) Fabric 7 changed `selection:updated` payload — `selected` now carries only newly-added objects, not the full selection — handler now reads canonical `getActiveObjects()`.
+- Validation: **27 files / 261 tests pass** (+1 new shift+click regression test). All three previously-documented v0.9-attempt regressions (drag halving, inline text, crop) pass.
+- Production evidence: `rec-2b46dfe4` — drag exact +120/+75, corner resize anchor exact, rotation center drift ~0.018px, inline text caret aligned, crop pixels exact, undo/redo correct, PNG export correct; `rec-428c767f` — shift+click multi-select 2 selected, toggle-back 1 selected, drag/text sanity. Console 0/0/0 throughout.
+- Commits: `3f308ac` migration + origin defaults, `f3f0546` selection payload fix. Merge branch devin/fabric7-migration → main.
+
 ## 2027-01-02 — #64 autosave conflict elimination DONE (App v88 / alpha.54, port 4260)
 
 - DONE: while the realtime room is connected, the client skips REST snapshot autosave for cloud designs — the server already persists every validated op, so snapshot saves only raced the advancing server revision and produced 409 noise. Autosave resumes automatically when the socket drops, covering offline edits.

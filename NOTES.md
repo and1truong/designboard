@@ -1,4 +1,5 @@
 # Wriven Studio notes
+- 2027-01-02 #2: Fabric 7 breaking changes gặp ở đây — originX/Y default center/center (patch lại trong fabricObjects.ts, module gốc chung cho app + headless harness; patch ở FabricRenderer.ts không đủ vì harness không import nó) và selection:updated payload chỉ còn objects mới thêm (đọc getActiveObjects() thay vì event payload).
 - 2027-01-02 #43: headed vs headless chromium khác byte ở font antialiasing weight (92% diff pixels nằm trong text region) — không flag nào đổi được trên chromium hiện đại; same-mode exact là chuẩn regression, cross-mode là environment property.
 - 2027-01-02 #62: GUI gọi `core.execute` trực tiếp ở nhiều path (insertion/canvas/property) — logic gắn ở store-level execute sẽ bị bypass. Hook đúng chỗ là trong EditorCore (localOpListener), và executeRemote phải suppress cả undo pollution lẫn re-forward.
 
