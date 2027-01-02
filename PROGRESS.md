@@ -2,6 +2,14 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — #61 vector clipping masks + SVG clipPath round-trip DONE (App v91 / alpha.55, port 4263)
+
+- DONE: `mask` generalized từ image-only sang mọi element type; variant `vector` mới (normalized bezier points, range rộng hơn vector thường vì clip hợp lệ vượt khỏi element box). Renderer dùng fabric native clipPath. GUI có Mask section cho mọi element (select none/rectangle/ellipse + radius; vector mask hiển thị node count và remove được, authoring qua API/SVG import).
+- SVG: export thành objectBoundingBox clipPath defs (độc lập rotation) + metadata exact; import third-party clipPath (rect/circle/ellipse/polygon/path) normalized vào element frame; full-box rect/circle collapse về semantic rectangle/ellipse masks; partial ellipse dùng bezier kappa approximation.
+- Validation: **27 files / 268 tests pass** (+6 unit clipPath + 1 e2e pixel-exact clipping: triangle/ellipse clip pixels đúng, unmask restore đúng). Production evidence `rec-7558287c` + `rec-d0f49109`: triangle vector mask render đúng trên canvas, GUI switch ellipse/radius-32/none exact, undo/redo, SVG round-trip ellipse mask survive, save/reload persist, third-party userSpaceOnUse clipPath không metadata import thành left-half vector mask exact (x 0–0.5), console 0/0/0.
+- Evidence vòng 1 bắt được 2 bug thật: SDK/MCP version strings hardcoded không theo package.json bump (giống incident v55 — cần nhớ bump cả 3 chỗ); `clip-path` bị unsupportedAttrs báo warning giả dù đã support. Cả hai đã fix.
+- Commits: `2cda2d1` feature, fix deploy `alpha.55`. Giới hạn còn lại: nested svg/image preserveAspectRatio → [#65](https://github.com/and1truong/designboard/issues/65); vector mask authoring trong GUI (vẽ clip path trực tiếp) chưa có — chỉ qua API/import.
+
 ## 2027-01-02 — #2 Fabric.js 7.4.0 migration DONE (App v90 / alpha.54, port 4262)
 
 - DONE: migrated Fabric 6.9.1 → 7.4.0. SVG serialization advisories fixed; remaining npm audit chain is parse5/jsdom — node-only transitive dependency, never loaded at runtime (harness bundles fabric for browser only; server never imports fabric). Documented as accepted residual exposure.
