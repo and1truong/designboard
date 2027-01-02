@@ -158,7 +158,12 @@ function stableSerialize(value: unknown): string {
 }
 
 export function cloudDocumentFingerprint(document: DesignDocument): string {
-  const text = stableSerialize(validateDocument(document));
+  // updatedAt is wall-clock per replica (EditorCore.bumpRevision stamps it locally),
+  // so including it would make semantically identical replicas hash differently —
+  // the realtime reconciliation protocol depends on content-only equality.
+  const validated = validateDocument(document);
+  const content = { ...validated, updatedAt: undefined };
+  const text = stableSerialize(content);
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index);

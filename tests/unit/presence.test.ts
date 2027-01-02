@@ -260,7 +260,12 @@ describe('realtime reconciliation protocol (#62 follow-up)', () => {
     expect(typeof hashA).toBe('string');
     docA.name = 'Changed';
     expect(cloudDocumentFingerprint(docA)).not.toBe(hashA);
-    void hashB;
+    // volatile updatedAt must not affect the hash — replicas stamp it with local wall-clock time
+    const docC = structuredClone(docB);
+    docC.updatedAt = new Date(Date.now() + 60000).toISOString();
+    expect(cloudDocumentFingerprint(docC)).toBe(hashB);
+    docC.revision += 1;
+    expect(cloudDocumentFingerprint(docC)).not.toBe(hashB);
   });
 });
 
