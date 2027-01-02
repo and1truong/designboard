@@ -1487,6 +1487,88 @@ describe('Wriven Studio browser regression', () => {
     await page.context().close();
   }, 45000);
 
+  it('authors vector masks directly on canvas: draw, drag nodes, insert, delete, undo', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const result = (window as any).wrivenStudio.execute({ type: 'document.create', payload: { width: 320, height: 240, name: 'mask-direct-regression' } });
+      if (!result.ok) throw new Error(result.error);
+    });
+    await page.getByTitle('Rectangle (R)').click();
+    await clickScene(page, 160, 120);
+    await page.waitForFunction(() => (window as any).wrivenStudio.getDocument().elements.some((item: any) => item.type === 'rectangle' && !item.locked));
+    let doc = await documentState(page);
+    const rect = doc.elements.find((element: any) => element.type === 'rectangle' && !element.locked);
+    expect(rect.mask).toBeUndefined();
+
+    await page.evaluate(() => {
+      const el = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.type === 'rectangle' && !item.locked);
+      (window as any).wrivenStudio.execute({ type: 'element.update', payload: { id: el.id, x: 30, y: 60 } });
+    });
+    await page.waitForTimeout(200);
+    await page.getByTestId('draw-vector-mask').click();
+    await page.getByTestId('mask-editing-overlay').waitFor({ state: 'visible' });
+    await page.getByTestId('mask-node-0').waitFor({ state: 'visible' });
+    doc = await documentState(page);
+    const initialMask = structuredClone(elementById(doc, rect.id).mask);
+    expect(initialMask.type).toBe('vector');
+    expect(initialMask.points).toHaveLength(4);
+
+    const zoom = async () => Number(await page.locator('.zoom-value').getAttribute('data-zoom'));
+    const dragOverlayPoint = async (testId: string, dx: number, dy: number) => {
+      const target = page.getByTestId(testId);
+      await target.waitFor({ state: 'visible' });
+      const box = await target.boundingBox();
+      if (!box) throw new Error(`Missing overlay target ${testId}`);
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + dx, cy + dy, { steps: 8 });
+      await page.mouse.up();
+    };
+
+    // drag node 0 inward — one undo per drag
+    await dragOverlayPoint('mask-node-0', 30 * await zoom(), 20 * await zoom());
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.mask?.type === 'vector' && element.mask.points[0].x > 0.01 && element.mask.points[0].y > 0.01;
+    }, rect.id);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForFunction(({ id, expected }) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return JSON.stringify(element?.mask?.points) === JSON.stringify(expected);
+    }, { id: rect.id, expected: initialMask.points });
+    await page.keyboard.press('ControlOrMeta+y');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.mask?.points?.[0]?.x > 0.01;
+    }, rect.id);
+
+    // click on the outline inserts a node — midpoint of the bottom edge segment
+    const n2 = await page.getByTestId('mask-node-2').boundingBox();
+    const n3 = await page.getByTestId('mask-node-3').boundingBox();
+    if (!n2 || !n3) throw new Error('missing mask nodes for segment click');
+    await page.mouse.click((n2.x + n3.x) / 2 + 3, (n2.y + n3.y) / 2 + 3);
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.mask?.points?.length === 5;
+    }, rect.id);
+
+    // delete the inserted node
+    await page.keyboard.press('Delete');
+    await page.waitForFunction((id) => {
+      const element = (window as any).wrivenStudio.getDocument().elements.find((item: any) => item.id === id);
+      return element?.mask?.points?.length === 4;
+    }, rect.id);
+
+    // Esc exits mask editing mode
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="mask-editing-overlay"]'));
+    doc = await documentState(page);
+    expect(elementById(doc, rect.id).mask.type).toBe('vector');
+    await page.close();
+  }, 30000);
+
   it('shows component override chips and resets fields through the GUI', async () => {
     const page = await createEditorPage();
     const blank = createEmptyDocument(500, 300, 'C7 override reset regression');

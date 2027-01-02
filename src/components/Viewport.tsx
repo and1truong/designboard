@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, CopyPlus, Layers, Maximize, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { FabricRenderer } from '../editor/renderer/FabricRenderer';
 import { VectorEditingOverlay, type VectorNodeSelection } from './VectorEditingOverlay';
+import { MaskEditingOverlay, type MaskNodeSelection } from './MaskEditingOverlay';
 import { ImagePanOverlay } from './ImagePanOverlay';
 import { PageStrip } from './PageStrip';
 import { getActivePageId, getPageElements, getPageFrame } from '../editor/models/document';
@@ -23,12 +24,15 @@ export function Viewport() {
   const rendererRef = useRef<FabricRenderer | undefined>(undefined);
   const vectorNodeSelectionRef = useRef<VectorNodeSelection | undefined>(undefined);
   const [vectorNodeSelection, setVectorNodeSelection] = useState<VectorNodeSelection | undefined>(undefined);
+  const maskNodeSelectionRef = useRef<MaskNodeSelection | undefined>(undefined);
+  const [maskNodeSelection, setMaskNodeSelection] = useState<MaskNodeSelection | undefined>(undefined);
   const [rendererInstance, setRendererInstance] = useState<FabricRenderer | undefined>(undefined);
   const document = useEditorStore((state) => state.document);
   const zoom = useEditorStore((state) => state.zoom);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const activeTool = useEditorStore((state) => state.activeTool);
   const imagePanModeId = useEditorStore((state) => state.imagePanModeId);
+  const maskEditingId = useEditorStore((state) => state.maskEditingId);
   const validateDesign = useEditorStore((state) => state.validateDesign);
   const execute = useEditorStore((state) => state.execute);
   const renderPreview = useEditorStore((state) => state.renderPreview);
@@ -185,6 +189,13 @@ export function Viewport() {
         return;
       }
       if (event.key === 'Escape') {
+        if (state.maskEditingId) {
+          state.setMaskEditing(undefined);
+          maskNodeSelectionRef.current = undefined;
+          setMaskNodeSelection(undefined);
+          event.preventDefault();
+          return;
+        }
         if (state.imagePanModeId) {
           state.setImagePanMode(undefined);
           return;
@@ -223,6 +234,22 @@ export function Viewport() {
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
+        const maskSelection = maskNodeSelectionRef.current;
+        const maskElement = maskSelection ? state.document.elements.find((element) => element.id === maskSelection.id) : undefined;
+        if (state.maskEditingId && maskSelection && maskElement?.mask?.type === 'vector') {
+          if (maskElement.mask.points.length <= 3) return; // masks need at least 3 nodes
+          const points = maskElement.mask.points.filter((_, index) => index !== maskSelection.index);
+          const result = state.execute({ type: 'element.update', payload: { id: maskElement.id, mask: { type: 'vector', points, closed: true } } });
+          if (result.ok) {
+            const nextElement = useEditorStore.getState().document.elements.find((element) => element.id === maskElement.id);
+            const nextSelection = nextElement?.mask?.type === 'vector' && nextElement.mask.points.length
+              ? { id: maskElement.id, index: Math.min(maskSelection.index, nextElement.mask.points.length - 1) }
+              : undefined;
+            maskNodeSelectionRef.current = nextSelection;
+            setMaskNodeSelection(nextSelection);
+          }
+          return;
+        }
         const nodeSelection = vectorNodeSelectionRef.current;
         const vector = nodeSelection ? state.document.elements.find((element) => element.id === nodeSelection.id) : undefined;
         if (nodeSelection && vector?.type === 'vector' && state.selectedIds.includes(vector.id)) {
@@ -273,6 +300,11 @@ export function Viewport() {
     setVectorNodeSelection(selection);
   }, []);
 
+  const handleMaskNodeSelection = useCallback((selection: MaskNodeSelection | undefined) => {
+    maskNodeSelectionRef.current = selection;
+    setMaskNodeSelection(selection);
+  }, []);
+
   const runValidation = () => {
     const result = validateDesign();
     setValidation(result);
@@ -296,7 +328,8 @@ export function Viewport() {
     <main className="viewport-shell">
       <div ref={hostRef} className="canvas-host">
         <canvas ref={canvasRef} />
-        {vectorOverlayEnabled && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} selectedNodeIndex={vectorNodeSelection?.id === selectedIds[0] ? vectorNodeSelection.index : undefined} onNodeSelectionChange={handleVectorNodeSelection} />}
+        {maskEditingId && <MaskEditingOverlay key={maskEditingId} renderer={rendererInstance} elementId={maskEditingId} selectedNodeIndex={maskNodeSelection?.id === maskEditingId ? maskNodeSelection.index : undefined} onNodeSelectionChange={handleMaskNodeSelection} />}
+        {vectorOverlayEnabled && !maskEditingId && <VectorEditingOverlay key={selectedIds[0] ?? 'none'} renderer={rendererInstance} selectedNodeIndex={vectorNodeSelection?.id === selectedIds[0] ? vectorNodeSelection.index : undefined} onNodeSelectionChange={handleVectorNodeSelection} />}
         {imagePanModeId && <ImagePanOverlay key={imagePanModeId} renderer={rendererInstance} imageId={imagePanModeId} />}
         {rendererInstance && presenceTick >= 0 && Object.values(livePresences).filter((person) => person.x !== undefined && person.y !== undefined && (!person.pageId || person.pageId === activePageId)).map((person) => {
           const point = rendererInstance.sceneToClient({ x: person.x ?? 0, y: person.y ?? 0 });

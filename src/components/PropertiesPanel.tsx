@@ -17,6 +17,8 @@ const CloudSection = lazy(() => import('./AdvancedPanels').then((module) => ({ d
 const ShareSection = lazy(() => import('./AdvancedPanels').then((module) => ({ default: module.ShareSection })));
 const CollaborationSection = lazy(() => import('./AdvancedPanels').then((module) => ({ default: module.CollaborationSection })));
 
+import { fullBoxVectorMask } from './MaskEditingOverlay';
+
 function NumberField({ label, value, onCommit, step = 1, min }: { label: string; value: number; onCommit: (value: number) => void; step?: number; min?: number }) {
   const display = String(Math.round(value * 100) / 100);
   const commit = (draft: string) => {
@@ -578,7 +580,24 @@ function MaskProperties({ element, update }: { element: DesignElement; update: (
         <NumberField label="Mask radius" value={element.mask.radius} min={0} onCommit={(radius) => update({ mask: { type: 'rectangle', radius } })} />
       )}
       {element.mask?.type === 'vector' && (
-        <p className="helper-text">Vector clip ({element.mask.points.length} nodes) — editable through the vector mask API or by re-importing SVG.</p>
+        <>
+          <p className="helper-text">Vector clip ({element.mask.points.length} nodes) — click a mask outline segment to insert a node, drag nodes/handles to shape, Delete removes the selected node, Esc exits.</p>
+          <button className="mini-button" data-testid="edit-mask-nodes" onClick={() => useEditorStore.getState().setMaskEditing(element.id)}>
+            Edit vector mask nodes
+          </button>
+        </>
+      )}
+      {!element.mask && (
+        <button
+          className="mini-button"
+          data-testid="draw-vector-mask"
+          onClick={() => {
+            update({ mask: fullBoxVectorMask() });
+            useEditorStore.getState().setMaskEditing(element.id);
+          }}
+        >
+          Draw vector mask
+        </button>
       )}
     </div>
   );
