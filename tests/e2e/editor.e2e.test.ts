@@ -616,6 +616,24 @@ describe('Wriven Studio browser regression', () => {
     await page.close();
   }, 30000);
 
+  it('shift+click multi-selects objects on the canvas (#2 fabric migration regression)', async () => {
+    const page = await createEditorPage();
+    await page.evaluate(() => {
+      const w = (window as any).wrivenStudio;
+      w.execute({ type: 'element.create', payload: { id: 'shift_r1', type: 'rectangle', x: 200, y: 200, width: 120, height: 100, fill: '#FF0000' } });
+      w.execute({ type: 'element.create', payload: { id: 'shift_r2', type: 'rectangle', x: 500, y: 500, width: 120, height: 100, fill: '#00FF00' } });
+    });
+    await page.waitForTimeout(300);
+    await clickScene(page, 260, 250);
+    await page.waitForFunction(() => document.querySelector('.statusbar')?.textContent?.includes('1 selected'), undefined, { timeout: 5000 });
+    const point = await sceneToClient(page, 560, 550);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(point.x, point.y);
+    await page.keyboard.up('Shift');
+    await page.waitForFunction(() => document.querySelector('.statusbar')?.textContent?.includes('2 selected'), undefined, { timeout: 5000 });
+    await page.context().close();
+  }, 30000);
+
   it('edits text inline and keeps semantic content in the document model', async () => {
     const page = await createEditorPage();
     const center = await sceneToClient(page, 540, 420);

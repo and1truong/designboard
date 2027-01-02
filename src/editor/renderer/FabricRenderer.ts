@@ -279,6 +279,7 @@ export class FabricRenderer {
       uniformScaling: false,
       renderOnAddRemove: false,
     });
+    if (typeof window !== 'undefined') (window as unknown as { __wrivenCanvas?: Canvas }).__wrivenCanvas = this.canvas;
     this.canvas.selectionColor = 'rgba(99, 102, 241, 0.12)';
     this.canvas.selectionBorderColor = '#6366F1';
     this.canvas.selectionLineWidth = 1;
@@ -822,11 +823,14 @@ export class FabricRenderer {
     this.canvas.on('mouse:dblclick', (event) => {
       this.callbacks.onElementDoubleClick?.(elementIdOf(event.target));
     });
-    this.canvas.on('selection:created', (event) => {
-      if (!this.isSyncing) this.handleSelection(event.selected ?? []);
+    // Fabric 7 changed the event payload: `selected` on selection:updated now carries
+    // only newly added objects, not the full selection — read the canonical current
+    // selection from the canvas instead.
+    this.canvas.on('selection:created', () => {
+      if (!this.isSyncing) this.handleSelection(this.canvas.getActiveObjects());
     });
-    this.canvas.on('selection:updated', (event) => {
-      if (!this.isSyncing) this.handleSelection(event.selected ?? []);
+    this.canvas.on('selection:updated', () => {
+      if (!this.isSyncing) this.handleSelection(this.canvas.getActiveObjects());
     });
     this.canvas.on('selection:cleared', () => {
       if (!this.isSyncing) this.callbacks.onSelectionChange([]);
