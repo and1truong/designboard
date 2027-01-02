@@ -57,7 +57,7 @@ Mỗi mẫu có lớp ảnh, chữ và hình riêng với vai trò ngữ nghĩa.
 3. External/tamper-proof audit shipping.
 4. Email delivery thật cho invites và account flows.
 5. Stripe thật khi đã có secrets/production payment decision.
-6. Realtime collaboration/CRDT khi product cần multiplayer mạnh hơn polling. — presence prototype xong #10 (alpha.53/App v82); operation sync xong #62 (alpha.54/App v84); nâng cấp id-determinism ở #63.
+6. Realtime collaboration/CRDT khi product cần multiplayer mạnh hơn polling. — presence prototype xong #10 (alpha.53/App v82); operation sync xong #62 (alpha.54/App v84); id-determinism+transactions xong #63; autosave conflict xong #64; divergence detect+manual resync xong (alpha.56/App v92).
 7. Fabric 7 migration sau khi regression drag/text/crop được giải quyết, tracked ở issue #2.
 
 Không tự ý làm các hướng cần secret/bên thứ ba như Stripe/email/generative LLM nếu chưa có quyết định và credentials.

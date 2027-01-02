@@ -1,4 +1,5 @@
 # Wriven Studio notes
+- 2027-01-02: Realtime reconciliation — server state hash phải update monotonic theo revision (stale broadcast của concurrent op có thể ghi đè ack hash mới hơn); local undo không forward nên divergence check phải re-arm từ core subscriber chứ không trông chờ ack.
 - 2027-01-02 #61: version strings hardcoded ở src/editor/sdk.ts + src/mcp/designServer.ts — bump version phải sửa cả 3 chỗ (package.json + 2 file này), không thì deploy báo version cũ (đã xảy ra 2 lần: v55, v91).
 - 2027-01-02 #2: Fabric 7 breaking changes gặp ở đây — originX/Y default center/center (patch lại trong fabricObjects.ts, module gốc chung cho app + headless harness; patch ở FabricRenderer.ts không đủ vì harness không import nó) và selection:updated payload chỉ còn objects mới thêm (đọc getActiveObjects() thay vì event payload).
 - 2027-01-02 #43: headed vs headless chromium khác byte ở font antialiasing weight (92% diff pixels nằm trong text region) — không flag nào đổi được trên chromium hiện đại; same-mode exact là chuẩn regression, cross-mode là environment property.

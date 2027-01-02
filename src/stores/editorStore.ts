@@ -653,15 +653,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (isSharedViewer()) return;
     core.undo();
     set(revisionFlags());
+    scheduleDivergenceCheck(set, get);
   },
   redo: () => {
     if (isSharedViewer()) return;
     core.redo();
     set(revisionFlags());
+    scheduleDivergenceCheck(set, get);
   },
   setActiveTool: (tool) => set((state) => ({ activeTool: tool, imagePanModeId: tool === 'select' ? state.imagePanModeId : undefined })),
   noteServerState: (serverState) => {
-    lastServerState = serverState;
+    if (!lastServerState || serverState.revision >= lastServerState.revision) {
+      lastServerState = serverState;
+    }
     scheduleDivergenceCheck(set, get);
   },
   requestRealtimeResync: () => {
@@ -1498,6 +1502,9 @@ core.subscribe((document) => {
   void renderer?.sync(document, selectedIds);
   if (fittedFrameKey(document) !== lastFittedFrameKey) fitActivePage(document);
   if (!applyingSharedDocument) scheduleAutosave(document);
+  // Every local mutation — including undo/redo, which never forwards and therefore never
+  // produces an ack — re-arms the quiescent divergence check. Debounce coalesces op bursts.
+  scheduleDivergenceCheck(useEditorStore.setState, useEditorStore.getState);
 });
 
 export function getRenderer(): FabricRenderer | undefined {

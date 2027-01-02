@@ -2,6 +2,13 @@
 
 Đọc `GOAL.md` trước để nắm north-star/architecture/non-goals; file này track trạng thái và evidence từng phase.
 
+## 2027-01-02 — Realtime reconciliation (divergence detect + manual resync) DONE (App v92 / alpha.56, port 4264)
+
+- DONE: follow-up cuối của collaboration track (#62/#63/#64) — hiện thực giới hạn đã document "last-writer-wins, chưa có reconciliation". Server gắn `revision` + content fingerprint (`cloudDocumentFingerprint`, FNV-1a trên canonical serialization, loại trừ `updatedAt` wall-clock) vào mọi op broadcast/ack; client so hash khi quiescent (800ms debounce, skip khi pending ops) và hiện banner "Out of sync — Resync"; click → sync-request/sync-state replace document về authoritative server state, undo history reset.
+- Hai bug thật tìm được qua evidence loop: (1) **false-positive persistent banner** — ack hash mới bị broadcast hash cũ của concurrent op ghi đè (lastServerState regression), check quiescent so với fingerprint stale mãi mãi; fix bằng revision-guarded monotonic updates. (2) **undo detection gap** — local undo không forward nên không bao giờ có ack để trigger check; fix bằng cách re-arm check trong core subscriber cho mọi local mutation.
+- Validation: **27 files / 271 tests pass** (+3 reconciliation protocol unit tests: op-ack hash consistency, sync-state round-trip, fingerprint stability/updatedAt-invariance). Production evidence `rec-8c15c52b`: rapid alternating edits hai tab converge exact không false-positive; Ctrl+Z tab 1 → banner chỉ ở tab 1 trong ~2s KHÔNG cần edit thêm; click resync converge 6/6 objects canonical identical; continued editing sync tiếp; console 0/0/0. Scripted repro `scripts/reconrepro.ts` confirm trên clean final build.
+- Quyết định thiết kế: manual-only resync — auto-wipe local undo history sẽ phá user work; undo/redo vẫn local-only by design (cần product decision cho shared-history undo).
+
 ## 2027-01-02 — #61 vector clipping masks + SVG clipPath round-trip DONE (App v91 / alpha.55, port 4263)
 
 - DONE: `mask` generalized từ image-only sang mọi element type; variant `vector` mới (normalized bezier points, range rộng hơn vector thường vì clip hợp lệ vượt khỏi element box). Renderer dùng fabric native clipPath. GUI có Mask section cho mọi element (select none/rectangle/ellipse + radius; vector mask hiển thị node count và remove được, authoring qua API/SVG import).
