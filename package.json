@@ -27,7 +27,7 @@
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",
     "esbuild": "^0.28.2",
-    "fabric": "^6.9.1",
+    "fabric": "^7.4.0",
     "fast-xml-parser": "^5.12.2",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

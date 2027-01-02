@@ -12,8 +12,17 @@ import {
   Shadow,
   Textbox,
   filters as fabricFilters,
-  type FabricObject,
+  FabricObject,
 } from 'fabric';
+
+// Fabric 7 changed originX/originY defaults to center/center (#10715). The whole
+// renderer — geometry commits, rotation overlays, hit testing, export — was built on
+// Fabric 6 left/top semantics, so restore them globally here instead of rewriting
+// every coordinate path. This module is the shared import root for both the app
+// renderer and the headless export harness, so both pick the patch up identically.
+// Group-internal objects already set center origin explicitly where needed.
+(FabricObject as unknown as { ownDefaults: Record<string, unknown> }).ownDefaults.originX = 'left';
+(FabricObject as unknown as { ownDefaults: Record<string, unknown> }).ownDefaults.originY = 'top';
 import type { DesignDocument, DesignElement, ShapeElement, VectorElement } from '../models/document';
 import type { ShapeGradient } from '../models/paint';
 import { normalizeTextStyleRanges, type RichTextStyle, type TextStyleRange } from '../models/textStyles';
