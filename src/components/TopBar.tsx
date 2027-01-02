@@ -12,6 +12,9 @@ export function TopBar() {
   const canUndo = useEditorStore((state) => state.canUndo);
   const canRedo = useEditorStore((state) => state.canRedo);
   const saveState = useEditorStore((state) => state.saveState);
+  const realtimeDiverged = useEditorStore((state) => state.realtimeDiverged);
+  const realtimeResyncing = useEditorStore((state) => state.realtimeResyncing);
+  const requestRealtimeResync = useEditorStore((state) => state.requestRealtimeResync);
   const undo = useEditorStore((state) => state.undo);
   const redo = useEditorStore((state) => state.redo);
   const execute = useEditorStore((state) => state.execute);
@@ -58,6 +61,17 @@ export function TopBar() {
       />
 
       <div className="save-state">{saveLabel}</div>
+
+      {realtimeDiverged && (
+        <button
+          className="tool-button divergence-banner"
+          title="This copy diverged from the server (concurrent edits or local-only undo). Click to resync — local undo history resets."
+          onClick={() => requestRealtimeResync()}
+          disabled={realtimeResyncing}
+        >
+          {realtimeResyncing ? 'Resyncing…' : 'Out of sync — Resync'}
+        </button>
+      )}
 
       <div className="topbar-actions">
         <button className="icon-button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)"><Undo2 size={17} /></button>

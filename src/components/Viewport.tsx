@@ -63,6 +63,8 @@ export function Viewport() {
         onOp: ({ command }) => useEditorStore.getState().applyRemoteOp(command),
         onOpTransaction: ({ name, commands }) => useEditorStore.getState().applyRemoteTransaction(name, commands),
         onOpError: (error) => useEditorStore.setState({ cloudError: `Realtime sync: ${error}` }),
+        onServerState: (state) => useEditorStore.getState().noteServerState(state),
+        onSyncState: (state) => useEditorStore.getState().applySyncState(state),
       },
     );
     presenceClientRef.current = client;

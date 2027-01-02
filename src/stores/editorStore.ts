@@ -7,6 +7,7 @@ import {
   createStarterDocument,
   parseDocument,
   serializeDocument,
+  validateDocument,
   getActivePageId,
   getPageElements,
   getPageFrame,
@@ -53,6 +54,11 @@ interface EditorState {
   clearLivePresences: () => void;
   applyRemoteOp: (command: unknown) => void;
   applyRemoteTransaction: (name: unknown, commands: unknown[]) => void;
+  noteServerState: (state: { revision: number; hash: string }) => void;
+  requestRealtimeResync: () => void;
+  applySyncState: (state: { document: unknown; revision: number; hash: string }) => void;
+  realtimeDiverged?: boolean;
+  realtimeResyncing?: boolean;
   cloudError?: string;
   cloudAutoSync: boolean;
   cloudShares: CloudShare[];
@@ -516,6 +522,30 @@ function copiesWithRemappedGroups(elements: DesignElement[], offsetX: number, of
   return copies;
 }
 
+// Realtime divergence detection (#62 follow-up): the server attaches a document
+// fingerprint to every op ack/broadcast. Clients compare it against their local copy
+// only when quiescent (no unacknowledged local ops and a quiet debounce window), since
+// in-flight ops legitimately produce transient mismatches. A persistent mismatch means
+// the copies diverged — surfaced as a user-visible state with manual resync rather than
+// silently overwriting local work (undo history is local-only by design).
+let lastServerState: { revision: number; hash: string } | undefined;
+let divergenceTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleDivergenceCheck(set: (partial: Record<string, unknown>) => void, get: () => { document: import('../editor/models/document').DesignDocument }): void {
+  if (divergenceTimer !== undefined) clearTimeout(divergenceTimer);
+  divergenceTimer = setTimeout(() => {
+    divergenceTimer = undefined;
+    const client = getActivePresenceClient();
+    if (!client?.connected || client.pendingOps > 0 || !lastServerState) return;
+    try {
+      const localHash = cloudDocumentFingerprint(get().document);
+      set({ realtimeDiverged: localHash !== lastServerState!.hash });
+    } catch {
+      // fingerprint failure is non-fatal; skip the check
+    }
+  }, 800);
+}
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   document: core.getDocument(),
   selectedIds: [],
@@ -630,6 +660,28 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set(revisionFlags());
   },
   setActiveTool: (tool) => set((state) => ({ activeTool: tool, imagePanModeId: tool === 'select' ? state.imagePanModeId : undefined })),
+  noteServerState: (serverState) => {
+    lastServerState = serverState;
+    scheduleDivergenceCheck(set, get);
+  },
+  requestRealtimeResync: () => {
+    const client = getActivePresenceClient();
+    if (!client?.connected) return;
+    set({ realtimeResyncing: true });
+    client.requestSync();
+  },
+  applySyncState: (syncState) => {
+    try {
+      const document = validateDocument(syncState.document);
+      if (document.id !== get().document.id) return; // stale room response
+      core.replaceDocument(document, 'realtime.resync');
+      lastServerState = { revision: syncState.revision, hash: syncState.hash };
+      set({ realtimeDiverged: false, realtimeResyncing: false, selectedIds: [], cloudError: undefined });
+      fitActivePage(document);
+    } catch {
+      set({ realtimeResyncing: false, cloudError: 'Realtime resync failed — reload the cloud design' });
+    }
+  },
   applyRemoteOp: (command) => {
     if (!command || typeof command !== 'object' || typeof (command as EditorCommand).type !== 'string') return;
     // Remote ops skip the local undo stack by design (#62 evaluation); a failed apply means

@@ -17,6 +17,9 @@ export type PresenceClientHandlers = {
   onOp?: (message: { command: unknown; revision: number; userId: string }) => void;
   onOpTransaction?: (message: { name: string; commands: unknown[]; revision: number; userId: string }) => void;
   onOpError?: (error: string) => void;
+  // Server-authoritative state notifications used for divergence detection (#62 follow-up).
+  onServerState?: (state: { revision: number; hash: string }) => void;
+  onSyncState?: (state: { document: unknown; revision: number; hash: string }) => void;
   onClose?: () => void;
 };
 
@@ -34,8 +37,10 @@ export type PresenceClient = {
   report: (state: { x?: number; y?: number; pageId?: string; selectionIds?: string[] }) => void;
   reportOp: (command: unknown) => void;
   reportTransaction: (name: string, commands: unknown[]) => void;
+  requestSync: () => void;
   close: () => void;
   readonly connected: boolean;
+  readonly pendingOps: number;
 };
 
 // Realtime presence channel (#10): relays cursor/selection state between editors of the
@@ -46,6 +51,7 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
   let reconnectTimer: number | undefined;
   let lastState: { x?: number; y?: number; pageId?: string; selectionIds?: string[] } = {};
   let attempts = 0;
+  let pendingOps = 0;
 
   const url = () => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -75,8 +81,17 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
         handlers.onLeave(String(message.clientId ?? ''));
       } else if (message.type === 'op') {
         handlers.onOp?.({ command: message.command, revision: Number(message.revision ?? 0), userId: String(message.userId ?? '') });
+        if (typeof message.hash === 'string') handlers.onServerState?.({ revision: Number(message.revision ?? 0), hash: message.hash });
       } else if (message.type === 'op-transaction') {
         handlers.onOpTransaction?.({ name: String(message.name ?? 'transaction'), commands: Array.isArray(message.commands) ? message.commands : [], revision: Number(message.revision ?? 0), userId: String(message.userId ?? '') });
+        if (typeof message.hash === 'string') handlers.onServerState?.({ revision: Number(message.revision ?? 0), hash: message.hash });
+      } else if (message.type === 'op-ack') {
+        pendingOps = Math.max(0, pendingOps - 1);
+        if (typeof message.hash === 'string') handlers.onServerState?.({ revision: Number(message.revision ?? 0), hash: message.hash });
+      } else if (message.type === 'sync-state') {
+        if (message.document && typeof message.hash === 'string') {
+          handlers.onSyncState?.({ document: message.document, revision: Number(message.revision ?? 0), hash: message.hash });
+        }
       } else if (message.type === 'op-error') {
         handlers.onOpError?.(String(message.error ?? 'operation rejected'));
       }
@@ -94,12 +109,19 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
   return {
     reportOp(command) {
       if (socket?.readyState === WebSocket.OPEN) {
+        pendingOps += 1;
         socket.send(JSON.stringify({ type: 'op', command }));
       }
     },
     reportTransaction(name, commands) {
       if (socket?.readyState === WebSocket.OPEN) {
+        pendingOps += 1;
         socket.send(JSON.stringify({ type: 'op-transaction', name, commands }));
+      }
+    },
+    requestSync() {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'sync-request' }));
       }
     },
     report(state) {
@@ -115,6 +137,9 @@ export function connectPresenceClient(input: { designId: string; workspaceId?: s
     },
     get connected() {
       return socket?.readyState === WebSocket.OPEN;
+    },
+    get pendingOps() {
+      return pendingOps;
     },
   };
 }

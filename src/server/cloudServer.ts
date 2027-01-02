@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DocumentComplexityError, validateDocumentForWrite, type DesignDocument } from '../editor/models/document';
+import { cloudDocumentFingerprint } from '../editor/services/CloudService';
 import { EditorCore } from '../editor/core/EditorCore';
 import type { EditorCommand } from '../editor/core/EditorCore';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -1936,6 +1937,16 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
               .run(updated.revision, JSON.stringify(updated), now, designId, user.id);
           }
         };
+        if (message.type === 'sync-request') {
+          try {
+            const roomCore = ensureRoomCore();
+            const document = roomCore.getDocument();
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'sync-state', document, revision: document.revision, hash: cloudDocumentFingerprint(document) }));
+          } catch (error) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: error instanceof Error ? error.message : 'Sync failed' }));
+          }
+          return;
+        }
         if (message.type === 'op-transaction') {
           if (!designWritable(designId, workspaceId, user)) {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: 'Write access required for realtime operations' }));
@@ -1955,7 +1966,9 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
               return;
             }
             persistRoomCore();
-            broadcastPresence(currentRoom, { type: 'op-transaction', name: txnName, commands, revision: roomCore.revision, clientId: client.clientId, userId: user.id }, client.clientId);
+            const txnHash = cloudDocumentFingerprint(roomCore.getDocument());
+            broadcastPresence(currentRoom, { type: 'op-transaction', name: txnName, commands, revision: roomCore.revision, hash: txnHash, clientId: client.clientId, userId: user.id }, client.clientId);
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-ack', revision: roomCore.revision, hash: txnHash }));
           } catch (error) {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: error instanceof Error ? error.message : 'Transaction failed' }));
           }
@@ -1978,7 +1991,9 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
               return;
             }
             persistRoomCore();
-            broadcastPresence(currentRoom, { type: 'op', command, revision: roomCore.revision, clientId: client.clientId, userId: user.id }, client.clientId);
+            const opHash = cloudDocumentFingerprint(roomCore.getDocument());
+            broadcastPresence(currentRoom, { type: 'op', command, revision: roomCore.revision, hash: opHash, clientId: client.clientId, userId: user.id }, client.clientId);
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-ack', revision: roomCore.revision, hash: opHash }));
           } catch (error) {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'op-error', error: error instanceof Error ? error.message : 'Operation failed' }));
           }

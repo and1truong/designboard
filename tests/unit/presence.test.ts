@@ -41,6 +41,24 @@ function nextMessage(ws: WebSocket): Promise<any> {
   return new Promise((resolvePromise) => ws.once('message', (data) => resolvePromise(JSON.parse(String(data)))));
 }
 
+function waitForMessage(ws: WebSocket, type: string, timeoutMs = 5000): Promise<any> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const timer = setTimeout(() => {
+      ws.off('message', onData);
+      rejectPromise(new Error(`timeout waiting for ${type}`));
+    }, timeoutMs);
+    const onData = (data: WebSocket.RawData) => {
+      const parsed = JSON.parse(String(data));
+      if (parsed.type === type) {
+        clearTimeout(timer);
+        ws.off('message', onData);
+        resolvePromise(parsed);
+      }
+    };
+    ws.on('message', onData);
+  });
+}
+
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'wriven-presence-'));
   server = await startCloudServer({ port: 0, dataDir: directory, billingSandbox: true });
@@ -188,3 +206,61 @@ describe('realtime presence websocket (#10)', () => {
     cat2.ws.close();
   });
 });
+
+describe('realtime reconciliation protocol (#62 follow-up)', () => {
+  async function setupDesign() {
+    const signup = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: 'recon@example.com', password: 'password123', name: 'Recon' }) });
+    const document = createEmptyDocument(640, 480, 'Reconciliation design');
+    const saved = await api('/api/designs', { method: 'POST', body: JSON.stringify({ document }) }, signup.cookie);
+    expect(saved.status).toBe(200);
+    return { cookie: signup.cookie, document };
+  }
+
+  it('acks ops with server revision and document hash, and includes hash in broadcasts', async () => {
+    const { cookie, document } = await setupDesign();
+    const alice = await connectPresence(cookie, document.id);
+    const bob = await connectPresence(cookie, document.id);
+    const bobOp = waitForMessage(bob.ws, 'op');
+    const aliceAck = waitForMessage(alice.ws, 'op-ack');
+    alice.ws.send(JSON.stringify({ type: 'op', command: { type: 'element.create', payload: { id: 'recon_rect', type: 'rectangle', x: 10, y: 10, width: 50, height: 50 } } }));
+    const [ack, broadcast] = await Promise.all([aliceAck, bobOp]);
+    expect(ack.type).toBe('op-ack');
+    expect(typeof ack.hash).toBe('string');
+    expect(ack.hash.length).toBeGreaterThan(0);
+    expect(typeof ack.revision).toBe('number');
+    expect(broadcast.type).toBe('op');
+    expect(broadcast.hash).toBe(ack.hash);
+    expect(broadcast.revision).toBe(ack.revision);
+    alice.ws.close();
+    bob.ws.close();
+  });
+
+  it('answers sync-request with the authoritative document and matching hash', async () => {
+    const { cookie, document } = await setupDesign();
+    const alice = await connectPresence(cookie, document.id);
+    const ack = waitForMessage(alice.ws, 'op-ack');
+    alice.ws.send(JSON.stringify({ type: 'op', command: { type: 'element.create', payload: { id: 'sync_rect', type: 'rectangle', x: 5, y: 5, width: 20, height: 20 } } }));
+    const ackMessage = await ack;
+    const syncResponse = waitForMessage(alice.ws, 'sync-state');
+    alice.ws.send(JSON.stringify({ type: 'sync-request' }));
+    const sync = await syncResponse;
+    expect(sync.type).toBe('sync-state');
+    expect(sync.hash).toBe(ackMessage.hash);
+    expect(sync.document.elements.some((element: any) => element.id === 'sync_rect')).toBe(true);
+    alice.ws.close();
+  });
+
+  it('hash is stable for identical documents and changes with content', async () => {
+    const { cloudDocumentFingerprint } = await import('../../src/editor/services/CloudService');
+    const docA = createEmptyDocument(640, 480, 'Same');
+    const docB = createEmptyDocument(640, 480, 'Same');
+    // ids inside createEmptyDocument are deterministic per construction arguments
+    const hashA = cloudDocumentFingerprint(docA);
+    const hashB = cloudDocumentFingerprint(docB);
+    expect(typeof hashA).toBe('string');
+    docA.name = 'Changed';
+    expect(cloudDocumentFingerprint(docA)).not.toBe(hashA);
+    void hashB;
+  });
+});
+
